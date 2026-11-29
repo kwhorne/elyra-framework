@@ -1,6 +1,6 @@
 # RFC 0075 — Pinned columns
 
-**Status:** proposed (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0068](0068-columns-the-user-picks.md), [RFC 0070](0070-saved-views.md) and [RFC 0074](0074-grouped-rows.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0068](0068-columns-the-user-picks.md), [RFC 0070](0070-saved-views.md) and [RFC 0074](0074-grouped-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -165,6 +165,19 @@ the columns are in their order, pinned ones first, and nothing is sticky.
    *Recommendation:* half the visible width; past it, the pins that don't
    fit scroll until there's room. A fixed number of columns doesn't know
    how wide they are.
+
+## Decisions
+
+Accepted 2026-11-29, with every recommendation:
+
+1. The app's and the user's pins at the start; the actions column alone
+   at the end.
+2. The actions pinned at the end while the table overflows;
+   `pinActions={false}` lets them scroll.
+3. Pinning from the *Columns* menu and a header's menu, with `choosable`.
+4. `make:resource`'s lists pin their first column.
+5. The pinned columns take at most half the visible width; the ones past
+   it scroll until there's room.
 
 ## Not in this RFC
 
