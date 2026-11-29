@@ -1,6 +1,6 @@
 # RFC 0076 — Views on the server: synced, and shared with a team
 
-**Status:** proposed (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -196,6 +196,20 @@ resource asks for. `scripts/laravel-backend.sh` registers them, and
    *Recommendation:* yes, through the broadcast the app already has
    (RFC 0006); without broadcasting configured, a list's views are read
    again each time its menu opens.
+
+## Decisions
+
+Accepted 2026-11-29, with every recommendation:
+
+1. Views have their own routes; the settings store isn't synced (widths
+   are the screen's).
+2. Sharing needs the ability `elyra.views.share`, which the app grants;
+   by default no one shares.
+3. The migration is loaded once the app turns views on, and can be
+   published with `vendor:publish --tag=elyra-views`.
+4. A machine's views move to the server once, unshared, without asking.
+5. Changes elsewhere arrive by broadcast (RFC 0006); without it, a list's
+   views are read again each time its menu opens.
 
 ## Not in this RFC
 
