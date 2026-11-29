@@ -73,6 +73,11 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   `every={(q) => api.x_index(q)}` lets a paged table's *Copy table* and
   *Save as CSV…* take every row the query matches, fetched page by page
   with progress and a Cancel; don't page through the command yourself.
+  A column's `edit` (`"text"`, `"number"`, `"date"`, `"boolean"`,
+  `{ options }`) with `onedit={(row, key, value) => api.x_update(row.id,
+  { ...inputOf(row), [key]: value })}` edits a cell where it is, with a
+  spreadsheet's keys; `editable(row)` per row. Throw the command's
+  `ValidationError` as it is: a field's message shows on its cell.
   `group="customer"` (or the user's, from a `groupable` column's header
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each

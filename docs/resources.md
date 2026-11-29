@@ -217,6 +217,25 @@ With a `lang/en.json`, every label is a `$t("customers.…")` key, and their
 English defaults are added to the file (one `"customers"` key; nothing else is
 touched). Translate them in your other locales.
 
+### Edited in the list
+
+`--inline` (with `--view` or `--generate`) writes a list whose cells are
+changed where they are ([editing in the table](ui/table.md#editing-in-the-table),
+[RFC 0078](proposals/0078-editing-in-the-table.md)):
+
+```sh
+rata make:resource Invoice --generate customer:string amount:float due:date paid:bool --inline
+```
+
+- The columns after the first get `edit` by their field: text, a number,
+  a date, a checkbox. The first still opens the record, and a file, a
+  parent, long text and JSON aren't edited in the list. Neither is a
+  field whose column has another name than the field.
+- `onedit` calls `{plural}_update` with the rest of the input as the row
+  has it (`inputOf(row)`), so a field's 422 shows on its cell.
+- Over a backend, a write queued offline is done as far as the list goes,
+  and with abilities, `editable` asks for `{plural}.update`.
+
 ## On a model you already have
 
 ```bash

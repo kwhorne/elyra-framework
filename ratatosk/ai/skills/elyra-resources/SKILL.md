@@ -24,7 +24,8 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   a name field is found by it in the ⌘K palette (`export const search` in
   its `index.js`). With `--backend`, `--presence` adds `<Presence>` to the
   detail and edit views; the edit form's says it's being edited once it's
-  changed. `--dry-run` shows the files, `--force` regenerates (do
+  changed. `--inline` (with `--view`) makes the list's cells edited where
+  they are, through the update command. `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata
   prints missing lines and never edits `Cargo.toml` or `main.rs`.
