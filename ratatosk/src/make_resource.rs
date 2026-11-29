@@ -2116,6 +2116,15 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             model.name,
             elyra_list_hint(&model)
         );
+        if views.is_some() {
+            // The list's saved views, kept on the server (RFC 0076).
+            println!(
+                "\nThe list's saved views on the server, the user's on every machine and the\n\
+                 team's shared (RFC 0076): `Route::elyraViews()` inside `auth:sanctum`,\n\
+                 `ElyraBackend::views()` in a service provider's `boot`, and `.views()` on the\n\
+                 app's `Backend`. Without them, they're kept on the machine."
+            );
+        }
         let file_fields: Vec<&Field> = model.editable.iter().filter(|f| f.is_file()).collect();
         if !file_fields.is_empty() {
             let var = &n.module;

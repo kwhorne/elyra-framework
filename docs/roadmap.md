@@ -452,8 +452,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: [RFC 0015](proposals/0015-presence.md) (v0.26.0: presence, who else has
   a record open, on the web or the desktop, from Laravel's presence
   channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
-  (accepted: a list's saved views on the server, the user's on every
-  machine and the team's shared).
+  (done for v0.66.0: a list's saved views on the server, the user's on
+  every machine and the team's shared, `Route::elyraViews()`).
 
 - **`@elyra/ui`** — taking a table out: copy rows (⌘C, as cells in a
   spreadsheet), copy the table, save it as CSV

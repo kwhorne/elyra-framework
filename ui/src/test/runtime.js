@@ -126,6 +126,59 @@ export const store = {
   set: vi.fn(async (key, value) => void settings.set(key, value)),
 };
 
+/**
+ * A list's saved views (RFC 0076), as the shell keeps them without a
+ * server: in the settings store under RFC 0070's key, `[{ name, … }]`, a
+ * view's id its name. `viewsState` gives the tests the team's views and
+ * whether the user may share.
+ */
+const VIEW_KEYS = ["filters", "search", "sort", "direction", "group", "columns"];
+const ownOf = (view) => Object.fromEntries(VIEW_KEYS.filter((k) => view?.[k] !== undefined && view?.[k] !== null).map((k) => [k, view[k]]));
+const keptOf = async (list) => {
+  const saved = await store.get(`elyra-ui.table.${list}.views`);
+  return Array.isArray(saved) ? saved.filter((v) => v && typeof v.name === "string") : [];
+};
+const asRead = (v) => ({ ...v, id: v.id ?? v.name, shared: !!v.shared, mine: v.mine ?? true, owner: v.owner ?? null, editable: v.editable ?? true });
+const taken = () => Object.assign(new Error("name"), { name: "ValidationError", errors: { name: ["A view of this list has that name."] } });
+export const viewsState = { canShare: false, team: new Map() };
+const viewListeners = new Set();
+export const views = {
+  list: vi.fn(async (list) => ({
+    data: [...(await keptOf(list)).map(asRead), ...(viewsState.team.get(list) ?? []).map(asRead)],
+    can_share: viewsState.canShare,
+    server: false,
+  })),
+  save: vi.fn(async (list, view, options = {}) => {
+    const kept = await keptOf(list);
+    if (kept.some((v) => v.name === view.name)) throw taken();
+    const saved = { name: view.name, ...ownOf(view), ...(options.shared ? { shared: true } : {}) };
+    await store.set(`elyra-ui.table.${list}.views`, [...kept, saved]);
+    return asRead(saved);
+  }),
+  update: vi.fn(async (list, id, change) => {
+    const kept = await keptOf(list);
+    const at = kept.findIndex((v) => v.name === id);
+    if (at < 0) throw new Error("That view is gone.");
+    const name = change.name ?? id;
+    if (name !== id && kept.some((v) => v.name === name)) throw taken();
+    const shared = change.shared ?? kept[at].shared;
+    kept[at] = { name, ...(change.view ? ownOf(change.view) : ownOf(kept[at])), ...(shared ? { shared: true } : {}) };
+    await store.set(`elyra-ui.table.${list}.views`, kept);
+    return asRead(kept[at]);
+  }),
+  remove: vi.fn(async (list, id) => {
+    await store.set(`elyra-ui.table.${list}.views`, (await keptOf(list)).filter((v) => v.name !== id));
+  }),
+  onChange(run) {
+    viewListeners.add(run);
+    return () => viewListeners.delete(run);
+  },
+};
+/** A list's views changed on another machine. */
+export function viewsChanged(list) {
+  for (const run of viewListeners) run(list);
+}
+
 /** Laravel's notifications (RFC 0008): the list, set by the tests. */
 const notificationsState = writable({ unread: 0, items: [], hasMore: false });
 export const notifications = {
@@ -191,6 +244,9 @@ export function resetStores() {
   settings.clear();
   store.get.mockClear();
   store.set.mockClear();
+  viewsState.canShare = false;
+  viewsState.team.clear();
+  for (const way of ["list", "save", "update", "remove"]) views[way].mockClear();
   abilities.set({ loaded: true, abilities: ["*"] });
   channels.clear();
   presenceJoined.length = 0;

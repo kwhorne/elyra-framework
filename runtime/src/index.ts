@@ -2513,6 +2513,93 @@ export const store = {
   },
 };
 
+// --- A list's saved views (RFC 0076) -----------------------------------------
+
+/** A list's saved view: RFC 0070's keys, and whose it is. */
+export interface SavedView {
+  /** The server's id; on the machine, its name. */
+  id: string;
+  name: string;
+  filters?: Record<string, unknown> | null;
+  search?: string | null;
+  sort?: string | null;
+  direction?: "asc" | "desc" | null;
+  group?: string | null;
+  columns?: { hidden?: string[]; order?: string[]; pinned?: string[] } | null;
+  /** Shared with the team (RFC 0076). */
+  shared: boolean;
+  /** Made by this user. */
+  mine: boolean;
+  /** Who made it, for a shared view of someone else's. */
+  owner: string | null;
+  /** Whether this user may rename, save again or delete it. */
+  editable: boolean;
+}
+
+/** A list's views, and whether the user may share one. */
+export interface SavedViews {
+  data: SavedView[];
+  /** Whether the user may share a view with the team (`elyra.views.share`). */
+  can_share: boolean;
+  /** Whether they're kept on a server, else on this machine. */
+  server: boolean;
+}
+
+async function viewsCall<T>(op: string, arg: Record<string, unknown>): Promise<T> {
+  const res = await ipcFetch(`${ORIGIN}/__views/${op}`, {
+    method: "POST",
+    headers: { "content-type": "application/msgpack" },
+    body: pack(arg),
+  });
+  if (res.headers.get("x-elyra-status") === "error" || !res.ok) {
+    throw await commandError(`views.${op}`, res);
+  }
+  return unpack(new Uint8Array(await res.arrayBuffer())) as T;
+}
+
+/** A view's own keys, as it's saved. */
+function viewDefinition(view: Partial<SavedView>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of ["filters", "search", "sort", "direction", "group", "columns"] as const) {
+    if (view[key] !== undefined && view[key] !== null) out[key] = view[key];
+  }
+  return out;
+}
+
+/**
+ * A list's saved views (RFC 0076): on the server when the app keeps them
+ * there (`Backend::views()`, the package's `Route::elyraViews()`), the
+ * user's on every machine and the team's shared; else in the settings
+ * store, on this machine. A `Table` with `views` and `persist` keeps its
+ * views here.
+ */
+export const views = {
+  list(list: string): Promise<SavedViews> {
+    return viewsCall<SavedViews>("list", { list });
+  },
+  /** Save a new view; `shared` for the team, when the user may share. */
+  save(list: string, view: Partial<SavedView> & { name: string }, options: { shared?: boolean } = {}): Promise<SavedView> {
+    return viewsCall<SavedView>("save", { list, name: view.name, view: viewDefinition(view), shared: !!options.shared });
+  },
+  /** Rename a view, save what it asks again (`view`), or share it. */
+  update(list: string, id: string, change: { name?: string; view?: Partial<SavedView>; shared?: boolean }): Promise<SavedView> {
+    const arg: Record<string, unknown> = { list, id };
+    if (change.name !== undefined) arg.name = change.name;
+    if (change.view !== undefined) arg.view = viewDefinition(change.view);
+    if (change.shared !== undefined) arg.shared = change.shared;
+    return viewsCall<SavedView>("update", arg);
+  },
+  remove(list: string, id: string): Promise<void> {
+    return viewsCall<void>("remove", { list, id });
+  },
+  /** `run(list)` when a list's views changed on another machine. */
+  onChange(run: (list: string) => void): () => void {
+    return onEvents<{ list?: string }>("elyra:views", (change) => {
+      if (change?.list) run(change.list);
+    });
+  },
+};
+
 // --- Autostart (the `autostart` feature) ------------------------------------
 
 async function autostartCall<T>(op: string): Promise<T> {

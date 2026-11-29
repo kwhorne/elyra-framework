@@ -406,7 +406,17 @@
       "unpin": "Løsne :column",
       "pinned": ":column festet",
       "unpinned": ":column løsnet",
-      "isPinned": "festet"
+      "isPinned": "festet",
+      "sharedViews": "Delte",
+      "myViews": "Mine",
+      "sharedBy": "Delt av :owner",
+      "shareView": "Del med teamet",
+      "unshareView": "Slutt å dele",
+      "viewShared": ":view delt med teamet",
+      "viewUnshared": ":view er ikke lenger delt",
+      "deleteSharedView": "Slette :view? Teamet mister den også.",
+      "viewFailed": "Kunne ikke lagre visningen: :message",
+      "viewGone": ":view finnes ikke lenger"
     },
     "treeview": {
       "loading": "Laster…",

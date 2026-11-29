@@ -57,7 +57,8 @@ pub enum Capability {
     Commands,
     /// Window control (`/__window/*`).
     Window,
-    /// Read/write the settings store (`/__store/{get,set,delete,all}`).
+    /// Read/write the settings store (`/__store/{get,set,delete,all}`), and
+    /// a list's saved views (`/__views/*`, RFC 0076).
     Store,
     /// Wipe the whole settings store (`/__store/clear`). **Opt-in.**
     StoreClear,
@@ -129,6 +130,10 @@ impl Capability {
         }
         if path.starts_with("/__menu/") {
             return Some(Capability::Menu);
+        }
+        // A list's saved views (RFC 0076) are the user's settings.
+        if path.starts_with("/__views/") {
+            return Some(Capability::Store);
         }
         if path.starts_with("/__store/") {
             return Some(match op {
@@ -810,6 +815,9 @@ pub(crate) fn read_only_allows(path: &str) -> bool {
     }
     if under("/__store/") {
         return matches!(op, "get" | "all");
+    }
+    if under("/__views/") {
+        return op == "list";
     }
     if under("/__cache/") {
         return matches!(op, "get" | "has");

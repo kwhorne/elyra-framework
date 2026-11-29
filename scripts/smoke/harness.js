@@ -322,6 +322,29 @@ window.fetch = async (url, init = {}) => {
     if (kept === "set") return reply(void settings.set(body.key, body.value));
     return fail(`no fake for store ${kept}`);
   }
+  // A list's saved views (RFC 0076), as the shell keeps them without a
+  // server: in the settings store, under RFC 0070's key.
+  const viewOp = u.split("/__views/")[1];
+  if (viewOp) {
+    calls.push({ name: `views:${viewOp}`, args: body });
+    const key = `elyra-ui.table.${body.list}.views`;
+    const kept = settings.get(key) ?? [];
+    const read = (v) => ({ ...v, id: v.name, shared: false, mine: true, owner: null, editable: true });
+    if (viewOp === "list") return reply({ data: kept.map(read), can_share: false, server: false });
+    if (viewOp === "save") {
+      if (kept.some((v) => v.name === body.name)) return fail(JSON.stringify({ name: ["A view of this list has that name."] }), "validation");
+      const saved = { name: body.name, ...body.view };
+      settings.set(key, [...kept, saved]);
+      return reply(read(saved));
+    }
+    if (viewOp === "update") {
+      const next = kept.map((v) => (v.name === body.id ? { name: body.name ?? v.name, ...(body.view ?? v) } : v));
+      settings.set(key, next);
+      return reply(read(next.find((v) => v.name === (body.name ?? body.id))));
+    }
+    if (viewOp === "remove") return reply(void settings.set(key, kept.filter((v) => v.name !== body.id)));
+    return fail(`no fake for views ${viewOp}`);
+  }
   const inspect = u.split("/__inspector/")[1];
   if (inspect) {
     calls.push({ name: `inspector:${inspect}`, args: body });
@@ -483,6 +506,9 @@ async function scenario() {
     `${nameHead?.className} ${nameHead && getComputedStyle(nameHead).position} ${nameHead?.style.insetInlineStart}`);
   // Its views (RFC 0070): the menu, and the view in the route.
   ok("the list has the user's views", !!button("All"));
+  // Read through the shell's views (RFC 0076), which keeps them on a server or the machine.
+  ok("…read through the shell's views", calls.some((c) => c.name === "views:list" && c.args?.list === "customers"),
+    JSON.stringify(calls.filter((c) => String(c.name).startsWith("views:"))));
   location.hash = "#/customers?view=Nowhere";
   await waitFor(() => !location.hash.includes("view="), "a view that isn't one, taken out of the route");
   ok("…and a view that isn't one is All, out of the route", !!button("All"), location.hash);

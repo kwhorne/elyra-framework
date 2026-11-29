@@ -116,6 +116,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::apiResource('customers', CustomerController::class);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
+    // RFC 0076: a list's saved views, the user's and the team's.
+    Route::elyraViews();
     // RFC 0011: the desktop's assistant reaches Claude through here.
     Route::elyraAssistant();
     // RFC 0032: the desktop's recordings become text through here.
@@ -514,14 +516,23 @@ p.write_text(p.read_text() + "\nANTHROPIC_API_KEY=sk-ant-server-test\n"
              "ELYRA_TRANSCRIPTION_MAX_KB=64\n")
 PY
 
+# RFC 0076: the saved views' table, turned on where an app turns it on.
+python3 - <<'PY'
+p = "app/Providers/AppServiceProvider.php"
+s = open(p).read()
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n", 1)
+open(p, "w").write(s)
+PY
+grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }
+
 php artisan migrate --force --quiet
 # Seeded before Reverb runs: nobody to tell yet.
 BROADCAST_CONNECTION=null php artisan tinker --execute='
-foreach (["customers.view", "customers.create", "customers.update", "customers.delete", "customers.export"] as $name) {
+foreach (["customers.view", "customers.create", "customers.update", "customers.delete", "customers.export", "elyra.views.share"] as $name) {
     Spatie\Permission\Models\Permission::create(["name" => $name, "guard_name" => "web"]);
 }
 App\Models\User::factory()->create(["name" => "Ada", "email" => "ada@example.com", "password" => "secret"])
-    ->givePermissionTo(["customers.view", "customers.create", "customers.update", "customers.delete"]);
+    ->givePermissionTo(["customers.view", "customers.create", "customers.update", "customers.delete", "elyra.views.share"]);
 App\Models\User::factory()->create(["name" => "Bob", "email" => "bob@example.com", "password" => "secret"])
     ->givePermissionTo("customers.view");
 ' >/dev/null
