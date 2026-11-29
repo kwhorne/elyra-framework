@@ -42,6 +42,19 @@ called out under **Changed** with a migration note.
   saved view's columns. The pins take at most half the visible width; on
   paper nothing is sticky. The lists `make:resource` writes pin their first
   column, the record's link.
+- **Views on the server, and shared** (`elyra`, `@elyra/runtime`,
+  `@elyra/ui`, the Laravel package, RFC 0076). With `Backend::views()` and
+  the package's `Route::elyraViews()` (and `ElyraBackend::views()` for its
+  `elyra_views` table), a list's saved views are the user's on every
+  machine they sign in on: offline, the last copy, and a change waits in
+  the outbox; the machine's own views move there once. A user with the
+  ability `elyra.views.share` shares a view with the team; the *Views* menu
+  has *Shared* (with who made it) and *Mine*, a shared view is changed only
+  by its owner or a user who may share, and deleting one asks first.
+  `views` in the runtime (`list`, `save`, `update`, `remove`, `onChange`)
+  and the shell's `/__views/*` (the `Store` capability) are what a `Table`
+  uses; without a server, the settings store as before. `Dropdown` has
+  `onopen`.
 
 ### Changed
 

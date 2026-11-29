@@ -2,6 +2,7 @@
   A button that opens a menu of `<MenuItem>`s: `role="menu"`, with ↓/↑,
   Home/End, Enter and Esc. `label` is the button's text, or `trigger` a
   snippet for its content; `align="end"` lines the menu up on the right.
+  `onopen()` is called as the menu opens (a list read again, RFC 0076).
 -->
 <script>
   import { setContext, tick } from "svelte";
@@ -17,6 +18,7 @@
     size = "md",
     align = "start",
     disabled = false,
+    onopen = undefined,
     class: className = "",
     children,
   } = $props();
@@ -33,6 +35,7 @@
   async function show(focus = "first") {
     if (disabled) return;
     open = true;
+    onopen?.();
     await tick();
     const list = items();
     (focus === "last" ? list[list.length - 1] : list[0])?.focus();

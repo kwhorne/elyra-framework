@@ -76,7 +76,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   group's whole in the page's `groups` (`paginate_grouped`, or
   `elyraList`'s `groups`). A column's `pin: true` keeps it at the start
   while a wide table scrolls (the user pins with `choosable`); the actions
-  stay at the end.
+  stay at the end. Over a backend with `.views()` and the package's
+  `Route::elyraViews()`, the user's views are on the server (every
+  machine) and can be shared with the team; nothing in the page changes.
 - `can="ability"` on `Button`, `MenuItem`, `NavItem` and a tab hides what
   the signed-in user may not do (`canMode="disable"` shows it disabled).
 - `confirm="…"` on a `Button` asks in the runtime's dialog first.

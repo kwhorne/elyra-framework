@@ -11,6 +11,7 @@ use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
+use Elyra\Backend\Http\Controllers\ViewsController;
 use Elyra\Backend\Http\Middleware\Idempotent;
 use Elyra\Backend\Lists\ElyraList;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +39,8 @@ class ElyraBackendServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->publishes([__DIR__.'/../config/elyra.php' => config_path('elyra.php')], 'elyra-config');
+        // The saved views' table (RFC 0076), for an app that wants to edit it.
+        $this->publishes([__DIR__.'/../database/migrations' => database_path('migrations')], 'elyra-views');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -103,6 +106,18 @@ class ElyraBackendServiceProvider extends ServiceProvider
          * GET /abilities: what the signed-in user may do, as Backend::abilities()
          * reads it (RFC 0010). Call it inside your auth:sanctum group.
          */
+        /*
+         * A list's saved views on the server (RFC 0076): the user's own on
+         * every machine, and the team's shared. Inside `auth:sanctum`, with
+         * `ElyraBackend::views()` in a provider for the table.
+         */
+        Route::macro('elyraViews', function () {
+            Route::get('/elyra/views', [ViewsController::class, 'index']);
+            Route::post('/elyra/views', [ViewsController::class, 'store']);
+            Route::put('/elyra/views/{id}', [ViewsController::class, 'update']);
+            Route::delete('/elyra/views/{id}', [ViewsController::class, 'destroy']);
+        });
+
         Route::macro('elyraAbilities', function () {
             Route::get('/abilities', AbilitiesController::class);
         });

@@ -111,6 +111,11 @@ policies (`403`), and never answer an error with `200`.
   each group's count and totals (RFC 0074). A plain
   `->paginate()` or an API Resource collection (`{ data, links, meta }`)
   still reads, without filters or totals.
+- Saved views (RFC 0076): `Route::elyraViews()` inside `auth:sanctum`, and
+  `\Elyra\Backend\ElyraBackend::views()` in a provider's `boot` (the
+  `elyra_views` table). A user's own views of a list, on every machine, and
+  the shared ones; sharing needs the ability `elyra.views.share`. The
+  desktop turns it on with `Backend::new(url).views()`.
 - One record: the model, or an API Resource (`{ data: … }`).
 - Timestamps as Laravel serializes them (ISO 8601).
 

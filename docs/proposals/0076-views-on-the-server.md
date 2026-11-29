@@ -1,6 +1,6 @@
 # RFC 0076 — Views on the server: synced, and shared with a team
 
-**Status:** accepted (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -196,6 +196,45 @@ resource asks for. `scripts/laravel-backend.sh` registers them, and
    *Recommendation:* yes, through the broadcast the app already has
    (RFC 0006); without broadcasting configured, a list's views are read
    again each time its menu opens.
+
+## As built
+
+- **`elyra::views`**: `local` (RFC 0070's key in the settings store, a
+  view's id its name) and, with `backend`, `Views` (`list`, `save`,
+  `update`, `remove`, `forget`), bound by `Backend::views()`. The shell's
+  `/__views/{list,save,update,remove}` asks `Views` when it's bound, else
+  the settings store; `rename` is `update` with a name, and `share` is
+  `update` with `shared`.
+- **A `404`** on the list or a save means the server hasn't the routes:
+  the views stay on the machine until the app restarts.
+- **Offline**, writes go through `queue_offline()`: the cached copy changes
+  at once, a new view with a `queued-…` id until the server answers and
+  the list is read again.
+- **The cache is forgotten** at sign-out and at a switch of user, rather
+  than kept per user: a machine shared by two users never shows one the
+  other's.
+- **Broadcasts**: `ElyraViewsChanged` on the user's own channel (which the
+  desktop now follows for `.views()` alone, as for the abilities) reaches
+  the windows on `elyra:views`; a `Table` reads its list again. A
+  teammate's change to a shared view isn't broadcast to the team: a list's
+  views are read again each time its menu opens (`Dropdown`'s new
+  `onopen`), the fallback the RFC named.
+- **Sharing is a menu item**, *Share with the team* / *Stop sharing* on the
+  user's own view, rather than a checkbox in *Save view…*: the runtime's
+  `prompt` has no checkbox, and sharing a view already saved is the common
+  case.
+- **The package**: `ElyraView` (`visibleTo`, `editableBy`, `mayShare`,
+  `toDesktop`), `ViewsController`, `ViewsChanged`; the migration is added
+  to the migrator by `ElyraBackend::views()`, and published with
+  `--tag=elyra-views`. The answer's views carry `editable`.
+- **Checked**: against the real Laravel app (`framework/tests/laravel_views.rs`,
+  a CI step: saved, a name refused per field, renamed and shared; Bob sees
+  the team's view, may not delete it or share one, his own is his; a
+  machine's views moved once; a server without the routes keeps them on
+  the machine), the runtime's bridge, the `Table` with the stand-in (the
+  headings, sharing, the confirm, a refusal, a change elsewhere, a view
+  that's gone), and the resource smoke test (the list read through
+  `/__views/list`).
 
 ## Decisions
 

@@ -406,7 +406,17 @@
       "unpin": "Unpin :column",
       "pinned": ":column pinned",
       "unpinned": ":column unpinned",
-      "isPinned": "pinned"
+      "isPinned": "pinned",
+      "sharedViews": "Shared",
+      "myViews": "Mine",
+      "sharedBy": "Shared by :owner",
+      "shareView": "Share with the team",
+      "unshareView": "Stop sharing",
+      "viewShared": ":view shared with the team",
+      "viewUnshared": ":view no longer shared",
+      "deleteSharedView": "Delete :view? The team loses it too.",
+      "viewFailed": "Couldn't save the view: :message",
+      "viewGone": ":view is gone"
     },
     "treeview": {
       "loading": "Loading…",

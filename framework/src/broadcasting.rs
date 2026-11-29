@@ -774,6 +774,14 @@ impl Broadcaster {
                         }
                         continue;
                     }
+                    // A list's saved views changed on another machine (RFC
+                    // 0076): the windows read that list's again.
+                    if on_users && event.ends_with(crate::views::CHANGED_EVENT) {
+                        if let Some(bus) = &inner.bus {
+                            let _ = bus.emit(crate::views::CHANNEL, &frame.data_json());
+                        }
+                        continue;
+                    }
                     // Read on the web: the list is read again.
                     if on_users && event.ends_with(crate::notifications::READ_EVENT) {
                         if let Some(notifications) = &inner.notifications {
@@ -910,10 +918,14 @@ impl Broadcaster {
         let inner = &self.inner;
         let mut follows = inner.follows.clone();
         // The user's channel: the notifications' (RFC 0008), or Laravel's
-        // default for the abilities alone (RFC 0010).
+        // default for the abilities (RFC 0010) or the saved views (RFC 0076)
+        // alone.
         let pattern = match (&inner.notifications, &inner.abilities) {
             (Some(notifications), _) => Some(notifications.config().clone()),
             (None, Some(_)) => Some(crate::notifications::Config::default()),
+            (None, None) if inner.backend.views_config().is_some() => {
+                Some(crate::notifications::Config::default())
+            }
             (None, None) => None,
         };
         if pattern.is_none() && inner.user_follows.is_empty() {

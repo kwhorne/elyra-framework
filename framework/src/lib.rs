@@ -117,6 +117,7 @@ pub mod tray;
 #[cfg(feature = "updater")]
 pub mod updater;
 pub mod validation;
+pub mod views;
 mod winstate;
 pub mod wire;
 #[cfg(feature = "updater")]

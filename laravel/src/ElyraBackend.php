@@ -12,4 +12,14 @@ final class ElyraBackend
 {
     /** The Elyra release this package is from, bumped with the rest at a release. */
     public const VERSION = '0.64.0';
+
+    /**
+     * Keep a list's saved views on the server (RFC 0076): its table's
+     * migration, for `php artisan migrate`. Call it in a service provider's
+     * `boot`, with `Route::elyraViews()` in routes/api.php.
+     */
+    public static function views(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations');
+    }
 }

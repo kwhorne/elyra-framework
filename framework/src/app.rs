@@ -2157,6 +2157,22 @@ impl App {
                 container.bind(abilities.clone());
                 abilities
             });
+            // A list's saved views on the server (RFC 0076): another user's
+            // copies are forgotten when they go.
+            if let Some(route) = backend.views_config() {
+                let views = crate::views::Views::new(
+                    backend.clone(),
+                    route.to_owned(),
+                    container.get::<crate::store::Store>(),
+                );
+                let forgetting = views.clone();
+                auth.watch(move |change| {
+                    if change != crate::auth::Change::SignedIn {
+                        forgetting.forget();
+                    }
+                });
+                container.bind(views);
+            }
             // Laravel's notifications (RFC 0008) arrive through broadcasting:
             // without it, none would.
             let notifications = backend.notifications_config().cloned().map(|config| {

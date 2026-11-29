@@ -307,6 +307,17 @@ export const WORDS = {
     pinned: [":column pinned", "column"],
     unpinned: [":column unpinned", "column"],
     isPinned: "pinned",
+    // Views on the server (RFC 0076).
+    sharedViews: "Shared",
+    myViews: "Mine",
+    sharedBy: ["Shared by :owner", "owner"],
+    shareView: "Share with the team",
+    unshareView: "Stop sharing",
+    viewShared: [":view shared with the team", "view"],
+    viewUnshared: [":view no longer shared", "view"],
+    deleteSharedView: ["Delete :view? The team loses it too.", "view"],
+    viewFailed: ["Couldn't save the view: :message", "message"],
+    viewGone: [":view is gone", "view"],
   },
   treeview: {
     loading: "Loading…",

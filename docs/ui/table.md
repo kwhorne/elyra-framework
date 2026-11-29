@@ -247,10 +247,12 @@ columns ([RFC 0070](../proposals/0070-saved-views.md)):
   has *Save* (over a view of the user's) and *Save as new view…*; picking
   the view again goes back to it.
 - **The user's own** are saved from what the list asks now (*Save view…*,
-  a name), renamed and deleted from the menu, and kept with `persist` in
-  the settings store (`elyra-ui.table.<persist>.views`), on this machine.
-  The app's can't be changed, and a user's view can't take an app's name
-  ("Overdue 2"). Without `persist` there's no saving.
+  a name), renamed and deleted from the menu, and kept under `persist`'s
+  name: through the runtime's [`views`](../store.md#a-lists-saved-views), on the
+  server when the app keeps them there ([below](#on-the-server-and-shared)),
+  else in the settings store (`elyra-ui.table.<persist>.views`), on this
+  machine. The app's can't be changed, and a user's view can't take an
+  app's name ("Overdue 2"). Without `persist` there's no saving.
 - **`bind:view`** is the view's name, or `null` for *All*. Set it to open
   the list in a view (from a route: `/invoices?view=Overdue`); a name
   that's neither the app's nor the user's is *All*. A list opens in
@@ -260,6 +262,27 @@ columns ([RFC 0070](../proposals/0070-saved-views.md)):
 - **To a screen reader** the table says its view ("View: Large").
 - **`make:resource --view`** gives its lists the user's views, in the
   route's `?view=`.
+
+### On the server, and shared
+
+With a Laravel backend that keeps them (`Backend::views()` and the
+package's `Route::elyraViews()`, [RFC 0076](../proposals/0076-views-on-the-server.md);
+see [the backend](../backend.md#saved-views-on-the-server)), nothing
+changes in the page, and:
+
+- **The user's views follow them** to every machine they sign in on;
+  offline, the last copy is used and a change waits in the outbox. The
+  machine's own views are moved there the first time, unshared.
+- **The team's**: the menu has *Shared* (each with who made it, said to a
+  screen reader and as a tooltip) and *Mine*, under the app's. A user who
+  may (`elyra.views.share`) has *Share with the team* and *Stop sharing*
+  on their own view; a shared view is changed or deleted by whoever made
+  it, or by a user who may share, and deleting it asks first ("The team
+  loses it too").
+- **Read again** as the menu opens, and when the user changes them on
+  another machine (the package's broadcast on their channel).
+- **A view that's gone** (deleted elsewhere) opens the list under *All*,
+  and says so. A name the server refuses (one the list has) is a toast.
 
 ## Choosing columns
 
@@ -878,6 +901,16 @@ a command of the app's.
     pinned: (column) => `${column} festet`,
     unpinned: (column) => `${column} løsnet`,
     isPinned: "festet",
+    sharedViews: "Delte",
+    myViews: "Mine",
+    sharedBy: (owner) => `Delt av ${owner}`,
+    shareView: "Del med teamet",
+    unshareView: "Slutt å dele",
+    viewShared: (view) => `${view} delt med teamet`,
+    viewUnshared: (view) => `${view} er ikke lenger delt`,
+    deleteSharedView: (view) => `Slette ${view}? Teamet mister den også.`,
+    viewFailed: (message) => `Kunne ikke lagre visningen: ${message}`,
+    viewGone: (view) => `${view} finnes ikke lenger`,
   }}
 />
 ```

@@ -19,6 +19,10 @@ don't paste it into every app:
   Gate abilities in `config('elyra.abilities')` — and `AbilitiesChanged`,
   broadcast on the user's channel when spatie's roles or permissions change
   (with `permission.events_enabled`), so the desktop reads them again.
+- `Route::elyraViews()` and `ElyraBackend::views()`: a list's saved views
+  (RFC 0076), the user's own on every machine and the ones shared with the
+  team (`elyra.views.share`), in the `elyra_views` table; the desktop's
+  `Backend::views()` keeps a `Table`'s views here.
 - `Route::elyraAssistant()`: `POST /elyra/assistant/v1/messages`, where the
   desktop's assistant reaches Claude with the user's token. The server adds
   its key (`ANTHROPIC_API_KEY`) and caps what may be asked: the models in
