@@ -401,7 +401,12 @@
       "folded": ":group folded",
       "unfolded": ":group unfolded",
       "allFolded": "Every group folded",
-      "allUnfolded": "Every group unfolded"
+      "allUnfolded": "Every group unfolded",
+      "pin": "Pin :column",
+      "unpin": "Unpin :column",
+      "pinned": ":column pinned",
+      "unpinned": ":column unpinned",
+      "isPinned": "pinned"
     },
     "treeview": {
       "loading": "Loading…",

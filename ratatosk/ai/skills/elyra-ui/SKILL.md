@@ -74,7 +74,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each
   group's whole in the page's `groups` (`paginate_grouped`, or
-  `elyraList`'s `groups`).
+  `elyraList`'s `groups`). A column's `pin: true` keeps it at the start
+  while a wide table scrolls (the user pins with `choosable`); the actions
+  stay at the end.
 - `can="ability"` on `Button`, `MenuItem`, `NavItem` and a tab hides what
   the signed-in user may not do (`canMode="disable"` shows it disabled).
 - `confirm="…"` on a `Button` asks in the runtime's dialog first.

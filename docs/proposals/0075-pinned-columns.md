@@ -1,6 +1,6 @@
 # RFC 0075 — Pinned columns
 
-**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0068](0068-columns-the-user-picks.md), [RFC 0070](0070-saved-views.md) and [RFC 0074](0074-grouped-rows.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0068](0068-columns-the-user-picks.md), [RFC 0070](0070-saved-views.md) and [RFC 0074](0074-grouped-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -165,6 +165,32 @@ the columns are in their order, pinned ones first, and nothing is sticky.
    *Recommendation:* half the visible width; past it, the pins that don't
    fit scroll until there's room. A fixed number of columns doesn't know
    how wide they are.
+
+## As built
+
+- **`internal/columns.js`**: `arrange` puts the pinned columns first and
+  answers `pinned` (the keys) and `pinsChosen`; `pinToggled(arranged,
+  key)`; `keptOf` reads `pinned`. A choice keeps `pinned` only once the
+  user has pinned or unpinned, so the app's pins stay the app's until then
+  (and a choice kept by 0.63 or 0.64 has them).
+- **The offsets** are measured from the header cells (a `ResizeObserver`
+  on them and on the scroll area) and set as each cell's
+  `inset-inline-start`; the `__pick` column first. The half-width limit
+  uses the scroll area's `clientWidth`; while that's unknown, none.
+- **A header's right click with `choosable`** is now its menu (the runtime's
+  context menu): *Group by* (RFC 0074), *Pin*/*Unpin*, and *Columns*,
+  which opens the *Columns* menu as the right click did in 0.63.
+- **The *Columns* menu's pin** is a button beside ↑/↓ (for the pointer),
+  and <kbd>Alt</kbd>+<kbd>←</kbd> pins, <kbd>Alt</kbd>+<kbd>→</kbd> unpins
+  on an item; a pinned item says ", pinned" to a screen reader.
+- **The pinned cells' background** is `--elyra-table-bg`, the window's
+  (`--elyra-bg`) by default; the header, the foot and a group's header keep
+  the surface's. The header row is above the pinned body cells as the body
+  scrolls up.
+- **Checked in Chromium**: the reference's example scrolled 400 px, the
+  pinned *Number* where it was, *Customer* scrolled under it, the edge's
+  shadow, and the actions at the end; and in the resource smoke test, the
+  list's first column sticky at 0.
 
 ## Decisions
 

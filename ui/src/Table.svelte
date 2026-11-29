@@ -72,6 +72,12 @@
   ("this page"). A header folds its group (a click, ←/→; Alt folds them
   all). `groupable` (true, or keys; or a column's own) gives a header's
   menu Group by and Don't group.
+
+  Pinned columns (RFC 0075): a column's `pin: true` (or, with `choosable`,
+  the user's, from the Columns menu and a header's menu) keeps it at the
+  table's start while the rest scroll, the selection with it; the actions
+  stay at the end while the table overflows (`pinActions={false}` lets them
+  scroll). The pins take at most half the visible width.
 -->
 <script>
   import { tick, untrack } from "svelte";
@@ -91,7 +97,7 @@
   import { groupKey, groupsOf, inGroupOrder, wholesOf } from "./internal/groups.js";
   import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
-  import { arrange, canHide, keptOf, moved, toggled } from "./internal/columns.js";
+  import { arrange, canHide, keptOf, moved, pinToggled, toggled } from "./internal/columns.js";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
   import { focusables, onOutside } from "./internal/focus.js";
   import { place } from "./internal/place.js";
@@ -124,6 +130,7 @@
     every = undefined,
     everyLimit = 10000,
     group = undefined,
+    pinActions = true,
     groupable = false,
     choosable = false,
     views = undefined,
@@ -228,6 +235,8 @@
     const kept = $state.snapshot(widths);
     // With `choosable`, one value for the table's look; without, the widths as 0.62 kept them.
     const value = choosable ? { widths: kept, hidden: choice?.hidden ?? [], order: choice?.order ?? [] } : kept;
+    // The user's pins (RFC 0075), once they've chosen; without, the app's.
+    if (choosable && Array.isArray(choice?.pinned)) value.pinned = [...choice.pinned];
     saving = setTimeout(() => Promise.resolve().then(() => store.set(at, value)).catch(() => {}), wait);
   }
   $effect(() => () => clearTimeout(saving));
@@ -586,6 +595,90 @@
     announced = col ? words.groupedBy(col.label) : words.ungrouped;
   }
 
+  // --- Pinned columns (RFC 0075) ---
+
+  /** The header row and the scroll area, measured for the pins' offsets. */
+  let headRow = $state();
+  let scroller = $state();
+  /** Each header cell's width by its column's key (`__pick` the checkboxes'), and the visible width. */
+  let headWidths = $state({});
+  let viewWidth = $state(0);
+  /** Where the table is scrolled: past its start, at its end, wider than its view. */
+  let scrolled = $state(false);
+  let atEnd = $state(true);
+  let overflowing = $state(false);
+
+  function measure() {
+    if (!headRow) return;
+    const next = {};
+    for (const th of headRow.children) {
+      const k = th.dataset?.key ?? (th.classList.contains("pick") ? "__pick" : null);
+      if (k) next[k] = th.getBoundingClientRect().width;
+    }
+    headWidths = next;
+    onScroll();
+  }
+  function onScroll() {
+    if (!scroller) return;
+    viewWidth = scroller.clientWidth;
+    const left = Math.abs(scroller.scrollLeft);
+    scrolled = left > 0;
+    atEnd = left + scroller.clientWidth >= scroller.scrollWidth - 1;
+    overflowing = scroller.scrollWidth > scroller.clientWidth + 1;
+  }
+  $effect(() => {
+    // Again when the columns change: their cells are others.
+    void cols.map((c) => c.key).join();
+    void selecting;
+    if (!headRow || onPaper || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => measure());
+    for (const th of headRow.children) watch.observe(th);
+    if (scroller) watch.observe(scroller);
+    measure();
+    return () => watch.disconnect();
+  });
+
+  /**
+   * Each pinned column's offset from the table's start, by key (`__pick`
+   * for the checkboxes, pinned with them): the pinned columns that fit in
+   * half the visible width; past it, they scroll with the rest.
+   */
+  const pinAt = $derived.by(() => {
+    if (onPaper || printing || !arranged.pinned?.size) return {};
+    const keys = cols.filter((c) => arranged.pinned.has(c.key)).map((c) => c.key);
+    if (keys.length === 0) return {};
+    const limit = viewWidth > 0 ? viewWidth / 2 : Infinity;
+    const out = {};
+    let at = 0;
+    if (selecting) {
+      out.__pick = 0;
+      at += headWidths.__pick ?? PICK_WIDTH;
+    }
+    let any = false;
+    for (const k of keys) {
+      const w = headWidths[k] ?? 0;
+      if (at + w > limit) break;
+      out[k] = at;
+      at += w;
+      any = true;
+    }
+    return any ? out : {};
+  });
+  /** The last pinned column: its edge has the shadow while the rest are scrolled. */
+  const pinEdge = $derived(Object.keys(pinAt).filter((k) => k !== "__pick").at(-1) ?? null);
+  /** How wide the pinned columns are: what a focused cell is scrolled clear of. */
+  const pinnedWidth = $derived(pinEdge ? pinAt[pinEdge] + (headWidths[pinEdge] ?? 0) : 0);
+  const pinOf = (k) => (k in pinAt ? `${pinAt[k]}px` : undefined);
+  /** The actions, pinned at the end while the table overflows. */
+  const actionsPinned = $derived(!!actions && pinActions && overflowing && !onPaper && !printing);
+
+  /** Pin or unpin a column: the user's, kept with the columns. */
+  function pinColumn(col) {
+    const was = arranged.pinned?.has(col.key);
+    choose(pinToggled(arranged, col.key));
+    announced = was ? words.unpinned(col.label) : words.pinned(col.label);
+  }
+
   /** The columns a group's header spans before the first column with a total. */
   const headSpan = $derived(Math.max(1, cols.findIndex(hasTotal) < 0 ? cols.length : cols.findIndex(hasTotal)));
 
@@ -728,6 +821,14 @@
 
   /** Alt+↑/↓ on a column's item: it moves, and says where. */
   function onChoiceKey(event, col) {
+    // Alt+← pins, Alt+→ unpins (RFC 0075).
+    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      const on = !!arranged.pinned?.has(col.key);
+      if (on !== (event.key === "ArrowLeft")) pinColumn(col);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -750,6 +851,11 @@
     const items = [];
     if (canGroup(col) && grouping !== col.key) items.push({ label: words.groupBy(col.label), action: () => groupBy(col.key) });
     if (grouping && (canGroup(col) || canGroup(groupCol))) items.push({ label: words.ungroup, action: () => groupBy(null) });
+    // With choosable, its pin (RFC 0075).
+    if (choosable && col) {
+      const on = arranged.pinned?.has(col.key);
+      items.push({ label: on ? words.unpin(col.label) : words.pin(col.label), action: () => pinColumn(col) });
+    }
     if (items.length) {
       event.stopPropagation();
       if (choosable) items.push({ separator: true }, { label: words.columns, action: () => chooser?.querySelector("button")?.click() });
@@ -933,6 +1039,8 @@
     query = queryOf(v, query, base);
     if (v?.columns && choosable) {
       choice = { hidden: [...(v.columns.hidden ?? [])], order: [...(v.columns.order ?? [])] };
+      // A view made before pins (RFC 0075) has none: the app's.
+      if (Array.isArray(v.columns.pinned)) choice.pinned = [...v.columns.pinned];
       saveWidths();
     }
     applied = v?.name ?? null;
@@ -1117,7 +1225,7 @@
       {#if selecting}
         <!-- The checkbox is the row's own: a click on it doesn't open the row. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <td class="pick" onclick={(event) => event.stopPropagation()}>
+        <td class="pick" class:pin={"__pick" in pinAt} style:inset-inline-start={pinOf("__pick")} onclick={(event) => event.stopPropagation()}>
           <Checkbox
             checked={on}
             aria-label={words.selectRow(row, row[cols[0]?.key] ?? row[key])}
@@ -1129,14 +1237,14 @@
         </td>
       {/if}
       {#each cols as col, at (col.key)}
-        <td class:end={col.align === "end"}>
+        <td class:end={col.align === "end"} class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}>
           {#if at === 0 && unsent(row)}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
           {#if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
         </td>
       {/each}
       {#if actions}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <td class="actions" onclick={(event) => event.stopPropagation()}>{@render actions(row)}</td>
+        <td class="actions" class:pin-end={actionsPinned} onclick={(event) => event.stopPropagation()}>{@render actions(row)}</td>
       {/if}
     </tr>
 {/snippet}
@@ -1181,15 +1289,23 @@
                   tabindex="-1"
                   aria-checked={shown}
                   disabled={shown && !canHide(arranged, col.key)}
-                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
                   onclick={() => choose(toggled(arranged, col.key))}
                   onkeydown={(event) => onChoiceKey(event, col)}
                 >
                   <span class="check" aria-hidden="true">{#if shown}<Icon name="check" size={12} />{/if}</span>
-                  {col.label}
+                  {col.label}{#if arranged.pinned?.has(col.key)}<span class="hidden">, {words.isPinned}</span>{/if}
                 </button>
                 <!-- For the pointer: the keys move a column with Alt+↑/↓ on its item. -->
                 <span class="order" aria-hidden="true">
+                  <!-- Its pin (RFC 0075); the keys pin with Alt+← and unpin with Alt+→ on the item. -->
+                  <button
+                    type="button"
+                    tabindex="-1"
+                    class:pinned={arranged.pinned?.has(col.key)}
+                    title={arranged.pinned?.has(col.key) ? words.unpin(col.label) : words.pin(col.label)}
+                    onclick={() => pinColumn(col)}
+                  ><Icon name="pin" size={12} /></button>
                   <button type="button" tabindex="-1" title={words.moveUp} disabled={i === 0} onclick={() => shift(col, -1)}>↑</button>
                   <button type="button" tabindex="-1" title={words.moveDown} disabled={i === arranged.all.length - 1} onclick={() => shift(col, 1)}>↓</button>
                 </span>
@@ -1286,7 +1402,15 @@
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="scroll" oncontextmenu={onTableMenu}>
+  <div
+    class="scroll"
+    class:scrolled
+    class:at-end={atEnd}
+    bind:this={scroller}
+    onscroll={onScroll}
+    oncontextmenu={onTableMenu}
+    style:scroll-padding-inline-start={pinnedWidth ? `${pinnedWidth}px` : undefined}
+  >
     <table
       aria-label={label}
       aria-description={[current ? words.viewIs(current.name) : null, sortedHidden ? words.sortedBy(sortedHidden.label) : null].filter(Boolean).join(". ") || undefined}
@@ -1302,9 +1426,9 @@
         </colgroup>
       {/if}
       <thead oncontextmenu={onHeadMenu}>
-        <tr>
+        <tr bind:this={headRow}>
           {#if selecting}
-            <th scope="col" class="pick">
+            <th scope="col" class="pick" class:pin={"__pick" in pinAt} style:inset-inline-start={pinOf("__pick")}>
               <Checkbox
                 checked={allOnPage}
                 indeterminate={someOnPage}
@@ -1324,6 +1448,9 @@
               aria-sort={sortState(col)}
               class:end={col.align === "end"}
               class:dragged={dragging?.moving && dragging.key === col.key}
+              class:pin={col.key in pinAt}
+              class:pin-edge={col.key === pinEdge}
+              style:inset-inline-start={pinOf(col.key)}
               bind:this={heads[col.key]}
               data-key={col.key}
               onkeydown={onHeadKey}
@@ -1375,7 +1502,7 @@
               {/if}
             </th>
           {/each}
-          {#if actions}<th scope="col" class="actions"><span class="hidden">{words.actions}</span></th>{/if}
+          {#if actions}<th scope="col" class="actions" class:pin-end={actionsPinned}><span class="hidden">{words.actions}</span></th>{/if}
         </tr>
       </thead>
       {#if loading || !pageGroups}
@@ -1383,9 +1510,9 @@
           {#if loading}
             {#each { length: 3 } as _}
               <tr class="placeholder">
-                {#if selecting}<td class="pick"></td>{/if}
-                {#each cols as col (col.key)}<td><Skeleton /></td>{/each}
-                {#if actions}<td class="actions"></td>{/if}
+                {#if selecting}<td class="pick" class:pin={"__pick" in pinAt} style:inset-inline-start={pinOf("__pick")}></td>{/if}
+                {#each cols as col (col.key)}<td class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}><Skeleton /></td>{/each}
+                {#if actions}<td class="actions" class:pin-end={actionsPinned}></td>{/if}
               </tr>
             {/each}
           {:else}
@@ -1403,7 +1530,7 @@
           <tbody class="group">
             <tr class="group-head">
               {#if selecting}
-                <td class="pick">
+                <td class="pick" class:pin={"__pick" in pinAt} style:inset-inline-start={pinOf("__pick")}>
                   <Checkbox
                     checked={all}
                     indeterminate={!all && keys.some((k) => chosen.has(k))}
@@ -1415,7 +1542,7 @@
                   />
                 </td>
               {/if}
-              <th scope="rowgroup" colspan={headSpan}>
+              <th scope="rowgroup" colspan={headSpan} class:pin={pinEdge !== null} style:inset-inline-start={pinEdge !== null ? `${pinAt.__pick === 0 ? (headWidths.__pick ?? 0) : 0}px` : undefined}>
                 <button type="button" class="fold" aria-expanded={open} onclick={(event) => fold(g, event)} onkeydown={(event) => onFoldKey(event, g)}>
                   <span class="chevron" class:shut={!open} aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
                   <span class="group-name">{groupName(g)}</span>
@@ -1423,9 +1550,9 @@
                 <span class="group-count">{words.groupCount(g.count)}{#if g.partial}&nbsp;{words.thisPage}{/if}</span>
               </th>
               {#each cols.slice(headSpan) as col (col.key)}
-                <td class:end={col.align === "end"}>{hasTotal(col) ? totalText(g.totals?.[col.key], col, appLocale()) : ""}</td>
+                <td class:end={col.align === "end"} class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}>{hasTotal(col) ? totalText(g.totals?.[col.key], col, appLocale()) : ""}</td>
               {/each}
-              {#if actions}<td class="actions"></td>{/if}
+              {#if actions}<td class="actions" class:pin-end={actionsPinned}></td>{/if}
             </tr>
             {#if open}
               {#each g.rows as row, i (row[key] ?? row)}
@@ -1439,16 +1566,16 @@
         <tfoot>
           {#each footLines as line (line.name)}
             <tr class:selection={line.selection}>
-              {#if selecting}<td class="pick"></td>{/if}
+              {#if selecting}<td class="pick" class:pin={"__pick" in pinAt} style:inset-inline-start={pinOf("__pick")}></td>{/if}
               {#each cols as col, at (col.key)}
                 {@const text = totalText(line.values[col.key], col, appLocale())}
                 {#if at === 0}
-                  <th scope="row" class:end={col.align === "end" && hasTotal(col)}>{hasTotal(col) ? `${line.name}: ${text}` : line.name}</th>
+                  <th scope="row" class:end={col.align === "end" && hasTotal(col)} class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}>{hasTotal(col) ? `${line.name}: ${text}` : line.name}</th>
                 {:else}
-                  <td class:end={col.align === "end"}>{text}</td>
+                  <td class:end={col.align === "end"} class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}>{text}</td>
                 {/if}
               {/each}
-              {#if actions}<td class="actions"></td>{/if}
+              {#if actions}<td class="actions" class:pin-end={actionsPinned}></td>{/if}
             </tr>
           {/each}
         </tfoot>
@@ -1512,6 +1639,17 @@
   .group-head th, .group-head td { background: var(--elyra-surface); font-weight: 600; border-top: 1px solid var(--elyra-border); }
   .group-head th { position: static; z-index: auto; height: auto; padding: 8px 12px; color: var(--elyra-text); font-size: 13px; border-bottom: 1px solid var(--elyra-border); }
   .group-head { break-after: avoid; break-inside: avoid; }
+  /* Pinned columns (RFC 0075): sticky at the start, the actions at the end, on the table's background. */
+  .pin, .pin-end { position: sticky; z-index: 1; background: var(--elyra-table-bg, var(--elyra-bg)); }
+  .pin-end { inset-inline-end: 0; }
+  .group-head th.pin { position: sticky; }
+  thead th.pin, thead th.pin-end { z-index: 3; background: var(--elyra-surface); }
+  tfoot .pin, tfoot .pin-end, .group-head .pin, .group-head .pin-end { background: var(--elyra-surface); }
+  tr.clickable:hover td.pin, tr.clickable:hover td.pin-end { background: var(--elyra-inset); }
+  tr.selected td.pin, tr.selected td.pin-end { background: var(--elyra-accent-soft); }
+  .scrolled .pin-edge { box-shadow: 6px 0 6px -6px var(--elyra-shadow-color, rgb(0 0 0 / 0.35)); }
+  .scroll:not(.at-end) .pin-end { box-shadow: -6px 0 6px -6px var(--elyra-shadow-color, rgb(0 0 0 / 0.35)); }
+  .order .pinned { color: var(--elyra-accent); }
   .fold {
     display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
     color: inherit; font: inherit; cursor: pointer; border-radius: 4px;
@@ -1545,7 +1683,7 @@
   .scroll { overflow-x: auto; border: 1px solid var(--elyra-border); border-radius: var(--elyra-radius); }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th {
-    position: sticky; top: 0; z-index: 1; padding: 0 12px; height: 34px; text-align: left; white-space: nowrap;
+    position: sticky; top: 0; z-index: 2; padding: 0 12px; height: 34px; text-align: left; white-space: nowrap;
     background: var(--elyra-surface); color: var(--elyra-muted); font-size: 12px; font-weight: 600;
     border-bottom: 1px solid var(--elyra-border);
   }
@@ -1624,6 +1762,7 @@
     tr.selected td, tr.clickable:hover td { background: none; }
     .group-head th, .group-head td { background: none; }
     .chevron { display: none; }
+    .pin, .pin-end { position: static; box-shadow: none; background: none; }
   }
   /* In a report (RFC 0064), on screen too: the print form. */
   :global(.elyra-paper) .tools, :global(.elyra-paper) .bulk, :global(.elyra-paper) .foot,

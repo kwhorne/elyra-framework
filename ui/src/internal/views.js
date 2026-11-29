@@ -42,6 +42,7 @@ export function matches(view, query, choice, base = {}) {
   if ((query?.group ?? null) !== (want.group ?? null)) return false;
   if (view.columns && choice) {
     if (!same(view.columns.hidden ?? [], choice.hidden ?? []) || !same(view.columns.order ?? [], choice.order ?? [])) return false;
+    if (Array.isArray(view.columns.pinned) && !same(view.columns.pinned, choice.pinned ?? [])) return false;
   }
   return true;
 }
@@ -58,7 +59,11 @@ export function viewOf(name, query, choice) {
     view.direction = query.direction ?? "asc";
   }
   if (query?.group) view.group = query.group;
-  if (choice) view.columns = { hidden: [...(choice.hidden ?? [])], order: [...(choice.order ?? [])] };
+  if (choice) {
+    view.columns = { hidden: [...(choice.hidden ?? [])], order: [...(choice.order ?? [])] };
+    // Its pins (RFC 0075), when the user has chosen them.
+    if (Array.isArray(choice.pinned)) view.columns.pinned = [...choice.pinned];
+  }
   return view;
 }
 

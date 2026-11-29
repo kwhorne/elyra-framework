@@ -32,6 +32,16 @@ called out under **Changed** with a migration note.
   and answer each group's whole in the page's `groups`, so a group the
   page cuts still says its count and totals. The lists `make:resource`
   writes group by the columns they filter by. The CSV stays the rows.
+- **Pinned columns** (`@elyra/ui`, `rata make:resource`, RFC 0075). A
+  column's `pin: true` keeps it at the table's start while the rest scroll
+  sideways, the selection's checkboxes with it, with a shadow at its edge
+  while scrolled; the actions stay at the end while the table overflows
+  (`pinActions={false}` lets them scroll). With `choosable`, the user pins
+  and unpins from the *Columns* menu (a pin beside each column,
+  <kbd>Alt</kbd>+←/→) and a header's menu, kept with `persist` and in a
+  saved view's columns. The pins take at most half the visible width; on
+  paper nothing is sticky. The lists `make:resource` writes pin their first
+  column, the record's link.
 
 ### Changed
 

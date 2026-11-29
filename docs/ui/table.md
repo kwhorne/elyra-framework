@@ -123,6 +123,7 @@ had.
 | `total` | `"sum"`, `"avg"`, `"min"`, `"max"`, `"count"`, or `(rows, column) => value`: in the table's foot ([totals](#totals)). |
 | `hidden` | With `choosable`, hidden until the user shows it ([choosing columns](#choosing-columns)); without, not shown. |
 | `required` | With `choosable`, always shown: the column a row is known by. |
+| `pin` | `true`: kept at the table's start while the rest scroll ([pinned columns](#pinned-columns)); with `choosable`, the user's choice wins. |
 | `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }` or `"options"`: a funnel on its header ([filters](#filters)). |
 
 `sortable` on the table is `true` for every column, or a list of keys.
@@ -318,6 +319,71 @@ With `choosable`, the user picks the columns, and their order
   sees it; in a [`Report`](report.md), as the app set it.
 - **`make:resource --view`** makes its lists `choosable`, and gives each
   column a filter by its field's type.
+
+## Pinned columns
+
+A column's `pin: true` keeps it at the table's start while the rest
+scroll sideways, so a wide row is still known by its number or its name
+([RFC 0075](../proposals/0075-pinned-columns.md)):
+
+<!-- example: table/pins -->
+```svelte
+<script>
+  import { Button, Table } from "@elyra/ui";
+
+  const INVOICES = [
+    { id: 2041, number: "2041", customer: "Ada Lovelace", issued: "2026-10-05", due: "2026-11-05", status: "Open", amount: 12400.5, project: "Analytical engine", note: "Second instalment" },
+    { id: 2042, number: "2042", customer: "Grace Hopper", issued: "2026-10-07", due: "2026-11-07", status: "Paid", amount: 860, project: "COBOL training", note: "Two days in Arlington" },
+    { id: 2043, number: "2043", customer: "Kristen Nygaard", issued: "2026-10-12", due: "2026-11-12", status: "Open", amount: 3150, project: "Simula review", note: "Class and object" },
+  ];
+</script>
+
+<!-- Scroll sideways: the number stays, and so does Open; the Columns menu pins others. -->
+<Table
+  rows={INVOICES}
+  choosable
+  label="Invoices"
+  columns={[
+    { key: "number", pin: true, width: 90 },
+    { key: "customer", width: 180 },
+    { key: "issued", width: 120 },
+    { key: "due", width: 120 },
+    { key: "status", width: 100 },
+    { key: "amount", align: "end", width: 120 },
+    { key: "project", width: 200 },
+    { key: "note", width: 240 },
+  ]}
+>
+  {#snippet actions(row)}
+    <Button size="sm">Open</Button>
+  {/snippet}
+</Table>
+```
+
+- **First, and sticky**: the pinned columns go first, in their order, and
+  stay where they are as the table scrolls; the selection's checkboxes are
+  pinned with them. While the rest are scrolled, the last pinned column
+  has a shadow at its edge.
+- **The actions** stay at the end while the table is wider than its view,
+  so a row's buttons are in reach; `pinActions={false}` lets them scroll.
+- **The user pins** with `choosable`: the *Columns* menu has a pin beside
+  each column (and <kbd>Alt</kbd>+<kbd>←</kbd> pins the focused one,
+  <kbd>Alt</kbd>+<kbd>→</kbd> unpins it), and a header's menu (a right
+  click, <kbd>Shift+F10</kbd>) has *Pin Customer* or *Unpin Customer*. A
+  column pinned is the last of the pinned; unpinned, the first of the rest.
+  *Reset columns* takes the pins back to the app's.
+- **Kept**: with `persist`, beside the widths, the hidden columns and the
+  order; and in a [saved view](#saved-views)'s columns.
+- **At most half**: pinned columns wider than half the visible width
+  don't all stay: the ones past it scroll until there's room.
+- **Focus**: a cell's button or field reached by <kbd>Tab</kbd> is
+  scrolled clear of the pinned columns. Grouped ([grouped rows](#grouped-rows)),
+  a group's header is pinned too.
+- **On paper** nothing is sticky: the columns print in their order, the
+  pinned ones first.
+
+A pinned cell has the table's background, `--elyra-table-bg` (the
+window's, `--elyra-bg`, by default): set it where the table sits on a card.
 
 ## Column widths
 
@@ -807,6 +873,11 @@ a command of the app's.
     unfolded: (group) => `${group} åpnet`,
     allFolded: "Alle gruppene lukket",
     allUnfolded: "Alle gruppene åpnet",
+    pin: (column) => `Fest ${column}`,
+    unpin: (column) => `Løsne ${column}`,
+    pinned: (column) => `${column} festet`,
+    unpinned: (column) => `${column} løsnet`,
+    isPinned: "festet",
   }}
 />
 ```
@@ -909,6 +980,7 @@ load them first (or print a report page of the app's own).
 | `every` | `(query) => Promise<Page>` | — | With a paged `page`, how the table fetches every row for *Copy table* and *Save as CSV…* ([every row](#every-row-of-a-paged-list)). |
 | `everyLimit` | `number` | `10000` | Above this many rows, the user confirms the fetch first. |
 | `group` | `string` | — | A column's key: the rows in groups of its value, each under a header with its subtotals ([grouped rows](#grouped-rows)). `query.group` (the user's) wins. |
+| `pinActions` | `boolean` | `true` | The actions pinned at the end while the table overflows ([pinned columns](#pinned-columns)). |
 | `groupable` | `boolean \| string[]` | `false` | Every column, or these keys: a header's menu has *Group by* and *Don't group*. A column's own `groupable` too. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |

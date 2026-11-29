@@ -301,6 +301,12 @@ export const WORDS = {
     unfolded: [":group unfolded", "group"],
     allFolded: "Every group folded",
     allUnfolded: "Every group unfolded",
+    // Pinned columns (RFC 0075).
+    pin: ["Pin :column", "column"],
+    unpin: ["Unpin :column", "column"],
+    pinned: [":column pinned", "column"],
+    unpinned: [":column unpinned", "column"],
+    isPinned: "pinned",
   },
   treeview: {
     loading: "Loading…",

@@ -401,7 +401,12 @@
       "folded": ":group lukket",
       "unfolded": ":group åpnet",
       "allFolded": "Alle gruppene lukket",
-      "allUnfolded": "Alle gruppene åpnet"
+      "allUnfolded": "Alle gruppene åpnet",
+      "pin": "Fest :column",
+      "unpin": "Løsne :column",
+      "pinned": ":column festet",
+      "unpinned": ":column løsnet",
+      "isPinned": "festet"
     },
     "treeview": {
       "loading": "Laster…",
