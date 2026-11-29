@@ -196,6 +196,9 @@ pub struct {ty}Query {{
     pub direction: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    /// A field to group the page by, from the controller's `groups`: the
+    /// page's `groups` say each one's count and totals (RFC 0074).
+    pub group: Option<String>,
 {filters_field}}}
 {filters_struct}
 /// What a form may set. Every field is optional *here*; the server's rules say
@@ -224,7 +227,7 @@ pub struct {ty}Deleted {{
 }}
 
 /// A page of {p}, searched and sorted by the server: `search`, `sort` (a
-/// field), `direction` (`asc` or `desc`), `page` and `per_page`.
+/// field), `direction` (`asc` or `desc`), `page`, `per_page` and `group`.
 {attr_index}
 pub async fn {p}_index(ctx: Ctx, query: {ty}Query) -> Result<Page<{ty}>> {{
     Ok(ctx.get::<Backend>().get(PATH).query(&query).json().await?)
@@ -553,14 +556,16 @@ async fn the_list_and_a_record_come_from_the_api() {{
             "{p}_index",
             ({ty}Query {{
                 search: Some("x".into()),
-                page: Some(2),{filter_arg}
+                page: Some(2),
+                group: Some("{first}".into()),{filter_arg}
                 ..Default::default()
             }},),
         )
         .await;
     assert_eq!((page.data.len(), page.total, page.current_page), (2, 4, 2));
     let sent = fake.assert_sent("GET", &url(super::commands::PATH));
-    assert!(sent.url.contains("search=x") && sent.url.contains("page=2"), "{{}}", sent.url);{filter_check}
+    assert!(sent.url.contains("search=x") && sent.url.contains("page=2"), "{{}}", sent.url);
+    assert!(sent.url.contains("group={first}"), "{{}}", sent.url);{filter_check}
 
     let shown: {ty} = app.invoke_ok("{p}_show", (1,)).await;
     assert_eq!(shown.id, 1);

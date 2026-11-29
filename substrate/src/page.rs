@@ -23,6 +23,22 @@ pub struct Page<M> {
     /// a Laravel list's `elyraList` answers with `totals`, and a `Table`'s
     /// foot shows. `None` (`null` in the JSON) when there are none.
     pub totals: Option<std::collections::BTreeMap<String, f64>>,
+    /// A grouped list's groups on this page, each with its whole (RFC 0074):
+    /// keyed by the group's value as text (`""` for none), so a `Table`'s
+    /// header says a group's count and totals even when the page cuts it.
+    /// `None` (`null`) when the list isn't grouped.
+    pub groups: Option<std::collections::BTreeMap<String, Group>>,
+}
+
+/// One group of a grouped list (RFC 0074): how many rows it has, and its
+/// totals by column, over every matching row, not the page's.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Group {
+    pub count: i64,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub totals: Option<std::collections::BTreeMap<String, f64>>,
 }
 
 impl<M> Page<M> {
@@ -35,6 +51,7 @@ impl<M> Page<M> {
             current_page,
             last_page,
             totals: None,
+            groups: None,
         }
     }
 
@@ -74,9 +91,12 @@ mod de {
         last_page: i64,
         #[serde(default)]
         totals: Option<std::collections::BTreeMap<String, f64>>,
+        #[serde(default)]
+        groups: Groups,
     }
 
     type Totals = Option<std::collections::BTreeMap<String, f64>>;
+    type Groups = Option<std::collections::BTreeMap<String, super::Group>>;
 
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
@@ -88,26 +108,27 @@ mod de {
             meta: Numbers,
             #[serde(default)]
             totals: Totals,
+            #[serde(default)]
+            groups: Groups,
         },
         /// `paginate()`: the numbers beside `data`.
         Flat {
             data: Vec<M>,
             #[serde(flatten)]
             numbers: Numbers,
-            #[serde(default)]
-            totals: Totals,
         },
     }
 
     impl<'de, M: serde::Deserialize<'de>> serde::Deserialize<'de> for Page<M> {
         fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let (data, n, totals) = match Shape::deserialize(deserializer)? {
-                Shape::Resource { data, meta, totals } => (data, meta, totals),
-                Shape::Flat {
+            let (data, mut n, totals, groups) = match Shape::deserialize(deserializer)? {
+                Shape::Resource {
                     data,
-                    numbers,
+                    meta,
                     totals,
-                } => (data, numbers, totals),
+                    groups,
+                } => (data, meta, totals, groups),
+                Shape::Flat { data, numbers } => (data, numbers, None, None),
             };
             Ok(Page {
                 data,
@@ -115,7 +136,8 @@ mod de {
                 per_page: n.per_page,
                 current_page: n.current_page,
                 last_page: n.last_page,
-                totals: totals.or(n.totals),
+                totals: totals.or(n.totals.take()),
+                groups: groups.or(n.groups.take()),
             })
         }
     }
@@ -155,5 +177,33 @@ mod tests {
         assert!(serde_json::to_string(&none)
             .unwrap()
             .contains(r#""totals":null"#));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn groups_from_either_shape_and_null_without() {
+        let flat: Page<i32> = serde_json::from_str(
+            r#"{"data":[1],"total":40,"per_page":25,"current_page":1,"last_page":2,"groups":{"Ada":{"count":7,"totals":{"amount":12.5}},"":{"count":1}}}"#,
+        )
+        .unwrap();
+        let groups = flat.groups.unwrap();
+        assert_eq!(groups["Ada"].count, 7);
+        assert_eq!(groups["Ada"].totals.as_ref().unwrap()["amount"], 12.5);
+        assert_eq!(
+            groups[""],
+            Group {
+                count: 1,
+                totals: None
+            }
+        );
+        let resource: Page<i32> = serde_json::from_str(
+            r#"{"data":[1],"meta":{"total":40,"per_page":25,"current_page":1,"last_page":2},"groups":{"open":{"count":3}}}"#,
+        )
+        .unwrap();
+        assert_eq!(resource.groups.unwrap()["open"].count, 3);
+        let none = Page::new(vec![1], 1, 25, 1, 1);
+        assert!(serde_json::to_string(&none)
+            .unwrap()
+            .contains(r#""groups":null"#));
     }
 }

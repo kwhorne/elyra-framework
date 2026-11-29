@@ -389,7 +389,19 @@
       "fetchBusy": "The rows are still being fetched",
       "fetchMany": "Fetch :count rows? It can take a while.",
       "fetchOk": "Fetch them",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "groupBy": "Group by :column",
+      "ungroup": "Don't group",
+      "groupedBy": "Grouped by :column",
+      "ungrouped": "Not grouped",
+      "groupCount": "{1} :count row|[2,*] :count rows",
+      "thisPage": "(this page)",
+      "noGroup": "(None)",
+      "selectGroup": "Select :group",
+      "folded": ":group folded",
+      "unfolded": ":group unfolded",
+      "allFolded": "Every group folded",
+      "allUnfolded": "Every group unfolded"
     },
     "treeview": {
       "loading": "Loading…",

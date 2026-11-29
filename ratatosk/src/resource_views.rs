@@ -334,6 +334,12 @@ pub(crate) fn render_index(
                     ),
                     None => String::new(),
                 };
+                // A column the list filters by is one the user may group by (RFC 0074).
+                let filter = if filter.is_empty() {
+                    filter
+                } else {
+                    format!("{filter}, groupable: true")
+                };
                 format!("    {{ key: \"{}\", label: {label}{filter} }},\n", f.column)
             })
             .collect()
@@ -1482,12 +1488,17 @@ mod tests {
         let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
         assert!(show.contains("const current = $derived(live.customers_show(id));"));
         assert!(
-            index.contains("{ key: \"email_address\", label: \"Email\", filter: \"text\" },"),
+            index.contains(
+                "{ key: \"email_address\", label: \"Email\", filter: \"text\", groupable: true },"
+            ),
             "sorts and filters by column, not field"
         );
-        // Each column's filter, as the command takes it (RFC 0069).
+        // Each column's filter, as the command takes it (RFC 0069), and
+        // the user may group by it (RFC 0074).
         assert!(
-            index.contains("{ key: \"credit\", label: \"Credit\", filter: \"range\" },"),
+            index.contains(
+                "{ key: \"credit\", label: \"Credit\", filter: \"range\", groupable: true },"
+            ),
             "{index}"
         );
         assert!(

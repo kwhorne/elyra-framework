@@ -389,7 +389,19 @@
       "fetchBusy": "Radene hentes fortsatt",
       "fetchMany": "Hente :count rader? Det kan ta litt tid.",
       "fetchOk": "Hent dem",
-      "cancel": "Avbryt"
+      "cancel": "Avbryt",
+      "groupBy": "Grupper etter :column",
+      "ungroup": "Ikke grupper",
+      "groupedBy": "Gruppert etter :column",
+      "ungrouped": "Ikke gruppert",
+      "groupCount": "{1} :count rad|[2,*] :count rader",
+      "thisPage": "(denne siden)",
+      "noGroup": "(Ingen)",
+      "selectGroup": "Velg :group",
+      "folded": ":group lukket",
+      "unfolded": ":group åpnet",
+      "allFolded": "Alle gruppene lukket",
+      "allUnfolded": "Alle gruppene åpnet"
     },
     "treeview": {
       "loading": "Laster…",

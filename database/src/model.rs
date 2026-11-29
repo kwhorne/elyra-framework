@@ -1260,7 +1260,32 @@ struct Join {
 
 /// One page of results — `substrate_core::Page`, Laravel's paginator shape,
 /// shared with a Laravel backend's answers (RFC 0005).
-pub use substrate_core::Page;
+pub use substrate_core::{Group, Page};
+
+/// A row's group value as a `Table` keys it (RFC 0074), and what to count
+/// it by: text as it is, a number as JavaScript writes it, `""` for none
+/// (an empty text counts with `NULL`, as a `Table` groups them; a `NULL`
+/// alone, since its column may not be text). Not a scalar: none.
+fn group_of(value: &serde_json::Value) -> Option<(String, Vec<Value>)> {
+    use serde_json::Value as J;
+    Some(match value {
+        J::Null => (String::new(), vec![Value::Null]),
+        J::String(s) if s.is_empty() => {
+            (String::new(), vec![Value::Null, Value::Text(String::new())])
+        }
+        J::String(s) => (s.clone(), vec![Value::Text(s.clone())]),
+        J::Bool(b) => (b.to_string(), vec![Value::Bool(*b)]),
+        J::Number(n) => match (n.as_i64(), n.as_f64()) {
+            (Some(i), _) => (i.to_string(), vec![Value::Int(i)]),
+            (None, Some(f)) if f.fract() == 0.0 && f.abs() < 1e15 => {
+                ((f as i64).to_string(), vec![Value::Real(f)])
+            }
+            (None, Some(f)) => (f.to_string(), vec![Value::Real(f)]),
+            _ => return None,
+        },
+        J::Array(_) | J::Object(_) => return None,
+    })
+}
 
 /// A minimal, typed query builder: `Model::query().where_eq(..).order_by(..).get(&db)`.
 pub struct Query<M: Model> {
@@ -1874,6 +1899,65 @@ impl<M: Model> Query<M> {
             .await?;
 
         Ok(Page::new(data, total, per_page, page, last_page.max(1)))
+    }
+
+    /// One page of a list grouped by `column` (RFC 0074): the rows ordered
+    /// by it first (then by the query's own order), and the page's `groups`,
+    /// each group on the page with its whole `count` over every matching
+    /// row, keyed by its value as text (`""` for none), as a `Table` reads
+    /// them. `column` must be one of the model's; a key the app allows.
+    ///
+    /// A query per group on the page, which ordered by the group is a few.
+    pub async fn paginate_grouped(
+        mut self,
+        db: &Database,
+        page: i64,
+        per_page: i64,
+        column: &str,
+    ) -> Result<Page<M>>
+    where
+        M: serde::Serialize,
+    {
+        if !M::COLUMNS.contains(&column) {
+            return Err(Error::Query(format!("can't group by `{column}`")));
+        }
+        let filtered = self.clone_shallow();
+        // The group first, keeping the query's own order within it.
+        let own = std::mem::take(&mut self.orders);
+        let mut grouped = self.order_by(column);
+        grouped.orders.extend(own);
+        let mut out = grouped.paginate(db, page, per_page).await?;
+        let mut groups = std::collections::BTreeMap::new();
+        for row in &out.data {
+            let value = serde_json::to_value(row)
+                .ok()
+                .and_then(|v| v.get(column).cloned())
+                .unwrap_or(serde_json::Value::Null);
+            let Some((key, binds)) = group_of(&value) else {
+                continue;
+            };
+            if groups.contains_key(&key) {
+                continue;
+            }
+            let mut count = 0;
+            for bind in binds {
+                let q = filtered.clone_shallow();
+                let q = match bind {
+                    Value::Null => q.where_null(column),
+                    v => q.where_eq(column, v),
+                };
+                count += q.count(db).await?;
+            }
+            groups.insert(
+                key,
+                substrate_core::Group {
+                    count,
+                    totals: None,
+                },
+            );
+        }
+        out.groups = Some(groups);
+        Ok(out)
     }
 
     /// Process matching rows in batches of `size`, keyed on the primary key so a

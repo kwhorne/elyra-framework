@@ -537,6 +537,76 @@ A column's `total` is in the table's foot, under it
 - **Taken out**: *Copy table*, `copy()`, `csv()` and `save()` end with the
   foot's first line, its numbers plain; a copied row doesn't have it.
 
+## Grouped rows
+
+`group` puts the rows in groups of a column's value, each under a header
+with its count and the group's totals
+([RFC 0074](../proposals/0074-grouped-rows.md)):
+
+<!-- example: table/groups -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  const INVOICES = [
+    { id: 2041, number: "2041", customer: "Ada Lovelace", status: "Open", amount: 12400.5 },
+    { id: 2042, number: "2042", customer: "Grace Hopper", status: "Paid", amount: 860 },
+    { id: 2043, number: "2043", customer: "Ada Lovelace", status: "Paid", amount: 3150 },
+    { id: 2044, number: "2044", customer: "Kristen Nygaard", status: "Open", amount: 22000 },
+    { id: 2045, number: "2045", customer: "Grace Hopper", status: "Open", amount: 1200 },
+  ];
+  const euros = (n) => new Intl.NumberFormat("en", { style: "currency", currency: "EUR" }).format(n);
+</script>
+
+<!-- A header folds its group (Alt-click: every group); right-click a header to group by it. -->
+<Table
+  rows={INVOICES}
+  group="customer"
+  groupable={["customer", "status"]}
+  label="Invoices"
+  columns={["number", "customer", "status", { key: "amount", align: "end", format: euros, total: "sum" }]}
+/>
+```
+
+- **The order**: by the group's value first (ascending, or the sort's
+  direction when the sort is the group's column), then the table's sort
+  within each group. A row without a value is in "(None)", last.
+- **The header** has the group's name (the value as the column's `format`
+  shows it), its count ("2 rows"; `labels.groupCount` says "2 invoices"),
+  and, under each column with a `total`, the group's. The foot stays every
+  row's.
+- **Folding**: a click on a header, or <kbd>←</kbd>/<kbd>→</kbd> on it,
+  folds and unfolds its group; <kbd>Alt</kbd> with it does every group.
+  With `persist`, the folded groups are kept, per column grouped by. On
+  paper every group is unfolded.
+- **The keys**: <kbd>↑</kbd>/<kbd>↓</kbd> go through the headers and the
+  rows; <kbd>←</kbd> on a row goes to its group's header.
+- **The user's grouping**: with `groupable` (`true`, or the keys; or a
+  column's own `groupable: true`), a header's menu (a right click, or
+  <kbd>Shift+F10</kbd> on it) has *Group by Customer*, and the grouped
+  column's *Don't group*. It's `query.group`, which wins over `group`, and a
+  [saved view](#saved-views) keeps it.
+- **Selected**: with `select`, a group's header has a checkbox for its
+  rows on the page.
+- **Taken out**: the CSV and *Copy table* are the rows, in the grouped
+  order, without the groups' lines, so a spreadsheet's sums stay right.
+
+### Over a paged list
+
+`query.group` goes to the list's command with the search and the filters.
+The command orders by it first, so a group's rows are together across
+pages, and answers each group's whole in the page's `groups`, by the value
+as text:
+
+```json
+{ "data": [], "total": 340, "groups": { "Ada Lovelace": { "count": 7, "totals": { "amount": 18200.5 } } } }
+```
+
+A group cut by the page still says its whole: "Ada Lovelace · 7 rows",
+two of them on this page. Without `groups`, a header says the page's own,
+"(this page)". `make:resource`'s index commands and the Laravel package's
+`elyraList` answer them ([groups in a resource](../resources.md)).
+
 ## Taking it out
 
 A table's rows go to a spreadsheet, an email or a file
@@ -725,6 +795,18 @@ a command of the app's.
     fetchMany: (n) => `Hente ${n} rader? Det kan ta litt tid.`,
     fetchOk: "Hent dem",
     cancel: "Avbryt",
+    groupBy: (column) => `Grupper etter ${column}`,
+    ungroup: "Ikke grupper",
+    groupedBy: (column) => `Gruppert etter ${column}`,
+    ungrouped: "Ikke gruppert",
+    groupCount: (n) => (n === 1 ? "1 faktura" : `${n} fakturaer`),
+    thisPage: "(denne siden)",
+    noGroup: "(Ingen)",
+    selectGroup: (group) => `Velg ${group}`,
+    folded: (group) => `${group} lukket`,
+    unfolded: (group) => `${group} åpnet`,
+    allFolded: "Alle gruppene lukket",
+    allUnfolded: "Alle gruppene åpnet",
   }}
 />
 ```
@@ -826,6 +908,8 @@ load them first (or print a report page of the app's own).
 | `exportable` | `boolean` | `true` | The menu and <kbd>⌘C</kbd> that copy or save its rows ([taking it out](#taking-it-out)). |
 | `every` | `(query) => Promise<Page>` | — | With a paged `page`, how the table fetches every row for *Copy table* and *Save as CSV…* ([every row](#every-row-of-a-paged-list)). |
 | `everyLimit` | `number` | `10000` | Above this many rows, the user confirms the fetch first. |
+| `group` | `string` | — | A column's key: the rows in groups of its value, each under a header with its subtotals ([grouped rows](#grouped-rows)). `query.group` (the user's) wins. |
+| `groupable` | `boolean \| string[]` | `false` | Every column, or these keys: a header's menu has *Group by* and *Don't group*. A column's own `groupable` too. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 

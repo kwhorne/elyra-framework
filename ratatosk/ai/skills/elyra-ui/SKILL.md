@@ -70,6 +70,11 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   `every={(q) => api.x_index(q)}` lets a paged table's *Copy table* and
   *Save as CSV…* take every row the query matches, fetched page by page
   with progress and a Cancel; don't page through the command yourself.
+  `group="customer"` (or the user's, from a `groupable` column's header
+  menu, in `query.group`) shows the rows in groups, each header with its
+  count and the columns' totals for it; a paged command answers each
+  group's whole in the page's `groups` (`paginate_grouped`, or
+  `elyraList`'s `groups`).
 - `can="ability"` on `Button`, `MenuItem`, `NavItem` and a tab hides what
   the signed-in user may not do (`canMode="disable"` shows it disabled).
 - `confirm="…"` on a `Button` asks in the runtime's dialog first.

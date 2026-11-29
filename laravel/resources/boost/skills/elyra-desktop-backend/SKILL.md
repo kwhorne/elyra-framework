@@ -93,7 +93,8 @@ policies (`403`), and never answer an error with `200`.
 
 - Lists: `->elyraList($request, [...])` on the query (this package, RFC 0071):
   the desktop's list sends `search`, `filters[...]`, `sort`, `direction`,
-  `page` and `per_page`, and `elyraList` takes what its options allow:
+  `page`, `per_page` and `group`, and `elyraList` takes what its options
+  allow:
 
   ```php
   return Invoice::query()->elyraList($request, [
@@ -101,10 +102,13 @@ policies (`403`), and never answer an error with `200`.
       'sort' => ['number', 'due', 'amount'],
       'filters' => ['status' => 'options', 'amount' => 'range', 'due' => 'dates', 'customer' => 'text'],
       'totals' => ['amount' => 'sum'],
+      'groups' => ['customer', 'status'],
   ]);
   ```
 
-  It answers Laravel's paginator with `totals` beside `data`. A plain
+  It answers Laravel's paginator with `totals` beside `data`, and for a
+  `group` from `groups`, the page ordered by it first and `groups` with
+  each group's count and totals (RFC 0074). A plain
   `->paginate()` or an API Resource collection (`{ data, links, meta }`)
   still reads, without filters or totals.
 - One record: the model, or an API Resource (`{ data: … }`).
