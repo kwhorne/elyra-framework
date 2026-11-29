@@ -1,6 +1,6 @@
 # RFC 0077 — Every match selected: a paged list's selection
 
-**Status:** accepted (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -155,6 +155,42 @@ the first 1,000, so a note doesn't carry 10,000 ids.
 3. **⌘A twice?** *Recommendation:* yes; it's how Finder and Mail widen a
    selection, and the first press keeps today's meaning.
 4. **The assistant's cap.** *Recommendation:* 1,000 keys and the count.
+
+## As built
+
+- `Table.svelte`: `keptRows` (a `Map` by key) keeps a live page's
+  selected rows as they're seen and the fetched ones; an unselected row
+  leaves it. `selectedRows()` reads a plain array's selected rows (as
+  searched and sorted, then the ones the search leaves out), or the kept
+  ones with this page's as they are now. *Copy*, <kbd>⌘C</kbd> and the
+  foot's *Selected* line read it.
+- The offer (`offerEvery`) shows with the page selected, more matches
+  than the page (`sorted.length`, or the page's `total`), not every match
+  chosen, no fetch running, and a plain array or `every`. The bar says
+  "All 25 on this page are selected." while the selection is the page,
+  and "All 340 that match are selected" while it's every match of a list
+  longer than the page; else the count.
+- `selectEvery()`: a plain array's keys at once; a live page's through
+  `fetchMatches("select")`, which `allRows()` now shares (the progress
+  group says "Selecting rows…" and "Selecting every match"). The keys
+  and the query they match (`matched`, the query without its page) say
+  whether the selection is still "all that match"; another search makes
+  it a count.
+- ⌘A on a row: the page, then, with the offer showing, every match. A
+  failure from the offer or ⌘A is a toast, "Couldn't select every match:
+  …"; a cancel says nothing more than the export's.
+- The assistant: past 1,000 keys the table sends the first 1,000 and
+  `{ total }`. `assistant.selected(kind, ids, { total })` in the runtime,
+  `total` on the shell's `/__assistant/selected`, and
+  `Assistants::select` counting `more_selected` from it; the note keeps
+  its 100 ids as before. `AssistantClient::selected_of` (in `elyra::testing`) for a
+  test.
+- Words: `allOnPage`, `selectEveryMatch`, `everyMatchSelected`,
+  `selecting`, `selectingLabel`, `selectFailed`, in `words.js` and
+  `en`/`nb`.
+- Tests: `ui/src/table-every-match.test.js` (13), a runtime test of
+  `total`, and `a_selection_sent_in_part_says_how_many_there_are`. The
+  gallery's `table/select` example (5 rows, 4 a page) shows the offer.
 
 ## Decisions
 

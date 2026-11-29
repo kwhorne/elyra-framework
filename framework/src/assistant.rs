@@ -864,12 +864,14 @@ impl Assistants {
     /// `window` has `ids` of `kind` selected (`"customers"`, `[4, 7]`) on
     /// `route`, for its next turn's note; `[]` clears that kind. A selection
     /// holds on its route only: a turn asked from another one drops it.
+    /// `total`, when `ids` are only the first of them, is how many there are.
     pub(crate) fn select(
         &self,
         window: &str,
         route: Option<String>,
         kind: &str,
         ids: Vec<Value>,
+        total: Option<usize>,
     ) -> Result<(), String> {
         let kind = cut(kind.trim(), SELECTED_KIND);
         if kind.is_empty() {
@@ -892,7 +894,7 @@ impl Assistants {
                     "A window selects {SELECTED_KINDS} kinds at most; clear one first."
                 ));
             }
-            let total = ids.len();
+            let total = ids.len().max(total.unwrap_or(0));
             let kept = ids
                 .into_iter()
                 .take(SELECTED_IDS)

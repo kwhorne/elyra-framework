@@ -287,6 +287,13 @@ export const WORDS = {
     fetchBusy: "The rows are still being fetched",
     fetchMany: ["Fetch :count rows? It can take a while.", "count"],
     fetchOk: "Fetch them",
+    // Every match selected (RFC 0077).
+    allOnPage: ["{1} The row on this page is selected.|[2,*] All :count on this page are selected.", "count"],
+    selectEveryMatch: ["Select all :count that match", "count"],
+    everyMatchSelected: ["{1} The one that matches is selected|[2,*] All :count that match are selected", "count"],
+    selecting: ["Selecting rows… :taken of :total", "taken", "total"],
+    selectingLabel: "Selecting every match",
+    selectFailed: ["Couldn't select every match: :message", "message"],
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

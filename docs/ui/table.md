@@ -545,6 +545,34 @@ them and the `bulk` snippet's actions: `bulk(selected, clear)`.
   something is selected, and clears it when the table goes. Only the keys
   go, never the rows.
 
+### Every match
+
+The header's checkbox selects the page. When the list has more rows than
+the page, the bar then offers the rest:
+
+> All 25 on this page are selected. **Select all 340 that match**
+
+- **A plain array:** every row the search and filters leave, at once.
+- **A paged list:** with [`every`](#every-row-of-a-paged-list), the table
+  fetches every match page by page with the user's query, as *Copy table*
+  does: "Selecting rows… 100 of 340", *Cancel* and <kbd>Esc</kbd>, and
+  above `everyLimit` it asks first. Cancelled, or a page that fails, and
+  the selection is as it was. Without `every` there's no offer: the table
+  can't reach the other pages.
+- **The same keys:** `selected` has all 340, and `bulk(selected, clear)`
+  runs on them. They join what was selected before. The bar says "All 340
+  that match are selected" while that's so; one unticked, it's a count
+  again, and so after another search.
+- **The rows come too:** *Copy* and <kbd>⌘C</kbd> on a selected row, and
+  the foot's *Selected* line, are over every selected row the table has
+  had, from any page, not only this page's.
+- **A snapshot:** a row that starts to match afterwards isn't selected.
+- <kbd>⌘A</kbd> on a row selects the page; again, every match.
+- `selectEvery()` does what the offer does, for the app's own button; it
+  resolves to the keys, or `null` if the user cancelled.
+  `selectedRows()` is the selected rows the table has.
+- The assistant is sent the first 1,000 keys and how many there are.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -883,6 +911,12 @@ a command of the app's.
     fetchBusy: "Radene hentes fortsatt",
     fetchMany: (n) => `Hente ${n} rader? Det kan ta litt tid.`,
     fetchOk: "Hent dem",
+    allOnPage: (n) => `Alle ${n} på denne siden er valgt.`,
+    selectEveryMatch: (n) => `Velg alle ${n} treff`,
+    everyMatchSelected: (n) => `Alle ${n} treff er valgt`,
+    selecting: (taken, total) => `Velger rader… ${taken} av ${total}`,
+    selectingLabel: "Velger alle treff",
+    selectFailed: (message) => `Kunne ikke velge alle treff: ${message}`,
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -943,7 +977,7 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>Enter</kbd>, <kbd>Space</kbd> | On a row: opens it. On a header: sorts by it. With `preview`, <kbd>Space</kbd> shows the row in Quick Look instead, and closes it. |
 | <kbd>⌘Y</kbd> / <kbd>Ctrl+Y</kbd> | With `preview` and `select`: Quick Look. |
 | <kbd>Space</kbd> | With `select`: selects the row, or unselects it. <kbd>Shift</kbd>+<kbd>Space</kbd> selects from the last one. |
-| <kbd>⌘A</kbd> / <kbd>Ctrl+A</kbd> | With `select`, on a row: selects the page. |
+| <kbd>⌘A</kbd> / <kbd>Ctrl+A</kbd> | With `select`, on a row: selects the page; pressed again, every match ([every match](#every-match)). |
 | <kbd>⌘C</kbd> / <kbd>Ctrl+C</kbd> | On a row: copies it, or the selected rows ([taking it out](#taking-it-out)). |
 | <kbd>Shift+F10</kbd>, Menu | On a row: the menu to copy or save. |
 | <kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd> | In the *Columns* menu, on a column: moves it. |

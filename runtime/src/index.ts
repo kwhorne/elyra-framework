@@ -2990,10 +2990,14 @@ export const assistant = {
    * `assistant.selected("customers", [4, 7])`, and `[]` to clear it. Only
    * the kind and the ids go, into the next turn's note, and only while the
    * window stays on this route. Does nothing in an app without an assistant.
+   * `total` says how many are selected when `ids` are only the first of
+   * them (a table sends at most 1,000, RFC 0077).
    */
-  async selected(kind: string, ids: readonly (string | number)[]): Promise<void> {
+  async selected(kind: string, ids: readonly (string | number)[], options: { total?: number } = {}): Promise<void> {
     if (!(await probeAssistant())) return;
-    await assistantCall("selected", { kind, ids: [...ids], route: routeText() });
+    const body: Record<string, unknown> = { kind, ids: [...ids], route: routeText() };
+    if (typeof options.total === "number" && options.total > ids.length) body.total = options.total;
+    await assistantCall("selected", body);
   },
   /** Stop the turn that's running; a command already running finishes. */
   stop(): Promise<boolean> {

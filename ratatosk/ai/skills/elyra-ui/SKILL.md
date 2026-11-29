@@ -56,7 +56,10 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   empty states. `rows={[..]}` for a plain array. `select` adds checkboxes
   (`bind:selected` is the keys, across pages), `bulk(selected, clear)` is
   the snippet for bulk actions, and `select="customers"` also tells the
-  in-app assistant what's selected, so "these" means something.
+  in-app assistant what's selected, so "these" means something. With the
+  page selected, the bar offers *Select all 340 that match* (a paged list
+  needs `every`, which fetches the keys); `bulk` gets them all, so a bulk
+  action takes ids and never pages through the command itself.
   `resizable persist="customers"` lets the user set the columns' widths
   (a column's `width` to start from) and keeps them in the settings store;
   `choosable` lets them show, hide and order the columns too (a column's

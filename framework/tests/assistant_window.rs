@@ -441,6 +441,21 @@ async fn a_long_selection_says_how_many_more_there_were() {
 }
 
 #[tokio::test]
+async fn a_selection_sent_in_part_says_how_many_there_are() {
+    // A table sends the first 1,000 of every match selected, and the count (RFC 0077).
+    let fake = AiFake::new().text("A.");
+    let app = app(&fake);
+    let window = app.assistant().at("/invoices");
+    window
+        .selected_of("invoices", (1..=1000).collect::<Vec<i64>>(), 4200)
+        .unwrap();
+    window.prompt("How many?").await;
+    let seen = note(&fake.requests()[0].messages[0]).0.unwrap();
+    assert_eq!(seen["selected"]["invoices"].as_array().unwrap().len(), 100);
+    assert_eq!(seen["more_selected"], json!({ "invoices": 4100 }));
+}
+
+#[tokio::test]
 async fn a_selection_needs_a_kind_and_has_eight_at_most() {
     let fake = AiFake::new();
     let app = app(&fake);

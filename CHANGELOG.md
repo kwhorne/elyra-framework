@@ -55,6 +55,18 @@ called out under **Changed** with a migration note.
   and the shell's `/__views/*` (the `Store` capability) are what a `Table`
   uses; without a server, the settings store as before. `Dropdown` has
   `onopen`.
+- **Every match selected** (`@elyra/ui`, `@elyra/runtime`, `elyra`,
+  RFC 0077). With the page selected and more rows than the page, the
+  table's bar offers *Select all 340 that match*: a plain array's at once,
+  a paged list's keys fetched with `every` ("Selecting rows… 100 of 340",
+  *Cancel*, <kbd>Esc</kbd>, asked first above `everyLimit`). `selected`
+  and `bulk(selected, clear)` get every key, joined to what was selected.
+  The selected rows are kept from every page they were seen on, so *Copy*
+  of a selection and the foot's *Selected* line cover all of it.
+  <kbd>⌘A</kbd> twice selects every match; `selectEvery()` and
+  `selectedRows()` are the table's own. `assistant.selected(kind, ids,
+  { total })` sends a long selection in part; a table sends at most
+  1,000 keys.
 
 ### Changed
 

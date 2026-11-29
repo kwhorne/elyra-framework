@@ -786,7 +786,18 @@ impl AssistantClient {
             _ => return Err("the ids are a list".into()),
         };
         self.assistants
-            .select(&self.window, self.route.clone(), kind, ids)
+            .select(&self.window, self.route.clone(), kind, ids, None)
+    }
+
+    /// As [`selected`](Self::selected), with `ids` the first of `total`
+    /// selected, as a table sends a long selection (RFC 0077).
+    pub fn selected_of(&self, kind: &str, ids: impl Serialize, total: usize) -> Result<(), String> {
+        let ids = match serde_json::to_value(ids) {
+            Ok(serde_json::Value::Array(ids)) => ids,
+            _ => return Err("the ids are a list".into()),
+        };
+        self.assistants
+            .select(&self.window, self.route.clone(), kind, ids, Some(total))
     }
 
     /// Have this window show `command(args)`, as its frontend would with a

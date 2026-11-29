@@ -476,7 +476,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   rest scroll, and its actions at the end ([RFC 0075](proposals/0075-pinned-columns.md), done for v0.65.0).
   Next: every match selected, a paged list's selection widened from the
   page to all that match, fetched with progress, its rows copied and
-  totalled ([RFC 0077](proposals/0077-every-match-selected.md), accepted).
+  totalled ([RFC 0077](proposals/0077-every-match-selected.md), done for v0.66.0).
   Next: editing in the table, a cell changed where it is, with a
   spreadsheet's keys and the app's update command
   ([RFC 0078](proposals/0078-editing-in-the-table.md), accepted).
