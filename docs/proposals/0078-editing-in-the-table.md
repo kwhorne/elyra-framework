@@ -1,6 +1,6 @@
 # RFC 0078 — Editing in the table: a cell changed where it is
 
-**Status:** proposed (2026-11-29) · **Target:** 0.67.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.67.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -192,6 +192,19 @@ for an empty number, `"YYYY-MM-DD"` for a date, the option's value, and
    *Recommendation:* not in this RFC. They each write many rows at once,
    which needs the bulk write this RFC doesn't have. They come next, on
    top of the grid.
+
+## Decisions
+
+Accepted 2026-11-29, with the open questions' recommendations:
+
+1. **A grid only when something is editable**: an editable column and
+   `onedit`. A read-only table keeps its rows as the focus stops.
+2. **A click on an editable cell focuses it, a double click edits it**;
+   a click on any other cell opens the row, as today.
+3. **`make:resource` behind `--inline`**: the lists it writes stay as
+   they are without it.
+4. **Pasting a block, filling down and ⌘Z come later**, on top of the
+   grid, with a write of many rows.
 
 ## Not in this RFC
 

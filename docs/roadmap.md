@@ -477,6 +477,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: every match selected, a paged list's selection widened from the
   page to all that match, fetched with progress, its rows copied and
   totalled ([RFC 0077](proposals/0077-every-match-selected.md), accepted).
+  Next: editing in the table, a cell changed where it is, with a
+  spreadsheet's keys and the app's update command
+  ([RFC 0078](proposals/0078-editing-in-the-table.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
