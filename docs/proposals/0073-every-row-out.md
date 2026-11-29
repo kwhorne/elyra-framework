@@ -1,6 +1,6 @@
 # RFC 0073 — Every row out: a paged list's export
 
-**Status:** proposed (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0066](0066-taking-a-table-out.md) and [RFC 0071](0071-lists-over-laravel.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0066](0066-taking-a-table-out.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -170,6 +170,16 @@ in the commands: they already take `per_page`, clamped.
    *Recommendation:* no, `csv()` stays synchronous and the page's;
    `csvAll()` is the new, asynchronous one. Changing `csv()`'s type would
    break the apps that call it.
+
+## Decisions
+
+Accepted 2026-11-29, with every recommendation:
+
+1. `every` is a function from a query to a page, not read from `page`.
+2. Pages of 100; a server that answers fewer is followed.
+3. Above 10,000 rows the table asks first; `everyLimit` changes it.
+4. *Copy* of the selected rows takes the page's, as it is.
+5. `csv()` stays synchronous and the page's; `csvAll()` and `rows()` fetch.
 
 ## Not in this RFC
 
