@@ -567,7 +567,8 @@ fn a_generic_type_s_shape_is_its_argument_s() {
             .codegen_bigint(),
     );
     assert!(
-        ts.contains(r#"wide<Page<Line>>({ "current_page": 1, "data": [{ "qty": 1 }], "last_page": 1, "per_page": 1, "total": 1 })"#),
+        // A grouped page's counts (RFC 0074) are wide integers too.
+        ts.contains(r#"wide<Page<Line>>({ "current_page": 1, "data": [{ "qty": 1 }], "groups": { "*": { "count": 1 } }, "last_page": 1, "per_page": 1, "total": 1 })"#),
         "{ts}"
     );
 }
