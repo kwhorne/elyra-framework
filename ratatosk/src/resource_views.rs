@@ -1451,7 +1451,9 @@ mod tests {
         // Copy table and Save as CSV take every row the user's query
         // matches, page by page through the same command (RFC 0073).
         assert!(
-            index.contains("    bind:query\n    every={(q) => api.customers_index(q)}\n    {columns}\n"),
+            index.contains(
+                "    bind:query\n    every={(q) => api.customers_index(q)}\n    {columns}\n"
+            ),
             "{index}"
         );
         // Space shows a row in Quick Look (RFC 0041), at its own route.
