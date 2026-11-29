@@ -58,10 +58,16 @@
   sort, direction, columns }`) and, with `persist`, the user's own, saved
   from what the list asks now: a Views menu picks one, says when the list
   has changed from it, saves, renames and deletes. `bind:view` is its name.
+
+  Every row out (RFC 0073): `every` (`(query) => Promise<Page>`, the index
+  command through `api`) lets a paged table's Copy table, Save as CSV…,
+  `allRows()` and `csvAll()` fetch every row the user's query matches, page by
+  page, with progress and a Cancel (Esc). Above `everyLimit` rows (10,000)
+  it asks first.
 -->
 <script>
   import { tick, untrack } from "svelte";
-  import { assistant, clipboard, contextMenu, files, paths, prompt, quickLook, store, toast } from "@elyra/runtime";
+  import { assistant, clipboard, confirm, contextMenu, files, paths, prompt, quickLook, store, toast } from "@elyra/runtime";
   import { keptViews, matches, queryOf, viewOf } from "./internal/views.js";
   import Callout from "./Callout.svelte";
   import Checkbox from "./Checkbox.svelte";
@@ -73,6 +79,8 @@
   import Skeleton from "./Skeleton.svelte";
   import { useAppLocale, useWords } from "./internal/words.js";
   import { csvText, fileNameOf, plainNumber, tsvText } from "./internal/csv.js";
+  import { aborted, fetchEvery, fetches } from "./internal/every.js";
+  import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
   import { arrange, canHide, keptOf, moved, toggled } from "./internal/columns.js";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
@@ -104,6 +112,8 @@
     pending = undefined,
     preview = undefined,
     exportable = true,
+    every = undefined,
+    everyLimit = 10000,
     choosable = false,
     views = undefined,
     view = $bindable(null),
@@ -401,6 +411,12 @@
   // row's checkbox, the toolbar), not only on a row: its window never takes
   // the focus. Not while a dialog, menu or list that Esc is for is open.
   function onWindowKey(event) {
+    // Esc in the table stops a fetch of every row (RFC 0073).
+    if (fetching && event.key === "Escape" && !event.defaultPrevented && root?.contains(document.activeElement)) {
+      event.preventDefault();
+      cancelFetch();
+      return;
+    }
     if (!looking || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
     const owned = '[role="dialog"], dialog, [role="menu"], [role="listbox"], [aria-modal="true"]';
@@ -524,9 +540,59 @@
     return row ? [row] : [];
   }
 
+  /** `list` as CSV, the label its first line, in the app's locale. */
+  const csvOf = (list, all) => csvText([...(label ? [[label]] : []), ...linesOf(list, true, all ? appCols : arranged.shown)], appLocale());
+
   /** The table as CSV, its label the first line, in the app's locale: the shown columns, or with `all`, every one in the app's order. */
   export function csv({ all = false } = {}) {
-    return csvText([...(label ? [[label]] : []), ...linesOf(everyRow(), true, all ? appCols : arranged.shown)], appLocale());
+    return csvOf(everyRow(), all);
+  }
+
+  // --- Every row out (RFC 0073) ---
+
+  /** The fetch under way: `{ taken, total, stop }`, or null. */
+  let fetching = $state(null);
+  /** Whether the export fetches every row: `every`, over a paged list of more than one page. */
+  const fetchesAll = $derived(!local && fetches(every, result));
+  /** How many rows an export takes: the list's total when it fetches. */
+  const outCount = $derived(fetchesAll ? Number(result?.total) || 0 : everyRow().length);
+
+  /**
+   * Every row the user's query matches: a plain array's own, a page's with
+   * no `every`; else fetched, page by page, asking first above `everyLimit`.
+   * Rejects with an `AbortError` if the user cancels.
+   */
+  export async function allRows() {
+    if (!fetchesAll) return everyRow();
+    if (fetching) throw new Error(words.fetchBusy);
+    if (outCount > everyLimit && !(await confirm(words.fetchMany(outCount), { confirmLabel: words.fetchOk, cancelLabel: words.cancel }))) throw aborted();
+    const stop = new AbortController();
+    fetching = { taken: 0, total: outCount, stop };
+    announced = words.fetching(0, outCount);
+    try {
+      const list = await fetchEvery(every, query, {
+        signal: stop.signal,
+        keyOf,
+        onprogress: (taken, total) => fetching && (fetching = { ...fetching, taken, total }),
+      });
+      announced = words.fetched(list.length);
+      return list;
+    } catch (error) {
+      if (error?.name === "AbortError") announced = words.fetchCancelled;
+      throw error;
+    } finally {
+      fetching = null;
+    }
+  }
+
+  /** Every row as CSV (see `allRows()`): the shown columns, or with `all`, every one. */
+  export async function csvAll({ all = false } = {}) {
+    return csvOf(await allRows(), all);
+  }
+
+  /** Stop the fetch under way, if there is one. */
+  function cancelFetch() {
+    fetching?.stop.abort();
   }
 
   // --- Columns the user picks (RFC 0068) ---
@@ -795,16 +861,37 @@
     query.sort && !cols.some((c) => c.key === query.sort) ? appCols.find((c) => c.key === query.sort) : null,
   );
 
-  /** `rows` on the clipboard, tab-separated; without them, the table with its head. */
+  /**
+   * `rows` on the clipboard, tab-separated; without them, the table with its
+   * head (every row, with `every`). Null if the user cancelled the fetch.
+   */
   export async function copy(list) {
-    const text = tsvText(list ? linesOf(list, false) : linesOf(everyRow(), true));
+    let text;
+    if (list) text = tsvText(linesOf(list, false));
+    else {
+      const all = await quietly(allRows);
+      if (all === null) return null;
+      text = tsvText(linesOf(all, true));
+    }
     if (await hasSystem()) await clipboard.writeText(text);
     else await navigator.clipboard.writeText(text);
   }
 
-  /** Save the table as CSV, where the user chooses. The path written, or null if they cancelled. */
+  /** `run()`, or null if it was cancelled. */
+  async function quietly(run) {
+    try {
+      return await run();
+    } catch (error) {
+      if (error?.name === "AbortError") return null;
+      throw error;
+    }
+  }
+
+  /** Save the table as CSV (every row, with `every`), where the user chooses. The path written, or null if they cancelled. */
   export async function save() {
-    return files.save(csv(), {
+    const all = await quietly(allRows);
+    if (all === null) return null;
+    return files.save(csvOf(all), {
       defaultName: fileNameOf({ label, extension: "csv", fallback: "table" }),
       filters: [{ name: "CSV", extensions: ["csv"] }],
     });
@@ -840,8 +927,10 @@
     const full = await hasSystem();
     const items = [];
     if (target.length) items.push({ label: words.copy(target.length), action: () => attempt(() => copy(target), words.copied) });
-    items.push({ label: words.copyTable, action: () => attempt(() => copy(), words.copied) });
-    if (full) items.push({ separator: true }, { label: words.saveCsv, action: () => attempt(save) });
+    // Over a paged list with `every`, they say how many rows they take, and wait while a fetch runs.
+    const busy = !!fetching;
+    items.push({ label: fetchesAll ? words.copyAll(outCount) : words.copyTable, disabled: busy, action: () => attempt(() => copy(), words.copied) });
+    if (full) items.push({ separator: true }, { label: fetchesAll ? words.saveAll(outCount) : words.saveCsv, disabled: busy, action: () => attempt(save) });
     contextMenu(event, items);
   }
 
@@ -949,6 +1038,20 @@
       {#if activeCols.length > 1}
         <Button size="sm" variant="ghost" onclick={() => (query = { ...query, filters: null, page: 1 })}>{words.clearFilters}</Button>
       {/if}
+    </div>
+  {/if}
+
+  {#if fetching}
+    <!-- Every row, being fetched (RFC 0073): how far, and a way out. -->
+    <div class="fetching" role="group" aria-label={words.fetchingLabel}>
+      <Progress
+        value={fetching.taken}
+        max={Math.max(fetching.total, 1)}
+        label={words.fetchingLabel}
+        size="sm"
+      />
+      <span class="fetch-count">{words.fetching(fetching.taken, fetching.total)}</span>
+      <Button size="sm" variant="ghost" onclick={cancelFetch}>{words.cancel}</Button>
     </div>
   {/if}
 
@@ -1214,6 +1317,9 @@
   .funnel:hover { background: var(--elyra-raised); }
   .funnel:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: 1px; }
   .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fetching { display: flex; align-items: center; gap: 10px; }
+  .fetching :global(.elyra-progress) { flex: 1; max-width: 240px; }
+  .fetch-count { color: var(--elyra-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .chips ul { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
   .chip {
     display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 10px; border-radius: 12px;

@@ -1,6 +1,6 @@
 # RFC 0073 — Every row out: a paged list's export
 
-**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0066](0066-taking-a-table-out.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0066](0066-taking-a-table-out.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -170,6 +170,27 @@ in the commands: they already take `per_page`, clamped.
    *Recommendation:* no, `csv()` stays synchronous and the page's;
    `csvAll()` is the new, asynchronous one. Changing `csv()`'s type would
    break the apps that call it.
+
+## As built
+
+- **`internal/every.js`**: `fetchEvery(every, query, { signal, onprogress,
+  keyOf })` and `fetches(every, page)`, plain functions. A page that comes
+  back empty before the last ends the fetch (the list shrank).
+- **`allRows()`, not `rows()`**: `rows` is already the table's prop (a
+  plain array), and a component's export can't share a prop's name. The
+  RFC's `rows()` is `allRows()`; `csvAll()` is as designed.
+- **`copy()` and `save()` answer `null` when the user cancels** (as `save()`
+  did for the dialog), so the menu's "Copied" isn't shown; `allRows()` and
+  `csvAll()` reject with an `AbortError`.
+- **The progress** is a `Progress` under the table's bar, in a group named
+  "Fetching every row", with the count and *Cancel*; the start, the end and
+  a cancel are said in the table's live region. While it runs, the menu's
+  *Copy all* and *Save* are disabled.
+- **The confirm** above `everyLimit` is the runtime's, with "Fetch them"
+  and "Cancel".
+- **Checked in the browser**: the resource smoke test makes a list of six
+  pages, opens the table's menu ("Copy all 130 rows") and sees the index
+  command asked for pages 1 and 2 at 100 a page.
 
 ## Decisions
 

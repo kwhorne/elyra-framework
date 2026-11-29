@@ -9,6 +9,19 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Every row out of a paged list** (`@elyra/ui`, `rata make:resource`,
+  RFC 0073). `<Table every={(q) => api.customers_index(q)}>` lets a paged
+  table's *Copy table* and *Save as CSV…* take every row the user's query
+  matches (its search, filters and sort), fetched page by page, 100 at a
+  time, with "Fetching rows… 100 of 340" and *Cancel* (or <kbd>Esc</kbd>);
+  nothing is copied or saved if it's cancelled or a page fails. The menu
+  says how many (*Copy all 340 rows*); above `everyLimit` rows (10,000)
+  the user confirms first. `allRows()` and `csvAll()` give the rows and
+  the CSV to an app's own export; `csv()` stays the page's. The lists
+  `make:resource` writes pass `every`, locally and over a Laravel backend.
+
 ## [0.64.0] — 2026-11-28
 
 **Lists over Laravel, and targets.** A list over a Laravel backend gets
