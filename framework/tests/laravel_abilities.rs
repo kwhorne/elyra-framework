@@ -157,7 +157,8 @@ async fn each_user_may_do_what_laravel_says() {
     };
     permission(true).await;
 
-    // Ada may do everything with customers.
+    // Ada may do everything with customers, and share a list's views
+    // (RFC 0076).
     let (ada, ada_ctx) = signed_in(&url, &pusher, "ada@example.com").await;
     let mut listed = ada_ctx.get::<Abilities>().list();
     listed.sort();
@@ -167,7 +168,8 @@ async fn each_user_may_do_what_laravel_says() {
             "customers.create",
             "customers.delete",
             "customers.update",
-            "customers.view"
+            "customers.view",
+            "elyra.views.share"
         ]
     );
     call(&ada, "cmd/customers_count", args(json!([])))
