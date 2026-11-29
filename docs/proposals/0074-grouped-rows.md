@@ -1,6 +1,6 @@
 # RFC 0074 — Grouped rows and subtotals
 
-**Status:** proposed (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0067](0067-totals.md), [RFC 0070](0070-saved-views.md) and [RFC 0071](0071-lists-over-laravel.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0067](0067-totals.md), [RFC 0070](0070-saved-views.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -200,6 +200,17 @@ grouping does that, and lines that aren't rows break its sums.
    list)?
    *Recommendation:* no: a group is a column's, so its name has the
    column's label and format.
+
+## Decisions
+
+Accepted 2026-11-29, with every recommendation:
+
+1. One level of grouping; `group` can become a list later.
+2. A group's subtotals on its header, there when it's folded.
+3. A paged list's groups from the server (`Page.groups`), in
+   `make:resource`'s commands and `elyraList`, in this RFC.
+4. The CSV and *Copy table* are rows, without subtotal lines.
+5. A group is a shown column's, with its label and format.
 
 ## Not in this RFC
 
