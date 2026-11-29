@@ -1,6 +1,6 @@
 # RFC 0077 — Every match selected: a paged list's selection
 
-**Status:** proposed (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md)
+**Status:** accepted (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -155,6 +155,20 @@ the first 1,000, so a note doesn't carry 10,000 ids.
 3. **⌘A twice?** *Recommendation:* yes; it's how Finder and Mail widen a
    selection, and the first press keeps today's meaning.
 4. **The assistant's cap.** *Recommendation:* 1,000 keys and the count.
+
+## Decisions
+
+Accepted 2026-11-29, with the open questions' recommendations:
+
+1. **The table fetches the keys**, through `every`, as RFC 0073's export
+   does; `bulk(selected, clear)` keeps its shape. A selection made of a
+   query, for the server to act on, is later, if an app's lists run past
+   `everyLimit`.
+2. **No offer without `every`**: a live page without it can't reach the
+   other pages; the lists `make:resource` writes have it.
+3. **⌘A twice**: the first press selects the page, as now; the second,
+   with the page selected, every match.
+4. **The assistant** is told the count and at most 1,000 keys.
 
 ## Not in this RFC
 
