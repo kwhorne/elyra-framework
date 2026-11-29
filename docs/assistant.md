@@ -289,6 +289,10 @@ so, by kind and ids:
 - Only ids go. The model reads a record by calling its command.
 - The first 100 ids of a kind are kept. When there were more,
   `more_selected` says how many: `{"customers": 150}`.
+- A long selection can be sent in part:
+  `assistant.selected("customers", first, { total: 4200 })` sends the
+  first ids and says how many there are. A `<Table>` sends at most 1,000
+  ([every match](ui/table.md#every-match)).
 - In an app without an assistant it does nothing.
 
 `Assistant::window_context(false)` leaves the note out, for an app whose

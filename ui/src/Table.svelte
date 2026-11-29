@@ -29,7 +29,10 @@
   `select` gives the rows checkboxes, and `bind:selected` is their keys,
   kept across pages and searches. `select="customers"` also tells the
   assistant what's selected (RFC 0013). `bulk(selected, clear)` is a
-  snippet for what to do with them.
+  snippet for what to do with them. With the page selected, the bar
+  offers every match (RFC 0077): a plain array's, or with `every` a paged
+  list's keys, fetched; ⌘A twice, or `selectEvery()`. `selectedRows()`
+  is the selected rows the table has had, from every page.
 
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
@@ -332,6 +335,8 @@
   });
 
   // Selection: the rows' keys, kept across pages and searches.
+  /** The most keys the assistant is sent; past it, the count (RFC 0077). */
+  const ASSISTANT_IDS = 1000;
   const selecting = $derived(!!select);
   const kind = $derived(typeof select === "string" ? select : null);
   const keyOf = (row) => row[key];
@@ -368,6 +373,111 @@
   function clear() {
     selected = [];
     anchor = null;
+    keptRows = new Map();
+    matched = null;
+  }
+
+  // --- Every match selected (RFC 0077) ---
+
+  /** The selected rows the table has had, by key, in the order they came: a page's, and a fetch's. */
+  let keptRows = $state.raw(new Map());
+  /** The keys "Select all that match" took over a live page, and the query they match. */
+  let matched = $state.raw(null);
+  /** A query as it matches: its page left out. */
+  const matchAt = (q) => {
+    const { page: _page, per_page: _perPage, ...rest } = q ?? {};
+    return JSON.stringify(rest);
+  };
+
+  // A live page's selected rows are kept, so Copy and the Selected total
+  // cover a selection made over several pages; an unselected row goes.
+  $effect(() => {
+    const here = data;
+    const keys = chosen;
+    untrack(() => {
+      if (!selecting || local) return;
+      let next = null;
+      for (const row of here) {
+        const k = keyOf(row);
+        // A row on the page is read from the page (`selectedRows`), so a kept one stays.
+        if (keys.has(k) && !keptRows.has(k)) (next ??= new Map(keptRows)).set(k, row);
+      }
+      for (const k of keptRows.keys()) if (!keys.has(k)) (next ??= new Map(keptRows)).delete(k);
+      if (next) keptRows = next;
+    });
+  });
+
+  /**
+   * The selected rows the table has: a plain array's (as searched and
+   * sorted, then the ones the search leaves out); over a live page, every
+   * one kept, this page's as they are now.
+   */
+  export function selectedRows() {
+    if (!selecting || selected.length === 0) return [];
+    if (local) {
+      const shown = sorted.filter((r) => chosen.has(keyOf(r)));
+      const taken = new Set(shown.map(keyOf));
+      return [...shown, ...rows.filter((r) => chosen.has(keyOf(r)) && !taken.has(keyOf(r)))];
+    }
+    const here = new Map(data.map((r) => [keyOf(r), r]));
+    const list = [];
+    for (const [k, row] of keptRows) if (chosen.has(k)) list.push(here.get(k) ?? row);
+    for (const [k, row] of here) if (chosen.has(k) && !keptRows.has(k)) list.push(row);
+    return list;
+  }
+
+  /** How many rows match the user's query: a plain array's, searched; a live page's `total`. */
+  const matchCount = $derived(local ? sorted.length : Number(result?.total) || 0);
+  /** Every match is selected: a plain array's, or the last fetch's for this query. */
+  const matchesChosen = $derived.by(() => {
+    if (!selecting || selected.length === 0) return false;
+    if (local) return sorted.length > 0 && sorted.every((r) => chosen.has(keyOf(r)));
+    return !!matched && matched.at === matchAt(query) && matched.keys.every((k) => chosen.has(k));
+  });
+  /** The offer: the page is selected, the list has more, and the table can reach them. */
+  const offerEvery = $derived(
+    selecting && allOnPage && !matchesChosen && !fetching && matchCount > data.length && (!!local || typeof every === "function"),
+  );
+  /** What the bar says. */
+  const barText = $derived.by(() => {
+    const n = selected.length;
+    // "All that match" only says something when the list is more than the page.
+    if (matchesChosen && matchCount > data.length && n === (local ? sorted.length : matched.keys.length)) return words.everyMatchSelected(n);
+    if (offerEvery && n === data.length) return words.allOnPage(n);
+    return words.selected(n);
+  });
+
+  /**
+   * Select every row the user's query matches: a plain array's at once, a
+   * live page's fetched with `every` (progress, Cancel, Esc; asked first
+   * above `everyLimit`). Joins the selection. The keys, or null if the
+   * user cancelled or the table can't reach them.
+   */
+  export async function selectEvery() {
+    if (!selecting) return null;
+    if (local) {
+      const keys = sorted.map(keyOf);
+      mark(keys, true);
+      announced = words.everyMatchSelected(keys.length);
+      return keys;
+    }
+    if (typeof every !== "function") return null;
+    const at = matchAt(query);
+    const list = await quietly(() => fetchMatches("select"));
+    if (list === null) return null;
+    const keys = list.map(keyOf);
+    const next = new Map(keptRows);
+    for (const row of list) next.set(keyOf(row), row);
+    keptRows = next;
+    mark(keys, true);
+    matched = { at, keys };
+    announced = words.everyMatchSelected(keys.length);
+    return keys;
+  }
+
+  /** The offer's button and ⌘A: a failure is said, a cancel isn't. */
+  function onSelectEvery() {
+    selectEvery().catch((error) => toast(words.selectFailed(error?.message ?? String(error)), { variant: "danger" }));
   }
 
   // A row that's gone is no longer selected: from a plain array, any row not
@@ -403,7 +513,11 @@
   let told = false;
   // A runtime from before 0.22 has no `assistant.selected`, and an app
   // without an assistant refuses: either way the table goes on.
-  const tell = (name, ids) => Promise.resolve().then(() => assistant.selected(name, ids)).catch(() => {});
+  const tell = (name, ids) =>
+    Promise.resolve()
+      // Past ASSISTANT_IDS, the first of them and how many (RFC 0077).
+      .then(() => (ids.length > ASSISTANT_IDS ? assistant.selected(name, ids.slice(0, ASSISTANT_IDS), { total: ids.length }) : assistant.selected(name, ids)))
+      .catch(() => {});
   $effect(() => {
     const ids = [...selected];
     const name = kind;
@@ -490,7 +604,9 @@
       toggle(index, event);
     } else if (selecting && event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      mark(pageKeys, true);
+      // The page; pressed again with it selected, every match (RFC 0077).
+      if (offerEvery) onSelectEvery();
+      else mark(pageKeys, true);
     } else if (selecting && event.key === "Escape" && selected.length) {
       event.preventDefault();
       clear();
@@ -739,7 +855,7 @@
     if (!first) return [];
     const lines = [first];
     if (selecting && selected.length) {
-      const picked = (sorted ?? data).filter((row) => chosen.has(keyOf(row)));
+      const picked = selectedRows();
       if (picked.length) lines.push({ name: words.selectedTotal(picked.length), values: totalsOf(picked, totalled), selection: true });
     }
     return lines;
@@ -750,7 +866,7 @@
 
   /** The row's, or the selected rows when it's one of them (or there's no row). */
   function rowsFor(row) {
-    if (selecting && selected.length && (!row || chosen.has(keyOf(row)))) return everyRow().filter((r) => chosen.has(keyOf(r)));
+    if (selecting && selected.length && (!row || chosen.has(keyOf(row)))) return selectedRows();
     return row ? [row] : [];
   }
 
@@ -778,18 +894,28 @@
    */
   export async function allRows() {
     if (!fetchesAll) return everyRow();
+    return fetchMatches("export");
+  }
+
+  /**
+   * Every row the user's query matches, through `every`: for an export, or
+   * to select them (`purpose` "select", RFC 0077), which the progress says.
+   */
+  async function fetchMatches(purpose) {
     if (fetching) throw new Error(words.fetchBusy);
-    if (outCount > everyLimit && !(await confirm(words.fetchMany(outCount), { confirmLabel: words.fetchOk, cancelLabel: words.cancel }))) throw aborted();
+    const count = Number(result?.total) || 0;
+    if (count > everyLimit && !(await confirm(words.fetchMany(count), { confirmLabel: words.fetchOk, cancelLabel: words.cancel }))) throw aborted();
     const stop = new AbortController();
-    fetching = { taken: 0, total: outCount, stop };
-    announced = words.fetching(0, outCount);
+    const selecting = purpose === "select";
+    fetching = { taken: 0, total: count, stop, selecting };
+    announced = selecting ? words.selecting(0, count) : words.fetching(0, count);
     try {
       const list = await fetchEvery(every, query, {
         signal: stop.signal,
         keyOf,
         onprogress: (taken, total) => fetching && (fetching = { ...fetching, taken, total }),
       });
-      announced = words.fetched(list.length);
+      if (!selecting) announced = words.fetched(list.length);
       return list;
     } catch (error) {
       if (error?.name === "AbortError") announced = words.fetchCancelled;
@@ -1406,14 +1532,14 @@
 
   {#if fetching}
     <!-- Every row, being fetched (RFC 0073): how far, and a way out. -->
-    <div class="fetching" role="group" aria-label={words.fetchingLabel}>
+    <div class="fetching" role="group" aria-label={fetching.selecting ? words.selectingLabel : words.fetchingLabel}>
       <Progress
         value={fetching.taken}
         max={Math.max(fetching.total, 1)}
-        label={words.fetchingLabel}
+        label={fetching.selecting ? words.selectingLabel : words.fetchingLabel}
         size="sm"
       />
-      <span class="fetch-count">{words.fetching(fetching.taken, fetching.total)}</span>
+      <span class="fetch-count">{(fetching.selecting ? words.selecting : words.fetching)(fetching.taken, fetching.total)}</span>
       <Button size="sm" variant="ghost" onclick={cancelFetch}>{words.cancel}</Button>
     </div>
   {/if}
@@ -1456,7 +1582,11 @@
 
   {#if selecting && selected.length}
     <div class="bulk" role="region" aria-label={words.selected(selected.length)}>
-      <span class="count" aria-live="polite">{words.selected(selected.length)}</span>
+      <span class="count" aria-live="polite">{barText}</span>
+      {#if offerEvery}
+        <!-- The page is selected; the rest of the list's matches (RFC 0077). -->
+        <Button size="sm" variant="ghost" onclick={onSelectEvery}>{words.selectEveryMatch(matchCount)}</Button>
+      {/if}
       <div class="bulk-actions">
         {@render bulk?.(selected, clear)}
         <Button size="sm" variant="ghost" onclick={clear}>{words.clear}</Button>

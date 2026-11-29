@@ -476,7 +476,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   rest scroll, and its actions at the end ([RFC 0075](proposals/0075-pinned-columns.md), done for v0.65.0).
   Next: every match selected, a paged list's selection widened from the
   page to all that match, fetched with progress, its rows copied and
-  totalled ([RFC 0077](proposals/0077-every-match-selected.md), accepted).
+  totalled ([RFC 0077](proposals/0077-every-match-selected.md), done for v0.66.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

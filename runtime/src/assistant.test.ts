@@ -354,6 +354,13 @@ describe("assistant", () => {
     expect(body(selected)).toEqual({ kind: "customers", ids: [4, 7], route: null });
     selected.resolve(okResponse(true));
     await said;
+
+    // The first of many, and how many (RFC 0077).
+    const part = assistant.selected("customers", [1, 2], { total: 4200 });
+    const sent = await request("/__assistant/selected");
+    expect(body(sent)).toEqual({ kind: "customers", ids: [1, 2], route: null, total: 4200 });
+    sent.resolve(okResponse(true));
+    await part;
   });
 
   it("starts over, and reads its tools, its prompts, its source and the user's key", async () => {

@@ -990,6 +990,9 @@ fn serve_assistant(
         kind: String,
         ids: Vec<serde_json::Value>,
         route: Option<String>,
+        /// How many are selected, when `ids` are the first of them (RFC 0077).
+        #[serde(default)]
+        total: Option<usize>,
     }
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
@@ -1018,7 +1021,7 @@ fn serve_assistant(
             Err(e) => command_error(&Error::decode(e)),
         },
         "selected" => match rmp_serde::from_slice::<Selected>(&body) {
-            Ok(s) => match assistants.select(client, s.route, &s.kind, s.ids) {
+            Ok(s) => match assistants.select(client, s.route, &s.kind, s.ids, s.total) {
                 Ok(()) => msgpack_ok(&true),
                 Err(e) => command_error(&Error::Command(e)),
             },
