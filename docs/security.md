@@ -16,6 +16,7 @@ Everything lives under `elyra://localhost`:
 | `/__i18n`, `/__i18n/locale` | the translation catalog, switching locale | always available |
 | `/__window/*` | minimize / close / resize / title | `Window` |
 | `/__store/*` | read + write `settings.json` | `Store`, `StoreClear` |
+| `/__views/*` | a list's saved views, on the server or in `settings.json` (RFC 0076); a read-only window lists them | `Store` |
 | `/__cache/*` | the in-process cache | `Cache`, `CacheFlush` |
 | `/__storage/*` | files inside the storage disk | `StorageRead`, `StorageWrite`, `StorageDelete` |
 | `/__queue/push` | enqueue a background job | `Queue` |

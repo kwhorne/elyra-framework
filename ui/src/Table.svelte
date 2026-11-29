@@ -81,7 +81,7 @@
 -->
 <script>
   import { tick, untrack } from "svelte";
-  import { assistant, clipboard, confirm, contextMenu, files, paths, prompt, quickLook, store, toast } from "@elyra/runtime";
+  import { assistant, clipboard, confirm, contextMenu, files, paths, prompt, quickLook, store, toast, views as savedViews } from "@elyra/runtime";
   import { keptViews, matches, queryOf, viewOf } from "./internal/views.js";
   import Callout from "./Callout.svelte";
   import Checkbox from "./Checkbox.svelte";
@@ -1011,25 +1011,54 @@
 
   /** The list's own sort, from its first query: what *All* and a view without a sort go back to. */
   const base = untrack(() => ({ sort: query.sort, direction: query.direction, group: query.group }));
-  const viewKey = $derived(views !== undefined && persist ? `elyra-ui.table.${persist}.views` : null);
-  let ownViews = $state.raw([]);
+  /**
+   * The list the user's views are kept under (RFC 0076): through the
+   * runtime's `views`, on the server when the app keeps them there, else
+   * in the settings store, as RFC 0070 kept them.
+   */
+  const viewList = $derived(views !== undefined && persist ? persist : null);
+  /** The user's views and the team's: `{ id, name, shared, mine, owner, editable, … }`. */
+  let keptList = $state.raw([]);
+  let canShare = $state(false);
   let viewsLoaded = $state(false);
+  let reading = 0;
+  /** Read the list's views again: at the start, as the menu opens, when they changed elsewhere. */
+  async function readViews() {
+    const list = viewList;
+    if (!list) return;
+    const n = ++reading;
+    try {
+      const answer = await savedViews.list(list);
+      if (n !== reading || list !== viewList) return;
+      keptList = keptViews(answer?.data);
+      canShare = !!answer?.can_share;
+    } catch {
+      // No shell (a browser), or no answer: the views it had.
+    }
+  }
   $effect(() => {
-    if (!viewKey) {
+    if (!viewList) {
       viewsLoaded = true;
       return;
     }
     let live = true;
     viewsLoaded = false;
-    Promise.resolve()
-      .then(() => store.get(viewKey))
-      .then((saved) => live && (ownViews = keptViews(saved)))
-      .catch(() => {})
-      .finally(() => live && (viewsLoaded = true));
-    return () => (live = false);
+    untrack(() => readViews()).finally(() => live && (viewsLoaded = true));
+    const off = savedViews.onChange?.((list) => list === viewList && readViews());
+    return () => {
+      live = false;
+      off?.();
+    };
   });
   const appViews = $derived((views ?? []).filter((v) => v && typeof v.name === "string"));
-  const allViews = $derived([...appViews.map((v) => ({ ...v, own: false })), ...ownViews.map((v) => ({ ...v, own: true }))]);
+  const sharedViews = $derived(keptList.filter((v) => v.shared));
+  const mineViews = $derived(keptList.filter((v) => !v.shared));
+  /** Every view by name: the app's first, then the user's own, then the team's. */
+  const allViews = $derived([
+    ...appViews.map((v) => ({ ...v, own: false })),
+    ...mineViews.map((v) => ({ ...v, own: v.editable !== false })),
+    ...sharedViews.map((v) => ({ ...v, own: !!v.editable })),
+  ]);
   const current = $derived(view ? (allViews.find((v) => v.name === view) ?? null) : null);
   const changed = $derived(!!current && !matches(current, query, choosable ? choice : null, base));
   /** The view last put on the list: `bind:view` set to anything else puts that one on. */
@@ -1054,16 +1083,23 @@
     untrack(() => {
       if (wanted === applied) return;
       const found = wanted ? allViews.find((v) => v.name === wanted) : null;
+      // A view that's gone (deleted elsewhere): the list as it asks, under All.
+      if (wanted && !found) announced = words.viewGone(wanted);
       applyView(found ?? null);
     });
   });
 
-  function keepViews(next) {
-    ownViews = next;
-    if (!viewKey) return;
-    const at = viewKey;
-    const value = $state.snapshot(next);
-    Promise.resolve().then(() => store.set(at, value)).catch(() => {});
+  /** One of the views' writes, then the list read again; a refusal (a name taken) is said. */
+  async function viewWrite(run) {
+    try {
+      const answer = await run();
+      await readViews();
+      return answer ?? true;
+    } catch (error) {
+      const detail = error?.errors?.name?.[0] ?? error?.message ?? String(error);
+      toast(words.viewFailed(detail), { variant: "danger" });
+      return null;
+    }
   }
 
   /** A name the app's views don't have: the user's own can't hide one of them. */
@@ -1077,31 +1113,40 @@
     const name = (await prompt(words.viewName, { title: words.saveView, defaultValue: current?.name ?? "" }))?.trim();
     if (!name) return;
     const saved = viewOf(freeName(name), query, choosable ? choice : null);
-    keepViews([...ownViews.filter((v) => v.name !== saved.name), saved]);
+    if (!(await viewWrite(() => savedViews.save(viewList, saved)))) return;
     applied = saved.name;
     view = saved.name;
   }
 
   function saveViewAgain() {
-    if (!current?.own) return;
+    if (!current?.own || !current.id) return;
     const saved = viewOf(current.name, query, choosable ? choice : null);
-    keepViews(ownViews.map((v) => (v.name === saved.name ? saved : v)));
+    return viewWrite(() => savedViews.update(viewList, current.id, { view: saved }));
   }
 
   async function renameView() {
-    if (!current?.own) return;
+    if (!current?.own || !current.id) return;
     const name = (await prompt(words.viewName, { title: words.renameView, defaultValue: current.name }))?.trim();
     if (!name || name === current.name) return;
     const free = freeName(name);
-    const was = current.name;
-    keepViews(ownViews.filter((v) => v.name !== free).map((v) => (v.name === was ? { ...v, name: free } : v)));
+    if (!(await viewWrite(() => savedViews.update(viewList, current.id, { name: free })))) return;
     applied = free;
     view = free;
   }
 
-  function deleteView() {
-    if (!current?.own) return;
-    keepViews(ownViews.filter((v) => v.name !== current.name));
+  /** Share the view with the team, or stop (RFC 0076): for a user who may. */
+  function shareView(on) {
+    if (!current?.own || !current.id || !canShare) return;
+    return viewWrite(() => savedViews.update(viewList, current.id, { shared: on })).then((done) => {
+      if (done) announced = on ? words.viewShared(current.name) : words.viewUnshared(current.name);
+    });
+  }
+
+  async function deleteView() {
+    if (!current?.own || !current.id) return;
+    // A shared view is the team's too: asked first.
+    if (current.shared && !(await confirm(words.deleteSharedView(current.name), { confirmLabel: words.deleteView, danger: true }))) return;
+    if (!(await viewWrite(() => savedViews.remove(viewList, current.id)))) return;
     applied = null;
     view = null;
   }
@@ -1256,16 +1301,38 @@
     <div class="tools">
       {#if views !== undefined && !onPaper}
         <div class="views">
-          <Dropdown label={viewLabel} size="sm" variant="ghost">
+          <Dropdown label={viewLabel} size="sm" variant="ghost" onopen={readViews}>
             <MenuItem role="menuitemradio" aria-checked={view === null} onclick={() => applyView(null)}>{words.allRows}</MenuItem>
-            {#each allViews as v, i (i)}
+            {#each appViews as v, i (i)}
               <MenuItem role="menuitemradio" aria-checked={view === v.name} onclick={() => applyView(v)}>{v.name}</MenuItem>
             {/each}
-            {#if viewKey}
+            <!-- The team's (RFC 0076), then the user's own, each under its heading. -->
+            {#if sharedViews.length}
+              <div role="group" aria-label={words.sharedViews}>
+                <div class="views-heading" aria-hidden="true">{words.sharedViews}</div>
+                {#each sharedViews as v (v.id)}
+                  <MenuItem role="menuitemradio" aria-checked={view === v.name} title={v.mine ? undefined : words.sharedBy(v.owner ?? "")} onclick={() => applyView(v)}>
+                    {v.name}{#if !v.mine && v.owner}<span class="hidden">, {words.sharedBy(v.owner)}</span>{/if}
+                  </MenuItem>
+                {/each}
+              </div>
+            {/if}
+            {#if mineViews.length}
+              <div role="group" aria-label={words.myViews}>
+                {#if sharedViews.length}<div class="views-heading" aria-hidden="true">{words.myViews}</div>{/if}
+                {#each mineViews as v (v.id)}
+                  <MenuItem role="menuitemradio" aria-checked={view === v.name} onclick={() => applyView(v)}>{v.name}</MenuItem>
+                {/each}
+              </div>
+            {/if}
+            {#if viewList}
               {#if current?.own && changed}<MenuItem onclick={saveViewAgain}>{words.saveViewAgain}</MenuItem>{/if}
               <MenuItem onclick={saveNewView}>{current && changed ? words.saveAsNew : words.saveView}</MenuItem>
               {#if current?.own}
                 <MenuItem onclick={renameView}>{words.renameView}</MenuItem>
+                {#if canShare && current.mine}
+                  <MenuItem onclick={() => shareView(!current.shared)}>{current.shared ? words.unshareView : words.shareView}</MenuItem>
+                {/if}
                 <MenuItem danger onclick={deleteView}>{words.deleteView}</MenuItem>
               {/if}
             {/if}
@@ -1636,6 +1703,7 @@
   .funnel:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: 1px; }
   .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .fetching { display: flex; align-items: center; gap: 10px; }
+  .views-heading { padding: 6px 10px 2px; color: var(--elyra-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .group-head th, .group-head td { background: var(--elyra-surface); font-weight: 600; border-top: 1px solid var(--elyra-border); }
   .group-head th { position: static; z-index: auto; height: auto; padding: 8px 12px; color: var(--elyra-text); font-size: 13px; border-bottom: 1px solid var(--elyra-border); }
   .group-head { break-after: avoid; break-inside: avoid; }

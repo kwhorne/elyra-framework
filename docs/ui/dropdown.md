@@ -107,6 +107,7 @@ A click outside closes it too.
 | `size` | `"md" \| "sm"` | `"md"` | The button's size. |
 | `align` | `"start" \| "end"` | `"start"` | Which edge of the button the menu lines up with. |
 | `disabled` | `boolean` | `false` | The menu won't open. |
+| `onopen` | `() => void` | — | Called as the menu opens: a list read again before it shows. |
 | `class` | `string` | `""` | Added to the dropdown's outer element. |
 | `children` | `Snippet` | — | The `MenuItem`s. |
 

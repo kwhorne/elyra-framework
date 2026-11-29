@@ -275,6 +275,16 @@ async fn route_inner(
         );
     }
 
+    // A list's saved views (RFC 0076): on the server when the app keeps them
+    // there, else in the settings store.
+    if let Some(op) = path.strip_prefix("/__views/") {
+        let op = op.to_owned();
+        return with_cors(
+            &runner.policy,
+            serve_views(runner, &op, request.into_body()).await,
+        );
+    }
+
     if let Some(op) = path.strip_prefix("/__cache/") {
         let op = op.to_owned();
         return with_cors(
@@ -1378,6 +1388,86 @@ async fn serve_offline(runner: &Runner, op: &str, body: &[u8]) -> Body {
 
 /// A command's error as a response: the message, and whether it's a
 /// validation bag, so the frontend can show it per field.
+/// What `/__views/` is sent: the list, and for a write the view's id, its
+/// name, what it asks and whether it's shared.
+#[derive(serde::Deserialize)]
+struct ViewsArgs {
+    list: String,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    view: Option<serde_json::Value>,
+    #[serde(default)]
+    shared: Option<bool>,
+}
+
+/// `POST /__views/{list,save,update,remove}` (RFC 0076).
+async fn serve_views(runner: &Runner, op: &str, body: Vec<u8>) -> Body {
+    let args: ViewsArgs = match rmp_serde::from_slice(&body) {
+        Ok(args) => args,
+        Err(e) => return command_error(&Error::decode(e)),
+    };
+    let list = args.list.as_str();
+    let id = args.id.clone().unwrap_or_default();
+    let view = args.view.clone().unwrap_or(serde_json::Value::Null);
+    let change = crate::views::ViewChange {
+        name: args.name.clone(),
+        definition: args.view.clone(),
+        shared: args.shared,
+    };
+    #[cfg(feature = "backend")]
+    if let Some(views) = runner.ctx.try_get::<crate::views::Views>() {
+        let answer: crate::Result<serde_json::Value> = match op {
+            "list" => views
+                .list(list)
+                .await
+                .map(|v| serde_json::to_value(v).unwrap_or_default()),
+            "save" => {
+                let name = args.name.clone().unwrap_or_default();
+                views
+                    .save(list, &name, &view, args.shared.unwrap_or(false))
+                    .await
+            }
+            "update" => views.update(list, &id, &change).await,
+            "remove" => views
+                .remove(list, &id)
+                .await
+                .map(|()| serde_json::Value::Null),
+            other => return msgpack_err(format!("unknown views op: {other}")),
+        };
+        return match answer {
+            Ok(value) => msgpack_ok(&value),
+            Err(e) => command_error(&e),
+        };
+    }
+    let Some(store) = runner.ctx.try_get::<crate::store::Store>() else {
+        return msgpack_err("store unavailable".into());
+    };
+    let answer: crate::Result<serde_json::Value> = match op {
+        "list" => {
+            Ok(serde_json::to_value(crate::views::local::list(&store, list)).unwrap_or_default())
+        }
+        "save" => crate::views::local::save(
+            &store,
+            list,
+            args.name.as_deref().unwrap_or_default(),
+            &view,
+        ),
+        "update" => crate::views::local::update(&store, list, &id, &change),
+        "remove" => {
+            crate::views::local::remove(&store, list, &id);
+            Ok(serde_json::Value::Null)
+        }
+        other => return msgpack_err(format!("unknown views op: {other}")),
+    };
+    match answer {
+        Ok(value) => msgpack_ok(&value),
+        Err(e) => command_error(&e),
+    }
+}
+
 fn command_error(err: &Error) -> Body {
     let message = err.to_string();
     let kind = match err.kind() {

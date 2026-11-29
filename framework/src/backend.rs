@@ -62,6 +62,8 @@ pub struct Backend {
     notifications: Option<crate::notifications::Config>,
     /// `.abilities()` (RFC 0010): where the user's abilities are read.
     abilities: Option<String>,
+    /// `.views()` (RFC 0076): where a list's saved views are kept.
+    views: Option<String>,
     /// `.presence(..)` (RFC 0015): the presence channels a window may join.
     presence: Vec<String>,
     /// `.listen(..)` (RFC 0023): the private channels a window may listen to.
@@ -221,6 +223,7 @@ impl Backend {
             user_follows: Vec::new(),
             notifications: None,
             abilities: None,
+            views: None,
             presence: Vec::new(),
             listen: Vec::new(),
             record_keys: Vec::new(),
@@ -453,6 +456,28 @@ impl Backend {
 
     pub(crate) fn abilities_config(&self) -> Option<&str> {
         self.abilities.as_deref()
+    }
+
+    /// Keep a list's saved views on the server (RFC 0076): a `Table`'s
+    /// views (`persist`) are read from `GET /api/elyra/views`, the package's
+    /// `Route::elyraViews()`, the user's own on every machine and the
+    /// team's shared ones; offline, the last copy, and a change waits in the
+    /// outbox. A server without the routes (`404`) keeps them on the
+    /// machine, as without this.
+    pub fn views(mut self) -> Self {
+        self.views.get_or_insert_with(|| "/api/elyra/views".into());
+        self
+    }
+
+    /// Where the saved views are: `/api/elyra/views` by default. Turns on
+    /// [`views`](Self::views).
+    pub fn views_route(mut self, path: impl Into<String>) -> Self {
+        self.views = Some(path.into());
+        self
+    }
+
+    pub(crate) fn views_config(&self) -> Option<&str> {
+        self.views.as_deref()
     }
 
     /// Who else has a record open (RFC 0015): the Laravel presence channels

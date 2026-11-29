@@ -50,6 +50,28 @@ main file can't be parsed.
 write the file per keystroke. `clear()` writes through immediately, `flush()`
 forces a write, and the last owner flushes on drop.
 
+## A list's saved views
+
+`views` in `@elyra/runtime` keeps a list's saved views (RFC 0070) where they
+belong ([RFC 0076](proposals/0076-views-on-the-server.md)): on the server
+when the app has `Backend::views()` and the package's `Route::elyraViews()`
+([backend](backend.md#saved-views-on-the-server)), else here, under
+`elyra-ui.table.<list>.views`. A `Table` with `views` and `persist` uses it;
+an app's own screen can too:
+
+```js
+import { views } from "@elyra/runtime";
+
+const { data, can_share } = await views.list("invoices");   // [{ id, name, filters, …, shared, mine, owner, editable }]
+const saved = await views.save("invoices", { name: "Overdue", filters: { status: ["overdue"] } }, { shared: true });
+await views.update("invoices", saved.id, { name: "Overdue, large" });
+await views.remove("invoices", saved.id);
+const off = views.onChange((list) => { /* changed on another machine */ });
+```
+
+A name the list has is a `ValidationError` on `name`. `/__views/*` needs
+the `Store` capability; a read-only window may list them.
+
 ## Capability
 
 `/__store/*` is reachable from the frontend with the `Store` capability (granted by

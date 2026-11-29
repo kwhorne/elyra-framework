@@ -160,6 +160,59 @@ public function index(Request $request)
   `{Model}Filters` in the list's query, and the columns' filters. The
   controller is yours; rata prints the `elyraList` call that matches.
 
+## Saved views on the server
+
+A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept
+on the server when the app asks for them there
+([RFC 0076](proposals/0076-views-on-the-server.md)): the user's own on
+every machine they sign in on, and the ones shared with the team.
+
+```rust
+Backend::new("https://crm.example.com").views()
+```
+
+```php
+// routes/api.php
+Route::middleware('auth:sanctum')->group(function () {
+    Route::elyraViews();
+});
+
+// app/Providers/AppServiceProvider.php
+public function boot(): void
+{
+    \Elyra\Backend\ElyraBackend::views(); // the elyra_views table, for `php artisan migrate`
+}
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/views?list=customers` | the user's views of the list, and the shared ones; `can_share` |
+| `POST /elyra/views` | saves one: `list`, `name`, `definition`, `shared` |
+| `PUT /elyra/views/{id}` | renames it, saves its definition again, or shares it |
+| `DELETE /elyra/views/{id}` | deletes it |
+
+- **The list** is the `Table`'s `persist`; **the definition** is RFC
+  0070's view (`filters`, `search`, `sort`, `direction`, `group`,
+  `columns`), kept as the desktop sent it, at most 16 KB, never read by the
+  server.
+- **Sharing** needs the ability `elyra.views.share`: a Gate, or a
+  permission (spatie's), the app grants. Without it, no one shares. A
+  shared view is changed or deleted by its owner, or by a user who may
+  share; a name is the user's once per list, and a shared one the team's
+  once per list (a `422` on `name` otherwise).
+- **Offline**, a list's last answer (kept in the settings store) is read,
+  and a write waits in the outbox ([working offline](#working-offline)).
+  Signing out forgets the copies.
+- **Each write** broadcasts `ElyraViewsChanged` on the user's channel, so
+  their other machines read the list again; a teammate's shared view is
+  seen the next time the menu opens.
+- **The first time** a machine reads a list's views from the server, its
+  own (kept by 0.63–0.65 in the settings store) are saved there, unshared,
+  and the machine's copy deleted.
+- **A server without the routes** (`404`) keeps the views on the machine,
+  as an app without `.views()` does. `php artisan vendor:publish
+  --tag=elyra-views` copies the migration, for an app that edits it.
+
 ## Laravel's answers
 
 | Laravel | `BackendError` | The frontend sees |

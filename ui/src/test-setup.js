@@ -24,6 +24,7 @@ vi.mock("@elyra/runtime", async (importOriginal) => {
     microphone: fake.microphone,
     onMicrophone: fake.onMicrophone,
     store: fake.store,
+    views: fake.views,
     abilities: fake.abilities,
     inspector: fake.inspector,
     openInspector: fake.openInspector,
