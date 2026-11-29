@@ -451,7 +451,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   the window as the assistant sees it, the live queries and the calls).
   Next: [RFC 0015](proposals/0015-presence.md) (v0.26.0: presence, who else has
   a record open, on the web or the desktop, from Laravel's presence
-  channels).
+  channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
+  (accepted: a list's saved views on the server, the user's on every
+  machine and the team's shared).
 
 - **`@elyra/ui`** — taking a table out: copy rows (⌘C, as cells in a
   spreadsheet), copy the table, save it as CSV
