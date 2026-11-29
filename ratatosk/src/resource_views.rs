@@ -316,11 +316,12 @@ pub(crate) fn render_index(
     // The columns are the table's: a column sorts by itself, as the command
     // allows; a cell shows the field.
     let columns: String = if shown.is_empty() {
-        format!("    {{ key: \"{pk}\", label: \"#\" }},\n")
+        format!("    {{ key: \"{pk}\", label: \"#\", pin: true }},\n")
     } else {
         shown
             .iter()
-            .map(|f| {
+            .enumerate()
+            .map(|(i, f)| {
                 let label = l.js(&format!("fields.{}", f.name), &humanize(&f.name));
                 // Its filter, as the command takes it (RFC 0069).
                 let filter = match f.filter() {
@@ -340,7 +341,12 @@ pub(crate) fn render_index(
                 } else {
                     format!("{filter}, groupable: true")
                 };
-                format!("    {{ key: \"{}\", label: {label}{filter} }},\n", f.column)
+                // The first, the record's link, is pinned while a wide list scrolls (RFC 0075).
+                let pin = if i == 0 { ", pin: true" } else { "" };
+                format!(
+                    "    {{ key: \"{}\", label: {label}{pin}{filter} }},\n",
+                    f.column
+                )
             })
             .collect()
     };
@@ -1493,6 +1499,14 @@ mod tests {
             ),
             "sorts and filters by column, not field"
         );
+        // The first column, the record's link, is pinned (RFC 0075); no other.
+        assert!(
+            index.contains(
+                "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true },"
+            ),
+            "{index}"
+        );
+        assert_eq!(index.matches("pin: true").count(), 1, "{index}");
         // Each column's filter, as the command takes it (RFC 0069), and
         // the user may group by it (RFC 0074).
         assert!(

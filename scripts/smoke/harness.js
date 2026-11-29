@@ -477,6 +477,10 @@ async function scenario() {
       Math.abs(grip.parentElement.getBoundingClientRect().width - parseFloat(name)) <= 1,
     `${before} → ${name}, ${JSON.stringify(last("store:set")?.args)}`);
   ok("the list's columns are the user's to pick", !!button("Columns"));
+  // Its first column, the record's link, is pinned (RFC 0075): sticky at the start.
+  const nameHead = $("thead th[data-key='name']");
+  ok("the list's first column is pinned", nameHead?.classList.contains("pin") && getComputedStyle(nameHead).position === "sticky" && nameHead.style.insetInlineStart === "0px",
+    `${nameHead?.className} ${nameHead && getComputedStyle(nameHead).position} ${nameHead?.style.insetInlineStart}`);
   // Its views (RFC 0070): the menu, and the view in the route.
   ok("the list has the user's views", !!button("All"));
   location.hash = "#/customers?view=Nowhere";

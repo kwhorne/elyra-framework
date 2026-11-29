@@ -16,7 +16,9 @@
   aria-hidden="true"
   focusable="false"
 >
-  {#if name === "chevron-down"}
+  {#if name === "pin"}
+    <path d="M5.5 2.5h5M6.5 2.5v4L4.5 9h7l-2-2.5v-4M8 9v4.5" />
+  {:else if name === "chevron-down"}
     <path d="M4 6l4 4 4-4" />
   {:else if name === "chevron-left"}
     <path d="M10 4L6 8l4 4" />

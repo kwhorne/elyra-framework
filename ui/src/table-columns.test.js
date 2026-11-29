@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { tick } from "svelte";
 import Table from "./Table.svelte";
+import { menus } from "./test/runtime.js";
 import { store } from "./test/runtime.js";
 import { arrange, canHide, keptOf, moved, toggled } from "./internal/columns.js";
 
@@ -162,9 +163,13 @@ describe("Table choosable", () => {
     expect(component.csv({ all: true }).trim().split("\r\n").at(-1)).toBe("Total,,,,1500");
   });
 
-  it("a right click on the head opens the menu", async () => {
+  it("a right click on the head: its menu, with Pin (RFC 0075) and the Columns menu", async () => {
     render(Table, { rows: customers, columns, choosable: true });
     await fireEvent.contextMenu(screen.getByRole("columnheader", { name: "Email" }));
+    await tick();
+    const items = menus.at(-1).items;
+    expect(items.map((i) => i.label ?? "—")).toEqual(["Pin Email", "—", "Columns"]);
+    await items[2].action();
     await tick();
     expect(screen.getByRole("menu")).toBeTruthy();
   });
