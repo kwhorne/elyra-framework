@@ -451,7 +451,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   the window as the assistant sees it, the live queries and the calls).
   Next: [RFC 0015](proposals/0015-presence.md) (v0.26.0: presence, who else has
   a record open, on the web or the desktop, from Laravel's presence
-  channels).
+  channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
+  (done for v0.66.0: a list's saved views on the server, the user's on
+  every machine and the team's shared, `Route::elyraViews()`).
 
 - **`@elyra/ui`** — taking a table out: copy rows (⌘C, as cells in a
   spreadsheet), copy the table, save it as CSV
@@ -470,6 +472,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   and a cancel ([RFC 0073](proposals/0073-every-row-out.md), done for v0.65.0).
   Next: grouped rows, a group's subtotals on its header, a paged list's
   from the server ([RFC 0074](proposals/0074-grouped-rows.md), done for v0.65.0).
+  Next: pinned columns, the ones a row is known by kept in view while the
+  rest scroll, and its actions at the end ([RFC 0075](proposals/0075-pinned-columns.md), done for v0.65.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
