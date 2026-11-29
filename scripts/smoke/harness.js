@@ -57,14 +57,25 @@ const commands = {
   customers_index(q) {
     let list = rows;
     if (q.search) list = list.filter((r) => r.name.includes(q.search));
+    // Grouped (RFC 0074): by the group first, each group on the page with its count.
+    const keyOf = (r) => (r[q.group] === null || r[q.group] === undefined ? "" : String(r[q.group]));
+    if (q.group) list = [...list].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
     const per = Math.min(Math.max(q.per_page ?? 25, 1), 100);
     const page = Math.max(q.page ?? 1, 1);
+    const data = list.slice((page - 1) * per, page * per);
+    let groups = null;
+    if (q.group) {
+      groups = {};
+      for (const r of data) groups[keyOf(r)] ??= { count: list.filter((x) => keyOf(x) === keyOf(r)).length, totals: null };
+    }
     return reply({
-      data: list.slice((page - 1) * per, page * per),
+      data,
       total: list.length,
       per_page: per,
       current_page: page,
       last_page: Math.max(1, Math.ceil(list.length / per)),
+      totals: null,
+      groups,
     });
   },
   customers_show(id) {
@@ -512,6 +523,21 @@ async function scenario() {
   await waitFor(() => calls.slice(asked).filter((c) => c.name === "customers_index").length === 2, "every page fetched");
   const pages = calls.slice(asked).filter((c) => c.name === "customers_index").map((c) => c.args[0]);
   ok("…and fetches every page of it, 100 at a time", pages.map((q) => `${q.page}/${q.per_page}`).join(",") === "1/100,2/100", JSON.stringify(pages));
+  // Grouped rows (RFC 0074): a filtered column's header groups by it; the
+  // command gets the group, and a header says the group's whole.
+  document.body.click();
+  const activeHead = $$("thead th").find((th) => th.textContent.trim().startsWith("Active"));
+  activeHead?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  await waitFor(() => $$(".elyra-ctx [role=menuitem]").some((m) => m.textContent === "Group by Active"), "the header's menu");
+  $$(".elyra-ctx [role=menuitem]").find((m) => m.textContent === "Group by Active").click();
+  await waitFor(() => last("live:customers_index")?.args?.[0]?.group === "active", "the group sent");
+  await waitFor(() => $("tr.group-head"), "a group's header");
+  const groupHead = $("tr.group-head").textContent.replace(/\s+/g, " ").trim();
+  ok("a column's header groups the list, and a group's header says its whole", groupHead.startsWith("Yes") && groupHead.includes("130 rows"), groupHead);
+  activeHead?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  await waitFor(() => $$(".elyra-ctx [role=menuitem]").some((m) => m.textContent === "Don't group"), "Don't group");
+  $$(".elyra-ctx [role=menuitem]").find((m) => m.textContent === "Don't group").click();
+  await waitFor(() => !$("tr.group-head"), "the list ungrouped");
   await elsewhere(() => rows.splice(rows.length - many.length, many.length));
   await waitFor(() => $$("tbody tr").length === 1, "the list back to one");
 

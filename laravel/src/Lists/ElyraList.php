@@ -16,10 +16,13 @@ use Illuminate\Support\Carbon;
  *       'sort' => ['number', 'due', 'amount'],
  *       'filters' => ['status' => 'options', 'amount' => 'range', 'due' => 'dates', 'customer' => 'text'],
  *       'totals' => ['amount' => 'sum'],
+ *       'groups' => ['customer', 'status'],
  *   ]);
  *
  * A key, a sort or a kind the options don't name is ignored; every value is
- * bound, never written into the SQL.
+ * bound, never written into the SQL. A `group` from `groups` (RFC 0074)
+ * orders the page by it first and answers each group on the page with its
+ * count and totals over every row that matched.
  */
 class ElyraList
 {
@@ -29,7 +32,7 @@ class ElyraList
 
     public static function apply(Builder $query, Request $request, array $options = []): ElyraPaginator
     {
-        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'per_page' => 25, 'max_per_page' => 100];
+        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'groups' => [], 'per_page' => 25, 'max_per_page' => 100];
         $wrap = fn (string $column) => $query->getQuery()->getGrammar()->wrap($column);
 
         // The search: any of the columns contains the term, ignoring case.
@@ -56,6 +59,10 @@ class ElyraList
         // The totals: over every row that matched, before the sort and the page.
         $totals = null;
         $asked = array_filter($options['totals'], fn ($fn) => in_array($fn, self::TOTALS, true));
+        // A group the controller allows (RFC 0074), and the rows it's counted over.
+        $group = $request->query('group');
+        $group = is_string($group) && in_array($group, $options['groups'], true) ? $group : null;
+        $filtered = $group ? clone $query : null;
         if ($asked) {
             $select = [];
             foreach ($asked as $column => $fn) {
@@ -74,6 +81,11 @@ class ElyraList
             }
         }
 
+        // Grouped, the group first, so its rows are together across pages.
+        if ($group) {
+            $query->orderBy($group);
+        }
+
         // The sort: a column the controller allows, else the key; then the key.
         $key = $query->getModel()->getKeyName();
         $sort = $request->query('sort');
@@ -86,7 +98,95 @@ class ElyraList
         $perPage = max(1, min((int) $request->query('per_page', $options['per_page']), $options['max_per_page']));
         $page = $query->paginate($perPage);
 
-        return new ElyraPaginator($page->items(), $page->total(), $page->perPage(), $page->currentPage(), $page->getOptions(), $totals);
+        $groups = $group ? self::groups($filtered, $page->items(), $group, $asked, $wrap) : null;
+
+        return new ElyraPaginator($page->items(), $page->total(), $page->perPage(), $page->currentPage(), $page->getOptions(), $totals, $groups);
+    }
+
+    /**
+     * The groups on the page, each with its count and totals over every row
+     * that matched: keyed by the value as the desktop has it in the row's
+     * JSON (text as it is, `""` for none), counted by the column's own.
+     */
+    private static function groups(Builder $filtered, array $items, string $column, array $asked, callable $wrap): array
+    {
+        $raws = [];
+        foreach ($items as $item) {
+            $key = self::keyOf($item->toArray()[$column] ?? null);
+            $raw = $item->getRawOriginal($column);
+            $raws[$key] ??= [];
+            if (! in_array($raw, $raws[$key], true)) {
+                $raws[$key][] = $raw;
+            }
+        }
+        if (! $raws) {
+            return [];
+        }
+        $values = array_merge(...array_values($raws));
+        $known = array_values(array_filter($values, fn ($v) => $v !== null));
+        $none = in_array(null, $values, true);
+        $select = [$wrap($column).' as '.$wrap('elyra_group'), 'count(*) as '.$wrap('elyra_count')];
+        foreach ($asked as $c => $fn) {
+            $select[] = "{$fn}(".$wrap($c).') as '.$wrap("elyra_total_{$c}");
+        }
+        $rows = (clone $filtered)->toBase()->reorder()
+            ->where(function ($q) use ($column, $known, $none) {
+                if ($known) {
+                    $q->whereIn($column, $known);
+                }
+                if ($none) {
+                    $q->orWhereNull($column);
+                }
+            })
+            ->selectRaw(implode(', ', $select))
+            ->groupBy($column)
+            ->get();
+
+        $byRaw = [];
+        foreach ($raws as $key => $list) {
+            foreach ($list as $raw) {
+                $byRaw[$raw === null ? "\0" : (string) $raw] = $key;
+            }
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $key = $byRaw[$row->elyra_group === null ? "\0" : (string) $row->elyra_group] ?? null;
+            if ($key === null) {
+                continue;
+            }
+            $n = (int) $row->elyra_count;
+            $was = $out[$key] ?? ['count' => 0, 'totals' => $asked ? [] : null];
+            foreach ($asked as $c => $fn) {
+                $v = $row->{"elyra_total_{$c}"};
+                $before = $was['totals'][$c] ?? null;
+                $was['totals'][$c] = match ($fn) {
+                    'sum', 'count' => ($before ?? 0.0) + (float) ($v ?? 0),
+                    'min' => $v === null ? $before : min($before ?? (float) $v, (float) $v),
+                    'max' => $v === null ? $before : max($before ?? (float) $v, (float) $v),
+                    // A mean of two runs (none and empty text): weighted by their counts.
+                    'avg' => $v === null ? $before : ($before === null ? (float) $v : ($before * $was['count'] + (float) $v * $n) / ($was['count'] + $n)),
+                };
+                if ($was['totals'][$c] === null) {
+                    unset($was['totals'][$c]);
+                }
+            }
+            $was['count'] += $n;
+            $out[$key] = $was;
+        }
+
+        return $out;
+    }
+
+    /** A group's key: its JSON value as text, `""` for none; a whole float as an integer, as JavaScript writes it. */
+    private static function keyOf(mixed $value): string
+    {
+        return match (true) {
+            $value === null => '',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_float($value) && floor($value) === $value && abs($value) < 1e15 => (string) (int) $value,
+            is_scalar($value) => (string) $value,
+            default => json_encode($value),
+        };
     }
 
     /** `%term%`, its `%`, `_` and `!` as themselves (`escape '!'`). */

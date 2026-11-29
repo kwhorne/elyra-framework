@@ -106,12 +106,20 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
+    // What the list may be grouped by (RFC 0074): what it filters by.
+    let groups = quoted(
+        filtered_fields(m)
+            .iter()
+            .map(|(f, _)| f.column.clone())
+            .collect(),
+    );
     format!(
         "  // {}Controller@index\n  \
          return {}::query()->elyraList($request, [\n      \
          'search' => [{search}],\n      \
          'sort' => [{sort}],\n      \
-         'filters' => [{filters}],\n  \
+         'filters' => [{filters}],\n      \
+         'groups' => [{groups}],\n  \
          ]);\n",
         m.name, m.name
     )
@@ -1188,6 +1196,7 @@ fn render_commands(m: &ModelInfo, n: &Names, abilities: bool) -> String {
         format!(
             "/// A page of {p}, searched and sorted. `search` matches {search};\n\
              /// `sort` is one of {sort}; `direction` is `asc` or `desc`;\n\
+             /// `group`, one of the same, groups the page by it (RFC 0074);\n\
              /// `per_page` is at most {MAX_PER_PAGE}.{filters}"
         )
     };
@@ -1237,6 +1246,8 @@ pub struct {ty}Query {{
     pub direction: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    /// A column from `SORTABLE` to group the page by (RFC 0074).
+    pub group: Option<String>,
 {filters_field}}}
 {filters_struct}
 /// What a form may set — no `{pk}` and no timestamps, so a request can't set
@@ -1304,7 +1315,16 @@ pub async fn {p}_index(ctx: Ctx, query: {ty}Query) -> Result<Page<{ty}>> {{
     let rows = rows.when(sort != "{pk}", |q| q.order_by("{pk}"));
     let per_page = query.per_page.unwrap_or(PER_PAGE).clamp(1, MAX_PER_PAGE);
     let page = query.page.unwrap_or(1).max(1);
-    Ok(rows.paginate(&db, page, per_page).await?)
+    // Grouped (RFC 0074): ordered by the group first, each group's count in
+    // the page's `groups`. A group not in `SORTABLE` isn't one.
+    let group = query
+        .group
+        .as_deref()
+        .filter(|column| SORTABLE.contains(column));
+    Ok(match group {{
+        Some(column) => rows.paginate_grouped(&db, page, per_page, column).await?,
+        None => rows.paginate(&db, page, per_page).await?,
+    }})
 }}
 
 /// One {human}, by its `{pk}`.
@@ -1779,6 +1799,32 @@ async fn search_sort_and_paging() {{
         )
         .await;
     assert_eq!(capped.per_page, MAX_PER_PAGE);
+
+    // Grouped (RFC 0074): each group on the page with its count; a column
+    // that isn't sortable isn't a group.
+    let grouped: Page<{ty}> = app
+        .invoke_ok(
+            "{p}_index",
+            ({ty}Query {{
+                group: Some("{pk}".into()),
+                per_page: Some(2),
+                ..Default::default()
+            }},),
+        )
+        .await;
+    let groups = grouped.groups.expect("a grouped page has its groups");
+    assert_eq!(groups.len(), 2);
+    assert!(groups.values().all(|g| g.count == 1));
+    let unknown: Page<{ty}> = app
+        .invoke_ok(
+            "{p}_index",
+            ({ty}Query {{
+                group: Some("{pk}; DROP TABLE {table}".into()),
+                ..Default::default()
+            }},),
+        )
+        .await;
+    assert!(unknown.groups.is_none());
 }}
 
 #[tokio::test]
@@ -2437,6 +2483,12 @@ pub struct Customer {
         assert!(
             hint.contains("'filters' => ['name' => 'text', 'email_address' => 'text', 'phone' => 'text', 'credit' => 'range', 'visits' => 'range', 'active' => 'options'],"),
             "{hint}"
+        ); // What it may be grouped by (RFC 0074).
+        assert!(
+            hint.contains(
+                "'groups' => ['name', 'email_address', 'phone', 'credit', 'visits', 'active'],"
+            ),
+            "{hint}"
         );
     }
 
@@ -2475,7 +2527,7 @@ pub struct Customer {
         for needle in [
             "/// A page of customers, searched and sorted. `search` matches `name`, `email_address`, `phone`;\n\
              /// `sort` is one of `id`, ",
-            "`direction` is `asc` or `desc`;\n/// `per_page` is at most 100.",
+            "`direction` is `asc` or `desc`;\n/// `group`, one of the same, groups the page by it (RFC 0074);\n/// `per_page` is at most 100.",
             "/// One customer, by its `id`.",
             "/// Create a customer. Required: `name`, `email`, `credit`, `visits`, `active`.",
             "/// Update the customer with this `id`, with the same rules as create: send\n\

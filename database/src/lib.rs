@@ -35,7 +35,7 @@ pub use capture::CaptureStatus;
 pub use error::{Error, Result};
 pub use factory::{Factory, FactoryBuilder};
 pub use migrate::{Migration, MigrationState, MigrationStatus, Migrator, RustMigration};
-pub use model::Page;
+pub use model::{Group, Page};
 pub use model::{
     KeyFromRow, KeyPart, Model, ModelKey, Persist, Pivot, PivotRow, Query, SyncChanges, Value,
 };

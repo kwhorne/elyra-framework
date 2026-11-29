@@ -618,6 +618,13 @@ page.has_more();   // bool
 // A command can return the page as-is: it's Serialize + specta::Type, and the
 // frontend gets `Promise<Page<User>>` with a generic `Page<M>` in bindings.ts.
 
+// Grouped (RFC 0074): ordered by the column first, then the query's order;
+// `page.groups` has each group on the page with its count over every match,
+// keyed by the value as text ("" for none), as a `Table` reads them. The
+// column must be the model's (a key from the frontend, checked first).
+let page = Invoice::query().order_by("due").paginate_grouped(&db, 1, 25, "customer").await?;
+page.groups.unwrap()["Ada Lovelace"].count; // every invoice of hers, not the page's
+
 // Joins (identifiers may be table-qualified)
 let recent = Product::query()
     .join("orders", "orders.product_id", "products.id")

@@ -1,6 +1,6 @@
 # RFC 0074 — Grouped rows and subtotals
 
-**Status:** accepted (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0067](0067-totals.md), [RFC 0070](0070-saved-views.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0067](0067-totals.md), [RFC 0070](0070-saved-views.md) and [RFC 0071](0071-lists-over-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -200,6 +200,39 @@ grouping does that, and lines that aren't rows break its sums.
    list)?
    *Recommendation:* no: a group is a column's, so its name has the
    column's label and format.
+
+## As built
+
+- **`internal/groups.js`**: `groupKey`, `inGroupOrder`, `runsOf`,
+  `wholesOf` and `groupsOf`, plain functions. Text is ordered as the
+  locale reads it, numerically (`9` before `10`).
+- **The header's menu** is the runtime's context menu, on a right click or
+  <kbd>Shift+F10</kbd> on a header: *Group by {column}* for a groupable
+  column, *Don't group* while grouped, and *Columns…* with `choosable`. A
+  header that has neither opens the *Columns* menu, as in 0.63.
+- **A group's name** is a column's option label when its filter has
+  options ("Yes", not "true"), else the value through `format`.
+- **Folds are kept** under `persist` in a key of their own,
+  `elyra-ui.table.{persist}.groups`, by the column grouped by; a table that
+  isn't grouped reads nothing. While the window prints (`beforeprint`) and
+  in a `Report`, every group is unfolded.
+- **`Query::paginate_grouped(db, page, per_page, column)`** in `elyra::db`:
+  the group's order, then the query's, and a `COUNT` per group on the page
+  (an empty text counts with `NULL`). The key is the row's JSON value as
+  text, a whole float without its `.0`, as JavaScript writes it. Its
+  groups have no totals: `make:resource`'s commands have none; the
+  Laravel package's do.
+- **`elyraList`'s `groups`** answers one `GROUP BY` over the page's values,
+  with the controller's `totals` per group; the key is the value as the
+  row's JSON has it (a date cast to Carbon is its ISO string, on both
+  sides).
+- **`make:resource`**: `group` in `{Model}Query` (local and `--backend`),
+  checked against `SORTABLE`; the view marks each filtered column
+  `groupable: true`; the printed `elyraList` call has `'groups'`.
+- **Checked**: against a real Laravel app (a group the page cuts says its
+  count and its sum, 960 over two customers, one on the page), and in the
+  browser smoke test (a header's *Group by Active*, the group sent, "Yes ·
+  130 rows" over a page of 25, then *Don't group*).
 
 ## Decisions
 

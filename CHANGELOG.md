@@ -21,6 +21,23 @@ called out under **Changed** with a migration note.
   the user confirms first. `allRows()` and `csvAll()` give the rows and
   the CSV to an app's own export; `csv()` stays the page's. The lists
   `make:resource` writes pass `every`, locally and over a Laravel backend.
+- **Grouped rows and subtotals** (`@elyra/ui`, `elyra`, the Laravel
+  package, `rata make:resource`, RFC 0074). `<Table group="customer">`
+  shows the rows in groups of a column's value, each under a header with
+  its count and the columns' totals for the group; a header folds its
+  group (a click, ←/→, Alt for every group), kept with `persist`.
+  `groupable` gives a header's menu *Group by* and *Don't group*, in
+  `query.group`, which a saved view keeps. A paged list sends `group`:
+  `Query::paginate_grouped` and `elyraList`'s `groups` order by it first
+  and answer each group's whole in the page's `groups`, so a group the
+  page cuts still says its count and totals. The lists `make:resource`
+  writes group by the columns they filter by. The CSV stays the rows.
+
+### Changed
+
+- **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC
+  0074), `null` in the JSON when the list isn't grouped. Code that builds a
+  `Page { … }` by hand adds `groups: None`, or uses `Page::new`.
 
 ## [0.64.0] — 2026-11-28
 

@@ -241,7 +241,7 @@ class CustomerController extends Controller
 {
     /**
      * What `make:resource --backend` sends: search, filters, sort, direction,
-     * per_page; answered by the package's `elyraList` (RFC 0071).
+     * per_page, group; answered by the package's `elyraList` (RFCs 0071, 0074).
      */
     public function index(Request $request)
     {
@@ -250,6 +250,7 @@ class CustomerController extends Controller
             'sort' => ['name', 'email', 'id', 'credit'],
             'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options'],
             'totals' => ['credit' => 'sum'],
+            'groups' => ['since', 'name'],
         ]);
     }
 

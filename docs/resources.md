@@ -167,6 +167,16 @@ doesn't have, or a value of the wrong type, is dropped by serde and never
 reaches SQL; references, files and JSON fields have none. Add or take away
 a filter in `CustomerFilters` and its line in `customers_index`.
 
+#### Its groups
+
+`customers_index` takes `group` too (RFC 0074): a column from `SORTABLE`
+orders the page by it first, and `Query::paginate_grouped` answers the
+page's `groups`, each group on it with its count over every match, so the
+list's header says a group's whole where the page cuts it. Anything else
+isn't a group. The view lets the user group by the columns it filters by
+(`groupable` on each); over a Laravel backend the controller's
+`elyraList` takes the same columns in `groups`, which rata prints.
+
 ### The views
 
 They're built from [`@elyra/ui`](ui.md) ([RFC 0012](proposals/0012-elyra-ui.md)),
@@ -179,6 +189,8 @@ so they look like the rest of the app and need no styles of their own.
   route's `?view=`, [RFC 0070](proposals/0070-saved-views.md)), paging,
   *Copy table* and *Save as CSV…* of every row the user's query matches,
   fetched page by page ([RFC 0073](proposals/0073-every-row-out.md)),
+  rows grouped by a filtered column from its header's menu, each group
+  with its count ([RFC 0074](proposals/0074-grouped-rows.md)),
   rows that open by click or keyboard, and delete behind a confirm. Loading, a failure and an
   empty list each show as such. A customer added or edited in another window
   appears without a reload.

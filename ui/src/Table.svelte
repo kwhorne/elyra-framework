@@ -64,6 +64,14 @@
   `allRows()` and `csvAll()` fetch every row the user's query matches, page by
   page, with progress and a Cancel (Esc). Above `everyLimit` rows (10,000)
   it asks first.
+
+  Grouped rows (RFC 0074): `group` (a column's key; `query.group`, the
+  user's, wins) puts the rows in runs of that column's value, each under a
+  header with its count and the columns' totals for the group: over every
+  row of `rows`, a page's `groups` from the server, else the page's own
+  ("this page"). A header folds its group (a click, ←/→; Alt folds them
+  all). `groupable` (true, or keys; or a column's own) gives a header's
+  menu Group by and Don't group.
 -->
 <script>
   import { tick, untrack } from "svelte";
@@ -80,6 +88,7 @@
   import { useAppLocale, useWords } from "./internal/words.js";
   import { csvText, fileNameOf, plainNumber, tsvText } from "./internal/csv.js";
   import { aborted, fetchEvery, fetches } from "./internal/every.js";
+  import { groupKey, groupsOf, inGroupOrder, wholesOf } from "./internal/groups.js";
   import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
   import { arrange, canHide, keptOf, moved, toggled } from "./internal/columns.js";
@@ -114,6 +123,8 @@
     exportable = true,
     every = undefined,
     everyLimit = 10000,
+    group = undefined,
+    groupable = false,
     choosable = false,
     views = undefined,
     view = $bindable(null),
@@ -151,6 +162,17 @@
   const arranged = $derived(arrange(appCols, choosable && !onPaper ? choice : null));
   /** The columns shown, in the user's order. */
   const cols = $derived(arranged.shown);
+
+  // --- Grouped rows (RFC 0074) ---
+
+  /** The column the rows are grouped by: the user's (`query.group`), else the app's `group`; null for none. */
+  const grouping = $derived.by(() => {
+    const want = query && "group" in query ? query.group : group;
+    return want && appCols.some((c) => c.key === want) ? want : null;
+  });
+  const groupCol = $derived(grouping ? appCols.find((c) => c.key === grouping) : null);
+  /** Whether the user may group by a column: the table's `groupable` (true, or keys), or the column's own. */
+  const canGroup = (col) => !!col && (groupable === true || (Array.isArray(groupable) && groupable.includes(col.key)) || col.groupable === true);
 
   // Widths: what the user set (or the store kept), else the column's own
   // `width`. The last column, or the actions, takes the rest, so it has none.
@@ -272,7 +294,8 @@
         return (x > y ? 1 : x < y ? -1 : 0) * dir;
       });
     }
-    return list;
+    // Grouped, a group's rows together, in its sort (RFC 0074).
+    return grouping ? inGroupOrder(list, grouping, query) : list;
   });
   const local = $derived.by(() => {
     if (!sorted) return null;
@@ -291,6 +314,13 @@
   const result = $derived(local ?? live.value);
   const data = $derived(result?.data ?? []);
   const loading = $derived(!local && live.loading && !live.value);
+
+  /** The groups on the page, with their wholes: every row's of a plain array, a page's `groups` from the server. */
+  const pageGroups = $derived.by(() => {
+    if (!grouping) return null;
+    const wholes = sorted ? wholesOf(sorted, grouping, appCols) : result?.groups && typeof result.groups === "object" ? result.groups : null;
+    return groupsOf(data, grouping, { cols: appCols, wholes });
+  });
 
   // Selection: the rows' keys, kept across pages and searches.
   const selecting = $derived(!!select);
@@ -460,13 +490,104 @@
       onrowclick?.(row);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const down = event.key === "ArrowDown";
-      const next = down ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+      // The next row, or a group's header, across the groups.
+      const next = stepFrom(event.currentTarget, event.key === "ArrowDown" ? 1 : -1);
       next?.focus();
-      const nextRow = data[index + (down ? 1 : -1)];
-      if (looking && next && nextRow) look(nextRow);
+      const nextRow = next?.dataset?.row != null ? data[Number(next.dataset.row)] : null;
+      if (looking && nextRow) look(nextRow);
+    } else if (grouping && event.key === "ArrowLeft") {
+      // ← goes to the row's group's header (RFC 0074).
+      const head = event.currentTarget.closest("tbody")?.querySelector(".fold");
+      if (head) {
+        event.preventDefault();
+        head.focus();
+      }
     }
   }
+
+  /** What ↑/↓ move through: the rows that take focus, and the groups' headers. */
+  function navigables() {
+    if (!root) return [];
+    return [...root.querySelectorAll("tbody tr")].flatMap((tr) =>
+      tr.classList.contains("group-head") ? [tr.querySelector(".fold")].filter(Boolean) : tr.hasAttribute("tabindex") ? [tr] : [],
+    );
+  }
+  const stepFrom = (at, by) => {
+    const list = navigables();
+    const i = list.indexOf(at);
+    return i < 0 ? null : list[i + by] ?? null;
+  };
+
+  /** While the window prints, every group is unfolded: paper can't unfold one. */
+  let printing = $state(false);
+
+  /** The groups folded, by their keys, for the column grouped by. */
+  let folded = $state([]);
+  const foldedSet = $derived(new Set(folded));
+  // Kept with `persist`, every grouping's own: `{ [column]: [key, …] }`.
+  const foldKey = $derived(persist ? `elyra-ui.table.${persist}.groups` : null);
+  let keptFolds = {};
+  $effect(() => {
+    const now = grouping;
+    const at = foldKey;
+    folded = [];
+    if (!now || !at) return;
+    let live = true;
+    Promise.resolve()
+      .then(() => store.get(at))
+      .then((saved) => {
+        if (!live || !saved || typeof saved !== "object" || Array.isArray(saved)) return;
+        keptFolds = saved;
+        if (Array.isArray(saved[now])) folded = saved[now].map(String);
+      })
+      .catch(() => {});
+    return () => (live = false);
+  });
+
+  /** Fold or unfold a group; with Alt, every group to the same. */
+  function fold(g, event, to = !foldedSet.has(g.key)) {
+    const keys = event?.altKey ? (pageGroups ?? []).map((x) => x.key) : [g.key];
+    const next = new Set(folded);
+    for (const k of keys) to ? next.add(k) : next.delete(k);
+    folded = [...next];
+    announced = event?.altKey ? (to ? words.allFolded : words.allUnfolded) : to ? words.folded(groupName(g)) : words.unfolded(groupName(g));
+    if (foldKey && grouping) {
+      keptFolds = { ...keptFolds, [grouping]: folded };
+      const at = foldKey;
+      const value = $state.snapshot(keptFolds);
+      Promise.resolve().then(() => store.set(at, value)).catch(() => {});
+    }
+  }
+
+  function onFoldKey(event, g) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      fold(g, event, event.key === "ArrowLeft");
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      stepFrom(event.currentTarget, event.key === "ArrowDown" ? 1 : -1)?.focus();
+    }
+  }
+
+  /** A group's name: its value as the column shows it, or "(None)". */
+  function groupName(g) {
+    if (g.key === "" || !groupCol) return words.noGroup;
+    // A column with its options (RFC 0069) names a value by its label: "Yes", not "true".
+    const option = Array.isArray(groupCol.filter?.options) ? groupCol.filter.options.find(([v]) => groupKey(v) === g.key) : null;
+    if (option) return String(option[1]);
+    const text = groupCol.format ? groupCol.format(g.value, g.rows[0]) : g.value;
+    return text === null || text === undefined || text === "" ? words.noGroup : String(text);
+  }
+
+  /** Group by a column, or with null not at all: the user's, in `query`. */
+  function groupBy(keyName) {
+    query = { ...query, group: keyName ?? null, page: 1 };
+    const col = appCols.find((c) => c.key === keyName);
+    announced = col ? words.groupedBy(col.label) : words.ungrouped;
+  }
+
+  /** The columns a group's header spans before the first column with a total. */
+  const headSpan = $derived(Math.max(1, cols.findIndex(hasTotal) < 0 ? cols.length : cols.findIndex(hasTotal)));
 
   // --- Taking it out (RFC 0066) ---
 
@@ -621,11 +742,33 @@
 
   /** A right click on the head opens the Columns menu. */
   function onHeadMenu(event) {
-    if (!choosable || onPaper) return;
+    if (onPaper) return;
     if (event.target instanceof Element && event.target.closest("input, textarea")) return;
+    const th = event.target instanceof Element ? event.target.closest("th[data-key]") : null;
+    const col = th ? appCols.find((c) => c.key === th.dataset.key) : null;
+    // A column the user may group by: its menu (RFC 0074), with the columns' too.
+    const items = [];
+    if (canGroup(col) && grouping !== col.key) items.push({ label: words.groupBy(col.label), action: () => groupBy(col.key) });
+    if (grouping && (canGroup(col) || canGroup(groupCol))) items.push({ label: words.ungroup, action: () => groupBy(null) });
+    if (items.length) {
+      event.stopPropagation();
+      if (choosable) items.push({ separator: true }, { label: words.columns, action: () => chooser?.querySelector("button")?.click() });
+      contextMenu(event, items);
+      return;
+    }
+    if (!choosable) return;
     event.preventDefault();
     event.stopPropagation();
     chooser?.querySelector("button")?.click();
+  }
+
+  /** Shift+F10 and the Menu key on a header: its menu. */
+  function onHeadKey(event) {
+    if (!((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu")) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const synthetic = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.bottom });
+    event.preventDefault();
+    event.currentTarget.dispatchEvent(synthetic);
   }
 
   // A header dragged to its place (the pointer; the keys have the menu).
@@ -761,7 +904,7 @@
   // --- Saved views (RFC 0070) ---
 
   /** The list's own sort, from its first query: what *All* and a view without a sort go back to. */
-  const base = untrack(() => ({ sort: query.sort, direction: query.direction }));
+  const base = untrack(() => ({ sort: query.sort, direction: query.direction, group: query.group }));
   const viewKey = $derived(views !== undefined && persist ? `elyra-ui.table.${persist}.views` : null);
   let ownViews = $state.raw([]);
   let viewsLoaded = $state(false);
@@ -961,7 +1104,44 @@
   const display = (row, col) => (col.format ? col.format(row[col.key], row) : row[col.key] ?? "");
 </script>
 
-<svelte:window onkeydown={onWindowKey} onpointermove={onHeadMove} onpointerup={onHeadUp} onpointercancel={onHeadUp} />
+{#snippet bodyRow(row, index)}
+    {@const on = selecting && chosen.has(keyOf(row))}
+    <tr
+      data-row={index}
+      class:clickable={!!onrowclick || selecting}
+      class:selected={on}
+      tabindex={onrowclick || selecting || preview ? 0 : undefined}
+      onclick={onrowclick ? () => onrowclick(row) : selecting ? (event) => onRowClick(event, index) : undefined}
+      onkeydown={onrowclick || selecting || preview ? (event) => onRowKey(event, row, index) : undefined}
+    >
+      {#if selecting}
+        <!-- The checkbox is the row's own: a click on it doesn't open the row. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <td class="pick" onclick={(event) => event.stopPropagation()}>
+          <Checkbox
+            checked={on}
+            aria-label={words.selectRow(row, row[cols[0]?.key] ?? row[key])}
+            onclick={(event) => {
+              toggle(index, event);
+              event.currentTarget.checked = chosen.has(keyOf(row));
+            }}
+          />
+        </td>
+      {/if}
+      {#each cols as col, at (col.key)}
+        <td class:end={col.align === "end"}>
+          {#if at === 0 && unsent(row)}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
+          {#if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
+        </td>
+      {/each}
+      {#if actions}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <td class="actions" onclick={(event) => event.stopPropagation()}>{@render actions(row)}</td>
+      {/if}
+    </tr>
+{/snippet}
+
+<svelte:window onbeforeprint={() => (printing = true)} onafterprint={() => (printing = false)} onkeydown={onWindowKey} onpointermove={onHeadMove} onpointerup={onHeadUp} onpointercancel={onHeadUp} />
 
 <div class="elyra-table {className}" class:resizing={!!resizing} class:moving={dragging?.moving} bind:this={root}>
   {#if search || (choosable && !onPaper) || (views !== undefined && !onPaper)}
@@ -1145,6 +1325,8 @@
               class:end={col.align === "end"}
               class:dragged={dragging?.moving && dragging.key === col.key}
               bind:this={heads[col.key]}
+              data-key={col.key}
+              onkeydown={onHeadKey}
               onpointerdown={(event) => onHeadDown(event, col)}
               onclickcapture={onHeadClick}
             >
@@ -1196,54 +1378,63 @@
           {#if actions}<th scope="col" class="actions"><span class="hidden">{words.actions}</span></th>{/if}
         </tr>
       </thead>
-      <tbody>
-        {#if loading}
-          {#each { length: 3 } as _}
-            <tr class="placeholder">
-              {#if selecting}<td class="pick"></td>{/if}
-              {#each cols as col (col.key)}<td><Skeleton /></td>{/each}
-              {#if actions}<td class="actions"></td>{/if}
-            </tr>
-          {/each}
-        {:else}
-          {#each data as row, index (row[key] ?? row)}
-            {@const on = selecting && chosen.has(keyOf(row))}
-            <tr
-              data-row={index}
-              class:clickable={!!onrowclick || selecting}
-              class:selected={on}
-              tabindex={onrowclick || selecting || preview ? 0 : undefined}
-              onclick={onrowclick ? () => onrowclick(row) : selecting ? (event) => onRowClick(event, index) : undefined}
-              onkeydown={onrowclick || selecting || preview ? (event) => onRowKey(event, row, index) : undefined}
-            >
+      {#if loading || !pageGroups}
+        <tbody>
+          {#if loading}
+            {#each { length: 3 } as _}
+              <tr class="placeholder">
+                {#if selecting}<td class="pick"></td>{/if}
+                {#each cols as col (col.key)}<td><Skeleton /></td>{/each}
+                {#if actions}<td class="actions"></td>{/if}
+              </tr>
+            {/each}
+          {:else}
+            {#each data as row, index (row[key] ?? row)}
+              {@render bodyRow(row, index)}
+            {/each}
+          {/if}
+        </tbody>
+      {:else}
+        <!-- Grouped (RFC 0074): a row group each, its header first, with the group's count and totals. -->
+        {#each pageGroups as g (g.key)}
+          {@const open = onPaper || printing || !foldedSet.has(g.key)}
+          {@const keys = g.rows.map(keyOf)}
+          {@const all = keys.length > 0 && keys.every((k) => chosen.has(k))}
+          <tbody class="group">
+            <tr class="group-head">
               {#if selecting}
-                <!-- The checkbox is the row's own: a click on it doesn't open the row. -->
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                <td class="pick" onclick={(event) => event.stopPropagation()}>
+                <td class="pick">
                   <Checkbox
-                    checked={on}
-                    aria-label={words.selectRow(row, row[cols[0]?.key] ?? row[key])}
+                    checked={all}
+                    indeterminate={!all && keys.some((k) => chosen.has(k))}
+                    aria-label={words.selectGroup(groupName(g))}
                     onclick={(event) => {
-                      toggle(index, event);
-                      event.currentTarget.checked = chosen.has(keyOf(row));
+                      mark(keys, !all);
+                      event.currentTarget.checked = keys.every((k) => chosen.has(k));
                     }}
                   />
                 </td>
               {/if}
-              {#each cols as col, at (col.key)}
-                <td class:end={col.align === "end"}>
-                  {#if at === 0 && unsent(row)}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
-                  {#if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
-                </td>
+              <th scope="rowgroup" colspan={headSpan}>
+                <button type="button" class="fold" aria-expanded={open} onclick={(event) => fold(g, event)} onkeydown={(event) => onFoldKey(event, g)}>
+                  <span class="chevron" class:shut={!open} aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
+                  <span class="group-name">{groupName(g)}</span>
+                </button>
+                <span class="group-count">{words.groupCount(g.count)}{#if g.partial}&nbsp;{words.thisPage}{/if}</span>
+              </th>
+              {#each cols.slice(headSpan) as col (col.key)}
+                <td class:end={col.align === "end"}>{hasTotal(col) ? totalText(g.totals?.[col.key], col, appLocale()) : ""}</td>
               {/each}
-              {#if actions}
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                <td class="actions" onclick={(event) => event.stopPropagation()}>{@render actions(row)}</td>
-              {/if}
+              {#if actions}<td class="actions"></td>{/if}
             </tr>
-          {/each}
-        {/if}
-      </tbody>
+            {#if open}
+              {#each g.rows as row, i (row[key] ?? row)}
+                {@render bodyRow(row, g.start + i)}
+              {/each}
+            {/if}
+          </tbody>
+        {/each}
+      {/if}
       {#if footLines.length}
         <tfoot>
           {#each footLines as line (line.name)}
@@ -1318,6 +1509,17 @@
   .funnel:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: 1px; }
   .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .fetching { display: flex; align-items: center; gap: 10px; }
+  .group-head th, .group-head td { background: var(--elyra-surface); font-weight: 600; border-top: 1px solid var(--elyra-border); }
+  .group-head th { position: static; z-index: auto; height: auto; padding: 8px 12px; color: var(--elyra-text); font-size: 13px; border-bottom: 1px solid var(--elyra-border); }
+  .group-head { break-after: avoid; break-inside: avoid; }
+  .fold {
+    display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+    color: inherit; font: inherit; cursor: pointer; border-radius: 4px;
+  }
+  .fold:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: 2px; }
+  .chevron { display: inline-flex; transition: transform var(--elyra-duration-fast) var(--elyra-ease); }
+  .chevron.shut { transform: rotate(-90deg); }
+  .group-count { margin-inline-start: 8px; color: var(--elyra-muted); font-weight: 400; }
   .fetching :global(.elyra-progress) { flex: 1; max-width: 240px; }
   .fetch-count { color: var(--elyra-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .chips ul { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
@@ -1420,6 +1622,8 @@
     th { position: static; background: none; }
     tr { break-inside: avoid; }
     tr.selected td, tr.clickable:hover td { background: none; }
+    .group-head th, .group-head td { background: none; }
+    .chevron { display: none; }
   }
   /* In a report (RFC 0064), on screen too: the print form. */
   :global(.elyra-paper) .tools, :global(.elyra-paper) .bulk, :global(.elyra-paper) .foot,
@@ -1428,4 +1632,6 @@
   :global(.elyra-paper) tfoot th, :global(.elyra-paper) tfoot td { background: none; }
   :global(.elyra-paper) .scroll { overflow: visible; border-radius: 0; }
   :global(.elyra-paper) th { position: static; background: none; }
+  :global(.elyra-paper) .group-head td { background: none; }
+  :global(.elyra-paper) .chevron { display: none; }
 </style>
