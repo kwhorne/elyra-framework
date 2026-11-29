@@ -587,9 +587,9 @@ A table's rows go to a spreadsheet, an email or a file
 What's taken:
 
 - **The rows**: from `rows`, every one, as searched and sorted, not only
-  the page; from a live `page`, the page that's loaded (a query of 50,000
-  rows is an export of the app's own, through its backend). The selected
-  rows from `rows` are taken from every page.
+  the page; from a live `page`, the page that's loaded, or with `every`,
+  every row the query matches ([every row](#every-row-of-a-paged-list)).
+  The selected rows from `rows` are taken from every page.
 - **The columns**: the table's, in its order, with their labels; not the
   selection's or the actions'.
 - **A value** is the row's own, not what a `cell` snippet draws: a number
@@ -602,6 +602,58 @@ all: true })` with the columns the user hid),
 `copy(rows?)` (the rows given, or the table) and `save()` (the path
 written, or `null` if the user cancelled), through `bind:this`.
 `exportable={false}` takes the menu and <kbd>⌘C</kbd> away.
+
+### Every row of a paged list
+
+A live `page` is one page of the list; *Copy table* and *Save as CSV…* of
+"the overdue invoices for Q3" should be all of them, not 25 of 340.
+`every` is how the table asks for the rest
+([RFC 0073](../proposals/0073-every-row-out.md)): the list's command,
+called with a query, through `api`. `make:resource`'s lists pass it.
+
+```svelte
+<script>
+  import { api, live } from "./bindings";
+  import { Table } from "@elyra/ui";
+
+  let query = $state({ page: 1 });
+  const invoices = $derived(live.invoices_index(query));
+</script>
+
+<Table
+  page={invoices}
+  bind:query
+  every={(q) => api.invoices_index(q)}
+  columns={["number", "customer", "due", "amount"]}
+  label="Invoices"
+/>
+```
+
+- **The user's query**, as it stands: the search, the filters and the
+  sort, from page 1, 100 rows a page (the most `make:resource`'s commands
+  and the Laravel package's `elyraList` answer; a server that answers
+  fewer is followed). The rows come in order; a row already taken (the
+  list changed between two pages) is dropped by its `key`.
+- **The menu says how many**: *Copy all 340 rows*, *Save 340 rows as
+  CSV…*, from the page's `total`. *Copy* of a row or the selected rows is
+  what's on the page.
+- **Progress and a way out**: while it fetches, the table shows "Fetching
+  rows… 100 of 340" with *Cancel*; <kbd>Esc</kbd> in the table stops it
+  too. Nothing is copied or saved if it's cancelled, and a page that fails
+  is the same toast as any export's.
+- **A large list asks first**: above `everyLimit` rows (10,000) the user
+  confirms. `Infinity` never asks.
+- **Totals**: the foot's line is the page's `totals`, already over every
+  match (RFC 0071), so the CSV's last line is the same.
+
+With one page, or without `every`, nothing is fetched. For an app's own
+export (an XLSX, a report), `allRows()` gives the rows and `csvAll()` the
+CSV, both fetched the same way; they reject with an `AbortError` if the
+user cancels. `csv()` stays the page's, as it's synchronous.
+
+Paging by offset over a list that changes while it's fetched can miss a
+row. An export that must be exact, to the row, is one the server writes:
+a command of the app's.
 
 ## Its words
 
@@ -663,6 +715,16 @@ written, or `null` if the user cancelled), through `bind:this`.
     viewName: "Gi visningen et navn",
     changed: (view) => `${view} (endret)`,
     viewIs: (view) => `Visning: ${view}`,
+    copyAll: (n) => `Kopier alle ${n} rader`,
+    saveAll: (n) => `Lagre ${n} rader som CSV…`,
+    fetching: (taken, total) => `Henter rader… ${taken} av ${total}`,
+    fetchingLabel: "Henter alle radene",
+    fetched: (n) => `${n} rader hentet`,
+    fetchCancelled: "Sluttet å hente radene",
+    fetchBusy: "Radene hentes fortsatt",
+    fetchMany: (n) => `Hente ${n} rader? Det kan ta litt tid.`,
+    fetchOk: "Hent dem",
+    cancel: "Avbryt",
   }}
 />
 ```
@@ -762,6 +824,8 @@ load them first (or print a report page of the app's own).
 | `pending` | `Array<string \| number>` | — | The keys of rows with a change not yet sent: a dot on each. |
 | `preview` | `(row) => string` | — | A row's route for Quick Look: <kbd>Space</kbd> shows it beside the window (<kbd>⌘Y</kbd> with `select`). |
 | `exportable` | `boolean` | `true` | The menu and <kbd>⌘C</kbd> that copy or save its rows ([taking it out](#taking-it-out)). |
+| `every` | `(query) => Promise<Page>` | — | With a paged `page`, how the table fetches every row for *Copy table* and *Save as CSV…* ([every row](#every-row-of-a-paged-list)). |
+| `everyLimit` | `number` | `10000` | Above this many rows, the user confirms the fetch first. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 

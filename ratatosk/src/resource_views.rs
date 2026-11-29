@@ -408,6 +408,7 @@ pub(crate) fn render_index(
   <Table
     page={{list}}
     bind:query
+    every={{(q) => api.{p}_index(q)}}
     {{columns}}
     sortable
     search
@@ -1447,6 +1448,12 @@ mod tests {
         assert!(index.contains("import { Button, Empty, Table } from \"@elyra/ui\";"));
         assert!(index.contains("const list = $derived(live.customers_index(query));"));
         assert!(index.contains("<Table\n    page={list}\n    bind:query"));
+        // Copy table and Save as CSV take every row the user's query
+        // matches, page by page through the same command (RFC 0073).
+        assert!(
+            index.contains("    bind:query\n    every={(q) => api.customers_index(q)}\n    {columns}\n"),
+            "{index}"
+        );
         // Space shows a row in Quick Look (RFC 0041), at its own route.
         assert!(
             index.contains("    preview={(row) => `/customers/${row.id}`}\n"),

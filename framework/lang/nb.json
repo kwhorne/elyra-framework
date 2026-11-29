@@ -379,7 +379,17 @@
       "deleteView": "Slett visningen",
       "viewName": "Gi visningen et navn",
       "changed": ":view (endret)",
-      "viewIs": "Visning: :view"
+      "viewIs": "Visning: :view",
+      "copyAll": "{1} Kopier raden|[2,*] Kopier alle :count rader",
+      "saveAll": "{1} Lagre raden som CSV…|[2,*] Lagre :count rader som CSV…",
+      "fetching": "Henter rader… :taken av :total",
+      "fetchingLabel": "Henter alle radene",
+      "fetched": ":count rader hentet",
+      "fetchCancelled": "Sluttet å hente radene",
+      "fetchBusy": "Radene hentes fortsatt",
+      "fetchMany": "Hente :count rader? Det kan ta litt tid.",
+      "fetchOk": "Hent dem",
+      "cancel": "Avbryt"
     },
     "treeview": {
       "loading": "Laster…",

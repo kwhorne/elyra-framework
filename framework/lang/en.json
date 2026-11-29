@@ -379,7 +379,17 @@
       "deleteView": "Delete view",
       "viewName": "Name the view",
       "changed": ":view (changed)",
-      "viewIs": "View: :view"
+      "viewIs": "View: :view",
+      "copyAll": "{1} Copy the row|[2,*] Copy all :count rows",
+      "saveAll": "{1} Save the row as CSV…|[2,*] Save :count rows as CSV…",
+      "fetching": "Fetching rows… :taken of :total",
+      "fetchingLabel": "Fetching every row",
+      "fetched": ":count rows fetched",
+      "fetchCancelled": "Stopped fetching the rows",
+      "fetchBusy": "The rows are still being fetched",
+      "fetchMany": "Fetch :count rows? It can take a while.",
+      "fetchOk": "Fetch them",
+      "cancel": "Cancel"
     },
     "treeview": {
       "loading": "Loading…",

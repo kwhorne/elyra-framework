@@ -177,6 +177,8 @@ so they look like the rest of the app and need no styles of their own.
   (text, a range of numbers or days, yes or no, [RFC 0069](proposals/0069-filters.md)),
   columns the user picks and resizes, the user's own saved views (in the
   route's `?view=`, [RFC 0070](proposals/0070-saved-views.md)), paging,
+  *Copy table* and *Save as CSV…* of every row the user's query matches,
+  fetched page by page ([RFC 0073](proposals/0073-every-row-out.md)),
   rows that open by click or keyboard, and delete behind a confirm. Loading, a failure and an
   empty list each show as such. A customer added or edited in another window
   appears without a reload.

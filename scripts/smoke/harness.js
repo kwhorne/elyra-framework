@@ -326,6 +326,13 @@ window.fetch = async (url, init = {}) => {
     calls.push({ name: `auth:${op}`, args: body });
     return auth[op] ? auth[op](body) : fail(`no fake for ${op}`);
   }
+  // The shell's system bridge (`paths`, the clipboard): this page has none,
+  // as in a browser; a table's export copies through the browser instead.
+  const sys = u.split("/__sys/")[1];
+  if (sys) {
+    calls.push({ name: `sys:${sys}`, args: body });
+    return fail("no system feature in the harness");
+  }
   if (u.endsWith("/__live-stop")) {
     return reply(subs.delete(body));
   }
@@ -489,6 +496,24 @@ async function scenario() {
   );
   await waitFor(() => $$("tbody tr").length === 1 && text().includes("Grace"), "a row from elsewhere");
   ok("another window's write reaches the list", true);
+
+  // Every row out (RFC 0073): a list of six pages copies every row the
+  // query matches, through the same command, 100 at a time.
+  const many = Array.from({ length: 129 }, (_, i) => ({ id: nextId++, name: `Many ${i}`, email: `many${i}@example.com`, phone: null, bio: null,
+    active: true, credit: 0, visits: 1, born: null, meta: null, team_id: 1, created_at: 1, updated_at: 1 }));
+  await elsewhere(() => rows.push(...many));
+  await waitFor(() => $$("tbody tr").length === 25, "a list of several pages");
+  $("tbody tr").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  await waitFor(() => $(".elyra-ctx"), "the table's menu");
+  const copyAll = $$(".elyra-ctx [role=menuitem]").find((m) => m.textContent === "Copy all 130 rows");
+  ok("a paged list's menu says how many rows it takes", !!copyAll, $$(".elyra-ctx [role=menuitem]").map((m) => m.textContent).join(" | "));
+  const asked = calls.length;
+  copyAll?.click();
+  await waitFor(() => calls.slice(asked).filter((c) => c.name === "customers_index").length === 2, "every page fetched");
+  const pages = calls.slice(asked).filter((c) => c.name === "customers_index").map((c) => c.args[0]);
+  ok("…and fetches every page of it, 100 at a time", pages.map((q) => `${q.page}/${q.per_page}`).join(",") === "1/100,2/100", JSON.stringify(pages));
+  await elsewhere(() => rows.splice(rows.length - many.length, many.length));
+  await waitFor(() => $$("tbody tr").length === 1, "the list back to one");
 
   // …and the detail view follows an edit made elsewhere, then a delete.
   const grace = rows.find((r) => r.name === "Grace");

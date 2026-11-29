@@ -277,6 +277,17 @@ export const WORDS = {
     viewName: "Name the view",
     changed: [":view (changed)", "view"],
     viewIs: ["View: :view", "view"],
+    // Every row out (RFC 0073).
+    copyAll: ["{1} Copy the row|[2,*] Copy all :count rows", "count"],
+    saveAll: ["{1} Save the row as CSV…|[2,*] Save :count rows as CSV…", "count"],
+    fetching: ["Fetching rows… :taken of :total", "taken", "total"],
+    fetchingLabel: "Fetching every row",
+    fetched: [":count rows fetched", "count"],
+    fetchCancelled: "Stopped fetching the rows",
+    fetchBusy: "The rows are still being fetched",
+    fetchMany: ["Fetch :count rows? It can take a while.", "count"],
+    fetchOk: "Fetch them",
+    cancel: "Cancel",
   },
   treeview: {
     loading: "Loading…",
