@@ -1,6 +1,7 @@
 //! RFC 0071 against a real Laravel app (scripts/laravel-backend.sh): a list's
 //! search, filters, sort and page sent through `Backend` as PHP reads them,
-//! answered by the package's `elyraList`, with its totals over every match.
+//! answered by the package's `elyraList`, with its totals over every match,
+//! and a grouped page's groups (RFC 0074).
 //! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
@@ -56,7 +57,7 @@ async fn a_list_over_laravel() {
     let mut ids = Vec::new();
     for (name, credit, since) in [
         ("A", 100, "2026-11-05"),
-        ("B", 860, "2026-11-30"),
+        ("B", 860, "2026-11-05"),
         ("C", 3150, "2026-12-01"),
         ("100%_off", 22000, "2026-10-31"),
     ] {
@@ -141,6 +142,27 @@ async fn a_list_over_laravel() {
     // `per_page` is capped.
     let page = list(json!({ "search": search, "per_page": 1000 })).await;
     assert_eq!(page.per_page, 100);
+
+    // Grouped (RFC 0074): by the group first; a group the page cuts says
+    // its whole, its count and its totals over every match.
+    let page = list(json!({ "search": search, "group": "since", "per_page": 2 })).await;
+    let since: Vec<&str> = page
+        .data
+        .iter()
+        .map(|c| c["since"].as_str().unwrap())
+        .collect();
+    assert_eq!(since, ["2026-10-31", "2026-11-05"]);
+    let groups = page.groups.as_ref().expect("a grouped page has its groups");
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups["2026-11-05"].count, 2);
+    assert_eq!(
+        groups["2026-11-05"].totals.as_ref().unwrap()["credit"],
+        960.0
+    );
+    assert_eq!(groups["2026-10-31"].count, 1);
+    // A group the controller doesn't allow isn't one.
+    let page = list(json!({ "search": search, "group": "email" })).await;
+    assert!(page.groups.is_none());
 
     // Nothing matches: a sum of nothing is 0.
     let page = list(json!({ "search": search, "filters": { "credit": { "min": 1000000 } } })).await;

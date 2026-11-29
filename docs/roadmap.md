@@ -466,10 +466,10 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   the user's ([RFC 0070](proposals/0070-saved-views.md), done in v0.63.0).
   Next: lists over a Laravel backend, their filters sent and served, and
   their totals the server's ([RFC 0071](proposals/0071-lists-over-laravel.md), done in v0.64.0).
-  Next: grouped rows, a group's subtotals on its header, a paged list's
-  from the server ([RFC 0074](proposals/0074-grouped-rows.md), accepted).
   Next: every row of a paged list out, fetched page by page with progress
   and a cancel ([RFC 0073](proposals/0073-every-row-out.md), done for v0.65.0).
+  Next: grouped rows, a group's subtotals on its header, a paged list's
+  from the server ([RFC 0074](proposals/0074-grouped-rows.md), done for v0.65.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

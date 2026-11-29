@@ -126,6 +126,7 @@ public function index(Request $request)
         'sort' => ['number', 'due', 'amount'],
         'filters' => ['status' => 'options', 'amount' => 'range', 'due' => 'dates', 'customer' => 'text'],
         'totals' => ['amount' => 'sum'],
+        'groups' => ['customer', 'status'],
     ]);
 }
 ```
@@ -136,6 +137,7 @@ public function index(Request $request)
 | `sort` | `sort`, `direction` | a listed column, else the key; then the key |
 | `filters` | `filters[...]` | `text` contains, `options` one of, `range` `min`/`max`, `dates` `from`/`to` by day |
 | `totals` | — | `sum`, `avg`, `min`, `max` or `count` over every matching row |
+| `groups` | `group` | a listed column orders the page first, and each group on it has its count and totals ([RFC 0074](proposals/0074-grouped-rows.md)) |
 | `per_page`, `max_per_page` | `per_page` | 25 by default, at most 100 |
 
 - **Only what's listed is let through.** A filter on a column the options
@@ -145,9 +147,15 @@ public function index(Request $request)
 - **The totals are the list's**, over every row that matched, before the
   page: the `Table`'s foot says "Total" for them, not "This page". A sum or
   a count of nothing is 0.
-- **The answer** is Laravel's paginator with `totals` beside `data`
-  (`ElyraPaginator`); under an API Resource collection the totals are in
-  `meta`, which `Page<T>` reads too.
+- **A grouped list** (`group=customer`, a column in `groups`) is ordered by
+  it first, so a group's rows are together across pages, and answers
+  `groups`: each group on the page, keyed by its value as the row's JSON has
+  it (`""` for none), with its `count` and the `totals` over every row of
+  it that matched. A `Table`'s header says a group's whole even where the
+  page cuts it.
+- **The answer** is Laravel's paginator with `totals` (and `groups`)
+  beside `data` (`ElyraPaginator`); under an API Resource collection
+  they're in `meta`, which `Page<T>` reads too.
 - **`make:resource --backend`** writes the desktop's half: a typed
   `{Model}Filters` in the list's query, and the columns' filters. The
   controller is yours; rata prints the `elyraList` call that matches.

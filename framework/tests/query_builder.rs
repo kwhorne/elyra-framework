@@ -7,7 +7,7 @@ use elyra::db::schema::Schema;
 use elyra::db::sqlx;
 use elyra::{Database, Model};
 
-#[derive(Model, Debug, PartialEq)]
+#[derive(Model, Debug, PartialEq, serde::Serialize)]
 #[model(table = "products")]
 struct Product {
     id: i64,
@@ -240,6 +240,58 @@ async fn counts_and_aggregates() {
         "limit must not constrain COUNT"
     );
     cleanup(path);
+}
+
+#[tokio::test]
+async fn a_grouped_page_says_each_groups_whole() {
+    // RFC 0074: ordered by the group first, then the query's own order; each
+    // group on the page with its count over every matching row.
+    let (path, db) = seeded("grouped").await;
+
+    let first = Product::query()
+        .order_by("name")
+        .paginate_grouped(&db, 1, 2, "category")
+        .await
+        .unwrap();
+    let names: Vec<_> = first.data.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Monitor", "Keyboard"]);
+    let groups = first.groups.unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|(k, g)| (k.as_str(), g.count))
+            .collect::<Vec<_>>(),
+        [("display", 1), ("input", 2)]
+    );
+
+    // The filter is the groups' too: a cut group says its whole.
+    let second = Product::query()
+        .where_gt("price", 30.0)
+        .order_by("name")
+        .paginate_grouped(&db, 2, 2, "category")
+        .await
+        .unwrap();
+    let names: Vec<_> = second.data.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Mouse", "Dock"]);
+    let groups = second.groups.unwrap();
+    assert_eq!((groups["input"].count, groups["misc"].count), (2, 1));
+    assert_eq!(second.total, 4);
+
+    // Only the model's columns.
+    assert!(Product::query()
+        .paginate_grouped(&db, 1, 2, "category; DROP TABLE products")
+        .await
+        .is_err());
+    // Not grouped, a page has no groups.
+    assert!(Product::query()
+        .paginate(&db, 1, 2)
+        .await
+        .unwrap()
+        .groups
+        .is_none());
+
+    drop(db);
+    let _ = std::fs::remove_file(path);
 }
 
 #[tokio::test]

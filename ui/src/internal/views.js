@@ -22,6 +22,9 @@ export function queryOf(view, query, base = {}) {
   next.direction = view?.sort ? (view.direction ?? "asc") : base.direction;
   if (next.sort === undefined) delete next.sort;
   if (next.direction === undefined) delete next.direction;
+  // Its grouping (RFC 0074), else the list's own: without one, the table's `group`.
+  next.group = view?.group ?? base.group;
+  if (next.group === undefined) delete next.group;
   return next;
 }
 
@@ -36,6 +39,7 @@ export function matches(view, query, choice, base = {}) {
   if (blank(query?.search) !== blank(want.search)) return false;
   if ((query?.sort ?? null) !== (want.sort ?? null)) return false;
   if ((query?.sort ? (query.direction ?? "asc") : null) !== (want.sort ? (want.direction ?? "asc") : null)) return false;
+  if ((query?.group ?? null) !== (want.group ?? null)) return false;
   if (view.columns && choice) {
     if (!same(view.columns.hidden ?? [], choice.hidden ?? []) || !same(view.columns.order ?? [], choice.order ?? [])) return false;
   }
@@ -53,6 +57,7 @@ export function viewOf(name, query, choice) {
     view.sort = query.sort;
     view.direction = query.direction ?? "asc";
   }
+  if (query?.group) view.group = query.group;
   if (choice) view.columns = { hidden: [...(choice.hidden ?? [])], order: [...(choice.order ?? [])] };
   return view;
 }
