@@ -399,6 +399,15 @@ export const WORDS = {
     whileEditingSelected: "While editing a selected row",
     onACheckbox: "On a checkbox",
     inNewRow: "In the new row",
+    // Many rows deleted (RFC 0087).
+    deleteSelected: "Delete",
+    deleteAsk: ["{1} Delete 1 row? This can't be undone.|[2,*] Delete :count rows? This can't be undone.", "count"],
+    deleteAskSoft: ["{1} Delete 1 row? It can be restored.|[2,*] Delete :count rows? They can be restored.", "count"],
+    cantDelete: ["{1} 1 can't be deleted.|[2,*] :count can't be deleted.", "count"],
+    deleting: ["Deleting… :done of :total", "done", "total"],
+    deletingLabel: "Deleting the rows",
+    deletedRows: ["{0} Nothing deleted.|{1} Deleted 1 row.|[2,*] Deleted :count rows.", "count"],
+    notDeleted: ["{1} 1 couldn't be deleted.|[2,*] :count couldn't be deleted.", "count"],
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

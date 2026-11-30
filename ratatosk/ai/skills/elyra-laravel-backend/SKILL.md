@@ -108,7 +108,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `PATCH /api/{plural}` with `{ ids, values }`: answer it with
   `Model::query()->elyraUpdateMany($request, ['rules' => [...], 'columns'
   => [...]])` (RFC 0086), which checks each row's `update` policy; don't
-  loop over the ids in the controller.
+  loop over the ids in the controller. A delete of many (`ondeletemany`,
+  RFC 0087) is `DELETE /api/{plural}` with `{ ids }`:
+  `Model::query()->elyraDestroyMany($request)`.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

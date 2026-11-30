@@ -87,7 +87,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   set of thousands is a call for 500 at a time. A `Table` lists its own
   keys in the ⌘/ sheet; register the app's with `registerShortcuts("app",
   [{ keys: "Mod+N", label: "New invoice" }])` (or a command's `keys`)
-  rather than writing a help page of keys.
+  rather than writing a help page of keys. `ondeletemany={(ids) =>
+  api.x_destroy_many(ids)}` gives the selection a *Delete* (asked once,
+  sent in chunks); don't write a `bulk` delete.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

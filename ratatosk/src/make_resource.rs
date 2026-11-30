@@ -1056,6 +1056,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update,
         {p}_update_many,
         {p}_destroy,
+        {p}_destroy_many,
 {downloads}    ]
 }}
 
@@ -1438,6 +1439,42 @@ pub async fn {p}_destroy(ctx: Ctx, id: i64) -> Result<()> {{
     Ok(())
 }}
 
+/// What [`{p}_destroy_many`] did: how many rows it deleted, and the ones it
+/// didn't, with why, by `{pk}`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, specta::Type)]
+pub struct {ty}DestroyMany {{
+    pub deleted: u64,
+    pub failed: std::collections::BTreeMap<i64, String>,
+}}
+
+/// Delete many {human}s at once (RFC 0087): each found first (a missing one
+/// is in `failed`), then the ones there in one statement{soft_note}.
+{can_delete}
+pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany> {{
+    let db = ctx.get::<Database>();
+    let mut found = Vec::new();
+    let mut failed = std::collections::BTreeMap::new();
+    for id in ids {{
+        if {ty}::find(&db, id).await?.is_some() {{
+            found.push(id);
+        }} else {{
+            failed.insert(id, format!("{human} {{id}} not found"));
+        }}
+    }}
+    let deleted = if found.is_empty() {{
+        0
+    }} else {{
+        {ty}::query()
+            .where_in("{pk}", found.clone())
+            .{delete_call}(&db)
+            .await?
+    }};
+    for id in found {{
+        ctx.dispatch({ty}Deleted {{ id }}).await?;
+    }}
+    Ok({ty}DestroyMany {{ deleted, failed }})
+}}
+
 async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     {ty}::find(db, id)
         .await?
@@ -1457,6 +1494,16 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
         can_create = attr("create", false, Some(format!("/{p}/{{result.{pk}}}"))),
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
         can_delete = attr("delete", false, None),
+        soft_note = if m.soft_deletes {
+            ", softly: `with_trashed()` still reaches them"
+        } else {
+            ""
+        },
+        delete_call = if m.soft_deletes {
+            "soft_delete"
+        } else {
+            "delete"
+        },
     )
 }
 
@@ -2375,7 +2422,7 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
 
     let p = &n.plural;
     println!(
-        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy{}",
+        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}",
         if opts.abilities {
             format!(" — gated by {p}.view/create/update/delete")
         } else {
@@ -2393,7 +2440,10 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
              `store` / `update` validate, and a `422` reaches the form.\n\
              A column set for many rows (RFC 0084) is `PATCH /api/{route}`, answered by the package's\n\
              `elyraUpdateMany` (RFC 0086), each row's `update` policy checked:\n\
-             `Route::patch('{route}', [{0}Controller::class, 'updateMany'])` before the resource, and\n\n{2}",
+             `Route::patch('{route}', [{0}Controller::class, 'updateMany'])` before the resource, and\n\n{2}\n\
+             Many rows deleted (RFC 0087) are `DELETE /api/{route}` with `{{ ids }}`, each row's `delete`\n\
+             policy checked: `Route::delete('{route}', [{0}Controller::class, 'destroyMany'])` and\n\n\
+             public function destroyMany(Request $request)\n{{\n    return {0}::query()->elyraDestroyMany($request);\n}}\n",
             model.name,
             elyra_list_hint(&model),
             update_many_hint(&model)

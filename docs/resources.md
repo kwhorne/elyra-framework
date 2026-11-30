@@ -252,6 +252,12 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   pass in one `UPDATE`. Over a backend it's `PATCH /api/{plural}` with
   `{ ids, values }`, answered by the package's `elyraUpdateMany` ([many
   rows at once](backend.md#many-rows-at-once)); rata prints the method.
+- Many rows deleted are one `{plural}_destroy_many(ids)` for 500 at a time
+  ([RFC 0087](proposals/0087-many-rows-deleted.md)): each found, the ones
+  there deleted in one statement (softly, with `soft_deletes`). Over a
+  backend it's `DELETE /api/{plural}` with `{ ids }`, answered by the
+  package's `elyraDestroyMany`. A list with `select` gives it to the table
+  as `ondeletemany`.
 
 ## On a model you already have
 

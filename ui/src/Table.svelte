@@ -175,6 +175,9 @@
     onedit = undefined,
     oneditrow = undefined,
     onsetmany = undefined,
+    ondeletemany = undefined,
+    deletable = undefined,
+    softDeletes = false,
     editable = undefined,
     oncreate = undefined,
     ondelete = undefined,
@@ -359,7 +362,9 @@
     if (!rows) return null;
     const term = (query.search ?? "").trim().toLowerCase();
     // The filters first (RFC 0069), then the search.
-    const kept = filterRows(overlay.size ? rows.map(withEdits) : rows, query.filters, appCols);
+    // Rows just deleted leave at once (RFC 0087), before the app's array does.
+    const here = gone.size ? rows.filter((r) => !gone.has(String(r?.[key]))) : rows;
+    const kept = filterRows(overlay.size ? here.map(withEdits) : here, query.filters, appCols);
     let list = term
       ? kept.filter((r) => appCols.some((c) => searchText(r, c).toLowerCase().includes(term)))
       : kept.slice();
@@ -393,7 +398,9 @@
   });
 
   const result = $derived(local ?? live.value);
-  const data = $derived(local ? (result?.data ?? []) : (result?.data ?? []).map(withEdits));
+  const data = $derived(
+    local ? (result?.data ?? []) : (result?.data ?? []).filter((r) => !gone.has(String(r?.[key]))).map(withEdits),
+  );
   const loading = $derived(!local && live.loading && !live.value);
 
   /** The groups on the page, with their wholes: every row's of a plain array, a page's `groups` from the server. */
@@ -1764,6 +1771,83 @@
     if (!root || tableKeys.length === 0) return;
     return registerShortcuts(`${uid}-keys`, tableKeys, { title: label ?? words.thisTable, element: root });
   });
+
+  // --- Many rows deleted (RFC 0087) ---
+
+  /** Keys just deleted, out of the view until the rows come without them. */
+  let gone = $state.raw(new Set());
+  $effect(() => {
+    // The app's rows, or a live page's: not `local`, which `gone` changes.
+    void rows;
+    void live.value?.data;
+    untrack(() => {
+      if (gone.size) gone = new Set();
+    });
+  });
+
+  /**
+   * The selection's Delete: asked once, with how many and whether they can
+   * be restored; then 500 keys a call to `ondeletemany`, with progress and
+   * Cancel. The deleted leave the selection and the view; the ones that
+   * weren't stay selected, said.
+   */
+  async function deleteSelected() {
+    const list = selectedRows();
+    const have = new Set(list.map(keyText));
+    const unseen = selected.filter((k) => !have.has(String(k)));
+    const may = typeof deletable === "function" ? list.filter((r) => deletable(r)) : list;
+    const kept = list.length - may.length;
+    const ids = [...may.map(keyOf), ...unseen];
+    if (ids.length === 0) {
+      toast(words.cantDelete(kept), { variant: "danger" });
+      return;
+    }
+    const ask = sentence((softDeletes ? words.deleteAskSoft : words.deleteAsk)(ids.length), kept ? words.cantDelete(kept) : "");
+    if (!(await confirm(ask, { confirmLabel: words.deleteSelected, cancelLabel: words.cancel, danger: true }))) return;
+    const stop = { stopped: false };
+    const shown = ids.length > SHOWN_FROM;
+    if (shown) {
+      writingMany = { done: 0, total: ids.length, stop, deleting: true };
+      announced = words.deleting(0, ids.length);
+    }
+    const deleted = new Set();
+    const failed = new Map();
+    let done = 0;
+    try {
+      for (let i = 0; i < ids.length && !stop.stopped; i += CHUNK) {
+        const chunk = ids.slice(i, i + CHUNK);
+        try {
+          const answer = await ondeletemany(chunk);
+          const refused = answer?.failed ?? {};
+          for (const k of chunk) {
+            if (String(k) in refused) failed.set(String(k), refused[String(k)]);
+            else deleted.add(String(k));
+          }
+        } catch (error) {
+          const why = failureOf(error, "").other;
+          for (const k of chunk) failed.set(String(k), why);
+          // The rest aren't sent: something's wrong beyond a row.
+          stop.stopped = true;
+        }
+        done += chunk.length;
+        if (shown && writingMany?.stop === stop) {
+          writingMany = { ...writingMany, done };
+          announced = words.deleting(done, ids.length);
+        }
+      }
+    } finally {
+      if (writingMany?.stop === stop) writingMany = null;
+    }
+    if (deleted.size) {
+      gone = new Set([...gone, ...deleted]);
+      selected = selected.filter((k) => !deleted.has(String(k)));
+      if (keptRows.size) keptRows = new Map([...keptRows].filter(([k]) => !deleted.has(String(k))));
+    }
+    const left = failed.size ? words.notDeleted(failed.size) : "";
+    announced = sentence(words.deletedRows(deleted.size), left);
+    if (failed.size) toast(sentence(announced, [...failed.values()][0] ?? ""), { variant: "danger" });
+    else toast(announced, { variant: "success" });
+  }
 
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
   const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -3156,9 +3240,10 @@
 
   {#if writingMany}
     <!-- A write of many rows (RFC 0079): how far, and a way out. -->
-    <div class="fetching" role="group" aria-label={writingMany.adding ? words.addingLabel : words.savingLabel}>
-      <Progress value={writingMany.done} max={Math.max(writingMany.total, 1)} label={writingMany.adding ? words.addingLabel : words.savingLabel} size="sm" />
-      <span class="fetch-count">{(writingMany.adding ? words.adding : words.saving)(writingMany.done, writingMany.total)}</span>
+    {@const what = writingMany.deleting ? "deleting" : writingMany.adding ? "adding" : "saving"}
+    <div class="fetching" role="group" aria-label={words[`${what}Label`]}>
+      <Progress value={writingMany.done} max={Math.max(writingMany.total, 1)} label={words[`${what}Label`]} size="sm" />
+      <span class="fetch-count">{words[what](writingMany.done, writingMany.total)}</span>
       <Button size="sm" variant="ghost" onclick={cancelSave}>{words.cancel}</Button>
     </div>
   {/if}
@@ -3249,6 +3334,10 @@
           </Dropdown>
         {/if}
         {@render bulk?.(selected, clear)}
+        {#if typeof ondeletemany === "function"}
+          <!-- Many rows deleted (RFC 0087): asked once, sent in chunks. -->
+          <Button size="sm" variant="danger" onclick={deleteSelected}>{words.deleteSelected}</Button>
+        {/if}
         <Button size="sm" variant="ghost" onclick={clear}>{words.clear}</Button>
       </div>
     </div>

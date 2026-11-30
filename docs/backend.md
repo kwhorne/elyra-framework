@@ -194,6 +194,25 @@ public function updateMany(Request $request)
   locked." } }`; the desktop marks the failed rows.
 - `rata make:resource --backend` prints the method for a resource.
 
+## Many rows deleted
+
+The selection's *Delete* (RFC 0087) is `DELETE /api/invoices` with `{
+"ids": [...] }`, answered by the package:
+
+```php
+Route::delete('invoices', [InvoiceController::class, 'destroyMany']); // before the resource
+
+public function destroyMany(Request $request)
+{
+    return Invoice::query()->elyraDestroyMany($request);
+}
+```
+
+Each row is found through the query and asked its policy (`ability`,
+`delete` by default); the ones that pass are deleted in one transaction,
+each with `delete()` (soft deletes, events and observers as usual). The
+answer is `{ "deleted": 338, "failed": { "12": "This invoice is locked." } }`.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

@@ -1,6 +1,6 @@
 # RFC 0087 — Many rows deleted: the selection's Delete, asked once, sent in chunks
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -126,6 +126,24 @@ Accepted 2026-11-30, with the open questions' recommendations:
 2. **Rows that can't be deleted are counted** in the question
    (`deletable`), and the server's `failed` says the rest.
 3. **No undo or restore** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **The question doesn't name the list** ("Delete 340 rows?"): a table
+  has a `label`, not a plural noun to count with.
+- **`make:resource`'s lists don't get `ondeletemany`**: they have no
+  `select`. The command is there (`{p}_destroy_many`, local and over a
+  backend); a list the app gives `select` passes it as
+  `ondeletemany={(ids) => api.x_destroy_many(ids)}`.
+- **A key selected that the table has no row for** (a live page's
+  selection, keys never seen) is sent too, and the server's `failed`
+  says what became of it.
+- **Tested against the test app** the Laravel CI job builds: a
+  `DELETE /api/customers` route, a `CustomerPolicy::delete` that refuses
+  a locked customer and a user without `customers.delete`, and
+  `framework/tests/laravel_destroy_many.rs`, a step of its own in the job.
 
 ## Not in this RFC
 

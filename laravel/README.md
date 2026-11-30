@@ -24,6 +24,10 @@ don't paste it into every app:
   fields and the `columns` allowed, validated with their `rules`, each
   row's policy (`update`), the rows that pass saved in one transaction,
   answered `{ updated, failed: { id: message } }`.
+- `->elyraDestroyMany($request)` on a query: a desktop's delete of many
+  rows (RFC 0087), `DELETE` with `{ ids }`: each row's policy (`delete`),
+  the rows that pass deleted in one transaction, answered `{ deleted,
+  failed }`.
 - `Route::elyraViews()` and `ElyraBackend::views()`: a list's saved views
   (RFC 0076), the user's own on every machine and the ones shared with the
   team (`elyra.views.share`), in the `elyra_views` table; the desktop's

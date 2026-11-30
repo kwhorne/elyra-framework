@@ -13,6 +13,7 @@ use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
 use Elyra\Backend\Http\Middleware\Idempotent;
+use Elyra\Backend\Lists\ElyraDestroyMany;
 use Elyra\Backend\Lists\ElyraList;
 use Elyra\Backend\Lists\ElyraUpdateMany;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,6 +64,16 @@ class ElyraBackendServiceProvider extends ServiceProvider
         Builder::macro('elyraUpdateMany', function (Request $request, array $options = []) {
             /** @var Builder $this */
             return ElyraUpdateMany::apply($this, $request, $options);
+        });
+
+        /*
+         * `->elyraDestroyMany($request)` on any Eloquent query (RFC 0087): a
+         * desktop's delete of many rows, `{ ids }`, each row's policy, one
+         * transaction.
+         */
+        Builder::macro('elyraDestroyMany', function (Request $request, array $options = []) {
+            /** @var Builder $this */
+            return ElyraDestroyMany::apply($this, $request, $options);
         });
 
         if ($this->app->runningInConsole()) {
