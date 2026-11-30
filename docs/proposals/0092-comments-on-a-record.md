@@ -1,6 +1,6 @@
 # RFC 0092 — Comments on a record: the conversation beside the history
 
-**Status:** proposed (2026-11-30) · **Target:** 0.68.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.68.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -168,6 +168,19 @@ commands `{p}_comments`, `{p}_comment`, `{p}_comment_edit`,
 5. **Attachments on a comment?** *Recommendation:* not in this RFC.
    RFC 0009's files are a record's; a comment's would need their own
    storage and permissions.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Plain text** with mentions and clickable links, no Markdown.
+2. **Its author edits or deletes a comment**, and a user with
+   `comments.moderate`.
+3. **Kept apart from the history**, shown together when the app asks
+   (`<History comments>`).
+4. **Locally too**, the same API over `_elyra_comments`; a mention
+   notifies only over Laravel.
+5. **No attachments** in this RFC.
 
 ## Not in this RFC
 
