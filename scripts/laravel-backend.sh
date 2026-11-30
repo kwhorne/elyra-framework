@@ -117,6 +117,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::patch('customers', [CustomerController::class, 'updateMany']);
     // RFC 0087: many customers deleted.
     Route::delete('customers', [CustomerController::class, 'destroyMany']);
+    // RFC 0088: the deleted customers restored.
+    Route::post('customers/restore', [CustomerController::class, 'restoreMany']);
     Route::apiResource('customers', CustomerController::class);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
@@ -204,7 +206,7 @@ python3 - "$migration" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();", 1)
+s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->softDeletes();", 1)
 p.write_text(s)
 PY
 cat >app/Models/Customer.php <<'PHP'
@@ -220,6 +222,8 @@ class Customer extends Model
 {
     use BroadcastsEvents;
     use \Elyra\Backend\Concerns\ChecksUnmodifiedSince;
+    // RFC 0088: a deleted customer is kept, in the trash.
+    use \Illuminate\Database\Eloquent\SoftDeletes;
 
     protected $fillable = ['name', 'email', 'credit', 'since'];
 
@@ -257,6 +261,7 @@ class CustomerController extends Controller
             'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options'],
             'totals' => ['credit' => 'sum'],
             'groups' => ['since', 'name'],
+            'trashed' => true,
         ]);
     }
 
@@ -311,6 +316,12 @@ class CustomerController extends Controller
             ],
             'columns' => ['name', 'email', 'credit', 'since'],
         ]);
+    }
+
+    /** RFC 0088: deleted customers restored, answered by the package's `elyraRestoreMany`. */
+    public function restoreMany(Request $request)
+    {
+        return Customer::query()->elyraRestoreMany($request);
     }
 
     /** RFC 0087: many customers deleted, answered by the package's `elyraDestroyMany`. */
@@ -497,6 +508,14 @@ class CustomerPolicy
     public function view(User $user, Customer $customer): bool
     {
         return $user->can('customers.view');
+    }
+
+    /** RFC 0088: a restore asks each row; a user who may not delete may not restore. */
+    public function restore(User $user, Customer $customer): \Illuminate\Auth\Access\Response
+    {
+        return $user->can('customers.delete')
+            ? \Illuminate\Auth\Access\Response::allow()
+            : \Illuminate\Auth\Access\Response::deny('You may not restore customers.');
     }
 
     /** RFC 0087: a delete of many asks each row, as the set does. */

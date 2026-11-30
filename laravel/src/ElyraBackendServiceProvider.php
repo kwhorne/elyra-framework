@@ -15,6 +15,7 @@ use Elyra\Backend\Http\Controllers\ViewsController;
 use Elyra\Backend\Http\Middleware\Idempotent;
 use Elyra\Backend\Lists\ElyraDestroyMany;
 use Elyra\Backend\Lists\ElyraList;
+use Elyra\Backend\Lists\ElyraRestoreMany;
 use Elyra\Backend\Lists\ElyraUpdateMany;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Console\AboutCommand;
@@ -74,6 +75,16 @@ class ElyraBackendServiceProvider extends ServiceProvider
         Builder::macro('elyraDestroyMany', function (Request $request, array $options = []) {
             /** @var Builder $this */
             return ElyraDestroyMany::apply($this, $request, $options);
+        });
+
+        /*
+         * `->elyraRestoreMany($request)` on a SoftDeletes model's query (RFC
+         * 0088): a desktop's restore of many deleted rows, `{ ids }`, each
+         * row's policy, one transaction.
+         */
+        Builder::macro('elyraRestoreMany', function (Request $request, array $options = []) {
+            /** @var Builder $this */
+            return ElyraRestoreMany::apply($this, $request, $options);
         });
 
         if ($this->app->runningInConsole()) {

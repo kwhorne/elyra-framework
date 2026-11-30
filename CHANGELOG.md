@@ -11,6 +11,16 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **The trash** (`@elyra/ui`, `rata make:resource`, the Laravel package,
+  RFC 0088). A table's `trash` (or `onrestoremany`) gives the Views menu
+  *Trash*: `query.trashed = "only"`, the deleted rows read-only with when,
+  and the selection's *Restore* (500 a call, no question). With
+  `onrestoremany`, a delete is a step for ⌘Z and ⇧⌘Z. For a
+  `soft_deletes` model, `make:resource` writes the index's `trashed` and
+  `{plural}_restore_many`; over a backend, `elyraList`'s `'trashed' => true`
+  and the package's `->elyraRestoreMany($request)`, with each row's
+  `restore` policy.
+
 - **Many rows deleted** (`@elyra/ui`, `rata make:resource`, the Laravel
   package, RFC 0087). A table's `ondeletemany(ids)` gives the selection bar
   *Delete*: asked once with the count (and `softDeletes`' "They can be

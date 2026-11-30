@@ -1,6 +1,6 @@
 # RFC 0088 — The trash: soft-deleted rows seen, restored, and a delete undone
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0087](0087-many-rows-deleted.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0087](0087-many-rows-deleted.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -124,6 +124,27 @@ Accepted 2026-11-30, with the open questions' recommendations:
 2. **Restore isn't asked first.**
 3. **No undo of a delete without soft deletes.**
 4. **No emptying the trash** (`forceDelete`) in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **The trash is an item of the Views menu**, after the app's views; its
+  label is the menu's while it's on. *All* or another view leaves it.
+- **When a row was deleted** reads `deleted_at` as unix seconds (an Elyra
+  model's) or a date (Laravel's), in the user's locale.
+- **The undo hint** names the platform's key ("⌘Z to undo." on a Mac,
+  "Ctrl+Z" elsewhere).
+- **The delete and the restore share one runner** for their chunks, its
+  progress and *Cancel*.
+- **The words** are `trash`, `trashCallout`, `restoreSelected`,
+  `restoring`, `restoringLabel`, `restoredRows`, `notRestored`,
+  `undoHint(key)` and `deletedAt`.
+- **Tested against the test app** the Laravel CI job builds: its
+  customers have `SoftDeletes`, `elyraList` its `'trashed' => true`, a
+  `POST /api/customers/restore` route and a `CustomerPolicy::restore`,
+  and `framework/tests/laravel_trash.rs` is a step of its own. The other
+  Laravel tests stay green with soft deletes on.
 
 ## Not in this RFC
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  *       'filters' => ['status' => 'options', 'amount' => 'range', 'due' => 'dates', 'customer' => 'text'],
  *       'totals' => ['amount' => 'sum'],
  *       'groups' => ['customer', 'status'],
+ *       'trashed' => true, // a SoftDeletes model's trash (RFC 0088)
  *   ]);
  *
  * A key, a sort or a kind the options don't name is ignored; every value is
@@ -32,7 +33,17 @@ class ElyraList
 
     public static function apply(Builder $query, Request $request, array $options = []): ElyraPaginator
     {
-        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'groups' => [], 'per_page' => 25, 'max_per_page' => 100];
+        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'groups' => [], 'per_page' => 25, 'max_per_page' => 100, 'trashed' => false];
+
+        // The trash (RFC 0088): with `'trashed' => true`, a list of a model
+        // with SoftDeletes answers `trashed=only` (the deleted) and `with`.
+        if ($options['trashed'] && method_exists($query->getModel(), 'bootSoftDeletes')) {
+            match ($request->query('trashed')) {
+                'only' => $query->onlyTrashed(),
+                'with' => $query->withTrashed(),
+                default => null,
+            };
+        }
         $wrap = fn (string $column) => $query->getQuery()->getGrammar()->wrap($column);
 
         // The search: any of the columns contains the term, ignoring case.

@@ -399,6 +399,16 @@ export const WORDS = {
     whileEditingSelected: "While editing a selected row",
     onACheckbox: "On a checkbox",
     inNewRow: "In the new row",
+    // The trash (RFC 0088).
+    trash: "Trash",
+    trashCallout: "Deleted rows. Restore them to use them again.",
+    restoreSelected: "Restore",
+    restoring: ["Restoring… :done of :total", "done", "total"],
+    restoringLabel: "Restoring the rows",
+    restoredRows: ["{0} Nothing restored.|{1} Restored 1 row.|[2,*] Restored :count rows.", "count"],
+    notRestored: ["{1} 1 couldn't be restored.|[2,*] :count couldn't be restored.", "count"],
+    undoHint: [":key to undo.", "key"],
+    deletedAt: "Deleted",
     // Many rows deleted (RFC 0087).
     deleteSelected: "Delete",
     deleteAsk: ["{1} Delete 1 row? This can't be undone.|[2,*] Delete :count rows? This can't be undone.", "count"],

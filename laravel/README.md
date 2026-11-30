@@ -28,6 +28,10 @@ don't paste it into every app:
   rows (RFC 0087), `DELETE` with `{ ids }`: each row's policy (`delete`),
   the rows that pass deleted in one transaction, answered `{ deleted,
   failed }`.
+- `->elyraRestoreMany($request)` on a SoftDeletes model's query: the
+  trash's restore (RFC 0088), `POST` with `{ ids }`, each row's `restore`
+  policy, answered `{ restored, failed }`; and `elyraList`'s `'trashed' =>
+  true` for the trash's list.
 - `Route::elyraViews()` and `ElyraBackend::views()`: a list's saved views
   (RFC 0076), the user's own on every machine and the ones shared with the
   team (`elyra.views.share`), in the `elyra_views` table; the desktop's

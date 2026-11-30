@@ -848,6 +848,27 @@ past 20 rows.
   the rest.
 - **No undo:** a delete isn't a step for ⌘Z.
 
+## The trash
+
+For a list whose rows are deleted softly, `trash` (or `onrestoremany`)
+gives the Views menu *Trash* ([RFC 0088](../proposals/0088-the-trash.md)):
+`query.trashed = "only"`, the deleted rows, with when (*Deleted*).
+
+```svelte
+<Table page={list} bind:query select softDeletes
+  ondeletemany={(ids) => api.invoices_destroy_many(ids)}
+  onrestoremany={(ids) => api.invoices_restore_many(ids)} />
+```
+
+- **In the trash** the table is read-only (no grid, no new row), a callout
+  says what it is, and the selection bar has *Restore*: without a
+  question, 500 keys a call; the restored leave the trash.
+- **Another view, or *All*,** leaves it. A plain array's table keeps the
+  rows with `deleted_at` in the trash and the rest out of it.
+- **A delete is undone:** with `onrestoremany`, the selection's *Delete*
+  is a step for ⌘Z (the rows restored) and ⇧⌘Z (deleted again); its
+  toast says so.
+
 ## A new row
 
 With `oncreate`, an edited table has an empty row at its end, typed into
@@ -1563,6 +1584,8 @@ load them first (or print a report page of the app's own).
 | `ondeletemany` | `(ids) => Promise<{ failed? }>` | — | Deletes the selected rows, 500 keys a call, from the selection bar's *Delete* ([many rows deleted](#many-rows-deleted)). |
 | `deletable` | `(row) => boolean` | — | With `ondeletemany`, whether a row may be deleted; the others are counted, not sent. |
 | `softDeletes` | `boolean` | `false` | The question says the rows can be restored. |
+| `trash` | `boolean` | `false` | The Views menu's *Trash*: the deleted rows, read-only ([the trash](#the-trash)). `onrestoremany` gives it too. |
+| `onrestoremany` | `(ids) => Promise<{ failed? }>` | — | Restores the selected rows in the trash, 500 a call; with it, a delete is a step for ⌘Z. |
 | `editable` | `(row) => boolean` | — | With `onedit` or `oneditrow`, whether a row's cells may be changed. |
 | `oncreate` | `(values) => Promise<row>` | — | Makes a row typed in the table's new row, or a line pasted there ([a new row](#a-new-row)). |
 | `ondelete` | `(row) => Promise` | — | Removes a row just made, when the user undoes it. |
