@@ -498,6 +498,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), done in v0.65.0).
   Next: a new row in the table, typed at the end or pasted as many, with
   the filters' values ([RFC 0081](proposals/0081-a-new-row-in-the-table.md), done in v0.65.0).
+  Next: a related record in a cell, shown by its name and picked by
+  searching ([RFC 0082](proposals/0082-a-related-record-in-a-cell.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
