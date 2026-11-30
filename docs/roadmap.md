@@ -500,6 +500,10 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   the filters' values ([RFC 0081](proposals/0081-a-new-row-in-the-table.md), done in v0.65.0).
   Next: a related record in a cell, shown by its name and picked by
   searching ([RFC 0082](proposals/0082-a-related-record-in-a-cell.md), done for v0.66.0).
+  Next: a filter by a related record, picked by searching and sent as
+  its keys ([RFC 0083](proposals/0083-a-filter-by-a-related-record.md), accepted).
+  Next: one write for many rows, a column set for thousands in calls of
+  500 ([RFC 0084](proposals/0084-one-write-for-many-rows.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
