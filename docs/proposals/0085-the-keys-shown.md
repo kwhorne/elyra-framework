@@ -1,6 +1,6 @@
 # RFC 0085 — The keys, shown: a sheet of the shortcuts that work here
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0055](0055-menus-that-change.md) and RFCs [0077](0077-every-match-selected.md)–[0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0055](0055-menus-that-change.md) and RFCs [0077](0077-every-match-selected.md)–[0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -150,6 +150,28 @@ Accepted 2026-11-30, with the open questions' recommendations:
 3. **No rebinding** in this RFC.
 4. **`MenuItem::shortcuts()` in the default Help menu**; an app with its
    own menu places it.
+
+## As built
+
+As designed, with these differences:
+
+- **The menu item is `SystemItem::Shortcuts`**, as Print… is
+  `SystemItem::Print`, not a `MenuItem::shortcuts()`. It has no
+  accelerator: the page's ⌘/ opens the sheet, and a menu accelerator for
+  the same key would toggle it twice.
+- **The default Help menu** has it on macOS always. On Windows and Linux
+  a window has a menu only when the app has menus of its own or the
+  diagnostics, as before; that menu's Help has it.
+- **The platform's key names** are the keyboard's (⌘⇧⌥⌃ on a Mac, Ctrl,
+  Shift, Alt, Enter elsewhere), not words in the catalog: they're what's
+  printed on the keys.
+- **A component's group is registered while it's mounted**, for its
+  element; the sheet picks the one the focus is in. `@elyra/ui` does it
+  through one helper (`useKeys`) for `Table`, `Combobox`, `DatePicker`,
+  `TreeView`, `Tabs` and `SplitPane`.
+- **The words** are the runtime's `shortcuts` group (the sheet's) and each
+  component's own `keys…` words; `thisComponent(name)` is a group's
+  `title`, which a component gives (its `label`, else "This table").
 
 ## Not in this RFC
 
