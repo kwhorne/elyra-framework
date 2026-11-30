@@ -290,6 +290,26 @@ rata make:resource Invoice --generate number:string status:string amount:float -
 - On a model you already have, add `history` to its `#[model(...)]`
   yourself; rata says so.
 
+### A record's comments
+
+`--comments` gives a record its comments ([RFC 0092](proposals/0092-comments-on-a-record.md)):
+
+```sh
+rata make:resource Invoice --generate number:string status:string --history --comments
+```
+
+- The model gets `comments` ([comments](models.md#comments)).
+- `{plural}_comments(id, before)` (live), `{plural}_comment(id, body)`,
+  `{plural}_comment_edit(id, comment, body)` and
+  `{plural}_comment_delete(id, comment)`, with the `view` ability; an
+  edit or a delete is its author's, or needs `comments.moderate`.
+- The detail view has a *Comments* card: [`<Comments>`](ui/comments.md),
+  read again when the comments' live query changes.
+- Over a backend, the commands ask `Route::elyraComments()`, with
+  `{plural}_comment_people(id, search)` for who may be mentioned; the
+  card is the signed-in user's (`$auth.user?.id`) and listens to the
+  record's channel. rata prints the Laravel side.
+
 ### The app's activity
 
 `rata make:activity` gathers every resource that keeps its history into

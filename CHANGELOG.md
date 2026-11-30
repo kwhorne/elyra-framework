@@ -11,6 +11,21 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Comments on a record** (`elyra-db`, `@elyra/ui`, `rata
+  make:resource`, the Laravel package, RFC 0092). The conversation beside
+  a record's history: `#[model(comments)]` and `elyra::db::comments`
+  (`post`, `list`, `edit`, `delete`) keep plain-text comments by the
+  command's user, `@[name](id)` for a mention, changed only by their
+  author or with `comments.moderate`. `<Comments of onpost onedit
+  ondelete people me channel>` reads oldest first, picks a person on `@`,
+  posts with ⌘Enter and hears the record's channel; `<History comments>`
+  puts them among the changes. `make:resource --comments` writes the
+  commands and a *Comments* card. Over Laravel, `use ElyraComments;`,
+  `ElyraBackend::comments()` and `Route::elyraComments([...])`: a mention
+  notifies the person mentioned (`CommentMentioned`), and each comment
+  is broadcast on the record's channel. Tested against a real Laravel
+  app in CI.
+
 - **A value put back from the history** (`elyra-db`, `@elyra/ui`, `rata
   make:resource`, the Laravel package, RFC 0091).
   `Model::query().put_back(&db, id, line, fields)` writes a line's fields

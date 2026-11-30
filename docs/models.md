@@ -784,6 +784,45 @@ user may view a model, as a command that takes the ability would.
 [`<Activity>`](ui/activity.md) shows them, and `rata make:activity`
 writes the commands and a page ([Resources](resources.md#the-apps-activity)).
 
+## Comments
+
+A record's comments ([RFC 0092](proposals/0092-comments-on-a-record.md)):
+the conversation beside its history, kept in `_elyra_comments`, made the
+first time one is posted.
+
+```rust
+#[derive(Model)]
+#[model(table = "invoices", timestamps, history, comments)]
+struct Invoice { /* … */ }
+```
+
+```rust
+use elyra::db::comments;
+
+// By the command's user (as a history line is); `@[Grace](9)` mentions Grace.
+let c = comments::post(&db, Invoice::TABLE, &id.to_string(), "@[Grace](9), the address?").await?;
+c.mentions;  // [Actor { id: Some("9"), name: "Grace" }]
+
+// A record's, newest first; `before` a comment's id for the next page.
+let page = comments::list(&db, Invoice::TABLE, &id.to_string(), None, 25).await?;
+
+// Its author changes it, or anyone when `moderate`.
+let moderate = elyra::security::may(&ctx, "comments.moderate");
+comments::edit(&db, c.id, "the address and the phone?", moderate).await?;
+comments::delete(&db, c.id, moderate).await?;
+```
+
+- **Plain text,** at most 10 000 characters, trimmed; an empty one is
+  refused. A mention is `@[name](id)`, so it reads after a rename.
+- **The author** is the command's signed-in user, or the app (`None`)
+  outside one; the app's own comments are changed by the app.
+- **Live:** a comment written re-runs the live queries that read them.
+- **Locally, a mention notifies no one:** the person mentioned isn't on
+  this machine. Over Laravel it does ([backend](backend.md#comments)).
+
+[`<Comments>`](ui/comments.md) shows them; `rata make:resource
+--comments` writes the attribute, the commands and a *Comments* card.
+
 ## v1 assumptions
 
 - A model with a [composite key](#composite-keys) can't be a relation's
