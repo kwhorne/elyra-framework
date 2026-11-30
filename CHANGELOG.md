@@ -9,48 +9,32 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.66.0] — 2026-11-30
+
+**Lists that change in bulk.** A `Table` sets one column for thousands of
+selected rows in calls of 500 (RFC 0084), deletes them with one question
+(RFC 0087), and keeps a soft-deleting list's trash to restore from, where
+a delete is undone with ⌘Z (RFC 0088); the Laravel package answers each
+with every row's own policy (RFCs 0086–0088). A related record shows in
+a cell by its name, is picked by searching and filters the list
+(RFCs 0082, 0083), and ⌘/ shows the keys that work where the user is
+(RFC 0085). `make:resource` writes all of it.
+
+**Upgrading:** nothing has to change unless one of these applies:
+
+- **A key of the app's own on `?` or ⌘/** outside a text field: the
+  window now shows its shortcuts there. A handler on the element (or
+  `window`'s capture phase) that calls `event.preventDefault()` keeps the
+  key for the app.
+- **The default macOS menu** has a Help menu now, with *Keyboard
+  Shortcuts*, even without the diagnostics.
+- **Resources regenerated with `make:resource`** get
+  `{plural}_update_many` and `{plural}_destroy_many` (and with
+  `soft_deletes`, `{plural}_restore_many` and the index's `trashed`); a
+  Laravel backend answers them with the package's `elyraUpdateMany`,
+  `elyraDestroyMany` and `elyraRestoreMany`, as rata prints.
+
 ### Added
-
-- **The trash** (`@elyra/ui`, `rata make:resource`, the Laravel package,
-  RFC 0088). A table's `trash` (or `onrestoremany`) gives the Views menu
-  *Trash*: `query.trashed = "only"`, the deleted rows read-only with when,
-  and the selection's *Restore* (500 a call, no question). With
-  `onrestoremany`, a delete is a step for ⌘Z and ⇧⌘Z. For a
-  `soft_deletes` model, `make:resource` writes the index's `trashed` and
-  `{plural}_restore_many`; over a backend, `elyraList`'s `'trashed' => true`
-  and the package's `->elyraRestoreMany($request)`, with each row's
-  `restore` policy.
-
-- **Many rows deleted** (`@elyra/ui`, `rata make:resource`, the Laravel
-  package, RFC 0087). A table's `ondeletemany(ids)` gives the selection bar
-  *Delete*: asked once with the count (and `softDeletes`' "They can be
-  restored."), `deletable(row)` counted, then 500 keys a call with progress
-  and *Cancel*; the deleted leave the view and the selection at once, the
-  `failed` stay selected and are said. `make:resource` writes
-  `{plural}_destroy_many(ids)` (each found, one statement, soft with
-  `soft_deletes`), over a backend `DELETE /api/{plural}` with `{ ids }`,
-  and the package's `->elyraDestroyMany($request)` answers it with each
-  row's `delete` policy in one transaction.
-
-- **The keys, shown** (`@elyra/runtime`, `@elyra/ui`, `elyra`, RFC 0085).
-  ⌘/ (Ctrl+/), ? outside a text field, the ⌘K palette's *Keyboard
-  shortcuts* and the Help menu's *Keyboard Shortcuts*
-  (`SystemItem::Shortcuts`, in the default Help menu) show a sheet of the
-  keys that work where the focus is: the focused component's first, then
-  the app's (`registerShortcuts("app", …)`, a command's `keys`), then the
-  window's, each written as the platform does (⇧⌘Z, Ctrl+Shift+Z), with a
-  filter. A `Table` registers the keys that apply to it, and `Combobox`,
-  `DatePicker`, `TreeView`, `Tabs` and `SplitPane` theirs. `keyText`,
-  `showShortcuts`, `closeShortcuts`, `shortcutsHere`.
-
-- **Many rows in Laravel** (the Laravel package, `rata make:resource`, RFC
-  0086). `->elyraUpdateMany($request, ['rules' => …, 'columns' => […]])`
-  answers a desktop's set of many rows (`PATCH` with `{ ids, values }`,
-  RFC 0084): only the given fields and the allowed columns, validated with
-  their rules (a unique one refused for many), each row's `update` policy
-  through the query, the rows that pass saved in one transaction (or
-  `quietly`, one `update()`), answered `{ updated, failed }`.
-  `make:resource --backend` prints the controller method.
 
 - **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC
   0082). A column's `ref` (`search`, `find`, optional `findMany`, `value`,
@@ -83,6 +67,47 @@ called out under **Changed** with a migration note.
   pass in one `UPDATE`, answering `{ updated, failed }`; over a backend,
   `PATCH /api/{plural}` with `{ ids, values }`, and the Laravel method as a
   hint. With `--inline`, the list sets through it.
+
+- **The keys, shown** (`@elyra/runtime`, `@elyra/ui`, `elyra`, RFC 0085).
+  ⌘/ (Ctrl+/), ? outside a text field, the ⌘K palette's *Keyboard
+  shortcuts* and the Help menu's *Keyboard Shortcuts*
+  (`SystemItem::Shortcuts`, in the default Help menu) show a sheet of the
+  keys that work where the focus is: the focused component's first, then
+  the app's (`registerShortcuts("app", …)`, a command's `keys`), then the
+  window's, each written as the platform does (⇧⌘Z, Ctrl+Shift+Z), with a
+  filter. A `Table` registers the keys that apply to it, and `Combobox`,
+  `DatePicker`, `TreeView`, `Tabs` and `SplitPane` theirs. `keyText`,
+  `showShortcuts`, `closeShortcuts`, `shortcutsHere`.
+
+- **Many rows in Laravel** (the Laravel package, `rata make:resource`, RFC
+  0086). `->elyraUpdateMany($request, ['rules' => …, 'columns' => […]])`
+  answers a desktop's set of many rows (`PATCH` with `{ ids, values }`,
+  RFC 0084): only the given fields and the allowed columns, validated with
+  their rules (a unique one refused for many), each row's `update` policy
+  through the query, the rows that pass saved in one transaction (or
+  `quietly`, one `update()`), answered `{ updated, failed }`.
+  `make:resource --backend` prints the controller method.
+
+- **Many rows deleted** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0087). A table's `ondeletemany(ids)` gives the selection bar
+  *Delete*: asked once with the count (and `softDeletes`' "They can be
+  restored."), `deletable(row)` counted, then 500 keys a call with progress
+  and *Cancel*; the deleted leave the view and the selection at once, the
+  `failed` stay selected and are said. `make:resource` writes
+  `{plural}_destroy_many(ids)` (each found, one statement, soft with
+  `soft_deletes`), over a backend `DELETE /api/{plural}` with `{ ids }`,
+  and the package's `->elyraDestroyMany($request)` answers it with each
+  row's `delete` policy in one transaction.
+
+- **The trash** (`@elyra/ui`, `rata make:resource`, the Laravel package,
+  RFC 0088). A table's `trash` (or `onrestoremany`) gives the Views menu
+  *Trash*: `query.trashed = "only"`, the deleted rows read-only with when,
+  and the selection's *Restore* (500 a call, no question). With
+  `onrestoremany`, a delete is a step for ⌘Z and ⇧⌘Z. For a
+  `soft_deletes` model, `make:resource` writes the index's `trashed` and
+  `{plural}_restore_many`; over a backend, `elyraList`'s `'trashed' => true`
+  and the package's `->elyraRestoreMany($request)`, with each row's
+  `restore` policy.
 
 ## [0.65.0] — 2026-11-30
 
@@ -5522,7 +5547,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/kwhorne/elyra-framework/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/kwhorne/elyra-framework/compare/v0.62.0...v0.63.0

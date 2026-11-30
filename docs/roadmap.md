@@ -281,6 +281,14 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **Lists that change in bulk (v0.66.0)** —
+  [RFC 0082](proposals/0082-a-related-record-in-a-cell.md): a related
+  record in a cell, by its name; [RFC 0083](proposals/0083-a-filter-by-a-related-record.md):
+  a filter by it; [RFC 0084](proposals/0084-one-write-for-many-rows.md):
+  one write for many rows; [RFC 0085](proposals/0085-the-keys-shown.md):
+  the keys shown, on ⌘/; [RFC 0086](proposals/0086-many-rows-in-laravel.md):
+  many rows in Laravel; [RFC 0087](proposals/0087-many-rows-deleted.md):
+  many rows deleted; [RFC 0088](proposals/0088-the-trash.md): the trash.
 - **Tables you work in (v0.65.0)** —
   [RFC 0073](proposals/0073-every-row-out.md): every row out of a paged
   list; [RFC 0074](proposals/0074-grouped-rows.md): grouped rows and
@@ -466,7 +474,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
   (done in v0.65.0: a list's saved views on the server, the user's on
   every machine and the team's shared, `Route::elyraViews()`). Next:
-  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (done for v0.66.0: a set of
+  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (done in v0.66.0: a set of
   many rows answered by the package, `elyraUpdateMany`, each row's policy
   checked).
 
@@ -502,17 +510,17 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: a new row in the table, typed at the end or pasted as many, with
   the filters' values ([RFC 0081](proposals/0081-a-new-row-in-the-table.md), done in v0.65.0).
   Next: a related record in a cell, shown by its name and picked by
-  searching ([RFC 0082](proposals/0082-a-related-record-in-a-cell.md), done for v0.66.0).
+  searching ([RFC 0082](proposals/0082-a-related-record-in-a-cell.md), done in v0.66.0).
   Next: a filter by a related record, picked by searching and sent as
-  its keys ([RFC 0083](proposals/0083-a-filter-by-a-related-record.md), done for v0.66.0).
+  its keys ([RFC 0083](proposals/0083-a-filter-by-a-related-record.md), done in v0.66.0).
   Next: one write for many rows, a column set for thousands in calls of
-  500 ([RFC 0084](proposals/0084-one-write-for-many-rows.md), done for v0.66.0).
+  500 ([RFC 0084](proposals/0084-one-write-for-many-rows.md), done in v0.66.0).
   Next: the keys shown, a sheet of the shortcuts that work where the
-  user is, on ⌘/ ([RFC 0085](proposals/0085-the-keys-shown.md), done for v0.66.0).
+  user is, on ⌘/ ([RFC 0085](proposals/0085-the-keys-shown.md), done in v0.66.0).
   Next: many rows deleted, the selection's Delete asked once and sent
-  in chunks ([RFC 0087](proposals/0087-many-rows-deleted.md), done for v0.66.0).
+  in chunks ([RFC 0087](proposals/0087-many-rows-deleted.md), done in v0.66.0).
   Next: the trash, soft-deleted rows seen and restored, and a delete
-  undone ([RFC 0088](proposals/0088-the-trash.md), done for v0.66.0).
+  undone ([RFC 0088](proposals/0088-the-trash.md), done in v0.66.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

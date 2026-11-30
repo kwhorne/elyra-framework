@@ -164,12 +164,20 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.65.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.66.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.65.0** — **tables you work in**: a [`Table`](docs/ui/table.md) is
+**v0.66.0** — **lists that change in bulk**: a [`Table`](docs/ui/table.md)
+sets a column for thousands of selected rows in calls of 500, deletes
+them with one question, and keeps a soft-deleting list's
+[trash](docs/ui/table.md#the-trash) to restore from, a delete undone with
+⌘Z; the Laravel package answers each with every row's policy
+([many rows at once](docs/backend.md#many-rows-at-once)). A related
+record shows in a cell by its name, picked and filtered by searching,
+and ⌘/ shows the keys that work where the user is.
+In 0.65.0, **tables you work in**: a [`Table`](docs/ui/table.md) is
 edited where it is, with a spreadsheet's keys ([editing in the
 table](docs/ui/table.md#editing-in-the-table)); a block is pasted, filled
 down and undone ([many cells at once](docs/ui/table.md#many-cells-at-once)),
@@ -554,7 +562,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1524 Rust tests and 1329
+Every milestone is compiled, clippy-clean and tested — 1531 Rust tests and 1373
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.
