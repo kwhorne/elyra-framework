@@ -1,6 +1,6 @@
 # RFC 0080 — A value for the selected rows: one column set for all of them
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -153,6 +153,18 @@ off)`, `setDone(column, n)`, `notLoaded(n)`, in `words.js` and `en`/`nb`.
    RFC. A row at a time gives progress, *Cancel* and failures per row,
    and four at once is quick enough for the hundreds a list's selection
    is. It can come when an app has thousands to set.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **The user confirms only past the page**: a set on the rows they can
+   see is as a paste or a fill.
+2. **Undo writes the rows off the page back**: the step is the user's
+   own, and the table has nothing newer to compare with.
+3. **The rows are written as the table has them**, not fetched again.
+4. **No bulk command in one call** in this RFC: a row at a time, four at
+   once, with progress, *Cancel* and failures per row.
 
 ## Not in this RFC
 
