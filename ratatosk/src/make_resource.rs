@@ -1418,6 +1418,14 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     )
 }
 
+/// Whether a field's type is `Copy`: a number or a flag, not text.
+fn is_copy(f: &Field) -> bool {
+    matches!(
+        f.ty.as_str(),
+        "i64" | "i32" | "i16" | "f64" | "f32" | "bool"
+    )
+}
+
 /// Whether a field is set by a patch (RFC 0084): a plain value a column
 /// holds, which an `UPDATE` sets as it is.
 pub(crate) fn patchable(f: &Field) -> bool {
@@ -1495,14 +1503,23 @@ fn render_update_many(m: &ModelInfo, n: &Names, can_update: &str) -> String {
         .editable
         .iter()
         .map(|f| {
+            // A number or a flag is `Copy`: taken as it is, not cloned.
+            let (current, fallback) = if is_copy(f) {
+                (
+                    format!("{var}.{}", f.name),
+                    format!("unwrap_or({var}.{})", f.name),
+                )
+            } else {
+                (
+                    format!("{var}.{}.clone()", f.name),
+                    format!("unwrap_or_else(|| {var}.{}.clone())", f.name),
+                )
+            };
             let value = match (patchable(f), f.nullable) {
-                (true, true) => format!("this.{0}.unwrap_or_else(|| {var}.{0}.clone())", f.name),
-                (true, false) => format!(
-                    "Some(this.{0}.unwrap_or_else(|| {var}.{0}.clone()))",
-                    f.name
-                ),
-                (false, true) => format!("{var}.{}.clone()", f.name),
-                (false, false) => format!("Some({var}.{}.clone())", f.name),
+                (true, true) => format!("this.{}.{fallback}", f.name),
+                (true, false) => format!("Some(this.{}.{fallback})", f.name),
+                (false, true) => current,
+                (false, false) => format!("Some({current})"),
             };
             format!("            {}: {value},\n", f.name)
         })
@@ -1512,8 +1529,9 @@ fn render_update_many(m: &ModelInfo, n: &Names, can_update: &str) -> String {
         .iter()
         .filter(|f| patchable(f))
         .map(|f| {
+            let value = if is_copy(f) { "*value" } else { "value.clone()" };
             format!(
-                "        if let Some(value) = &self.{} {{\n            out.push((\"{}\", Value::from(value.clone())));\n        }}\n",
+                "        if let Some(value) = &self.{} {{\n            out.push((\"{}\", Value::from({value})));\n        }}\n",
                 f.name, f.column
             )
         })
