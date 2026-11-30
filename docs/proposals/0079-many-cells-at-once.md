@@ -1,6 +1,6 @@
 # RFC 0079 — Many cells at once: a block pasted, filled down and undone
 
-**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.65.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md) · see [Decisions](#decisions)
 
 ## Summary
 

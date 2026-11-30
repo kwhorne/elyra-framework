@@ -1,6 +1,6 @@
 # RFC 0080 — A value for the selected rows: one column set for all of them
 
-**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.65.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md) · see [Decisions](#decisions)
 
 ## Summary
 
