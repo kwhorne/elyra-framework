@@ -2550,7 +2550,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
 
     let p = &n.plural;
     println!(
-        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}",
+        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}{}",
+        if model.history {
+            format!(", {p}_history")
+        } else {
+            String::new()
+        },
         if opts.abilities {
             format!(" — gated by {p}.view/create/update/delete")
         } else {
@@ -2576,6 +2581,17 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             elyra_list_hint(&model),
             update_many_hint(&model)
         );
+        if model.history {
+            // A record's history, kept by the package (RFC 0089).
+            println!(
+                "\nEach {human}'s history (RFC 0089): `use ElyraHistory;` on the {ty} model,\n\
+                 `ElyraBackend::history()` in a service provider's `boot` (then `php artisan migrate`),\n\
+                 and `Route::elyraHistory(['{route}' => {ty}::class])` inside `auth:sanctum`,\n\
+                 each record checked with its `view` policy.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
         if views.is_some() {
             // The list's saved views, kept on the server (RFC 0076).
             println!(
