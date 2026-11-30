@@ -15,7 +15,7 @@
     {#snippet first()}
       <ul class="list">
         {#each customers as c (c.id)}
-          <li><button class:active={c === chosen} onclick={() => (chosen = c)}>{c.name}</button></li>
+          <li><button class:active={c.id === chosen.id} onclick={() => (chosen = c)}>{c.name}</button></li>
         {/each}
       </ul>
     {/snippet}
