@@ -1,6 +1,6 @@
 # RFC 0082 — A related record in a cell: shown by its name, picked by searching
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -180,6 +180,18 @@ description), in `words.js` and `en`/`nb`.
 4. **Live names?** *Recommendation:* not in this RFC. A parent renamed
    while the list is open shows its old name until the table is opened
    again; the detail view keeps its live name.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Names by `find(id)`**, once a key, six at a time, and by an optional
+   `findMany(ids)` when the app gives one.
+2. **A pasted name that matches more than one record is refused**, as a
+   value that doesn't read.
+3. **`make:resource` lists show names without `--inline` too**; with it,
+   the column is edited.
+4. **No live names** in this RFC.
 
 ## Not in this RFC
 
