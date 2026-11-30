@@ -49,6 +49,7 @@ export const GROUPS = [
       { slug: "avatar", title: "Avatar", components: ["Avatar", "AvatarGroup"] },
       { slug: "presence", title: "Presence", components: ["Presence"] },
       { slug: "tree-view", title: "TreeView", components: ["TreeView"] },
+      { slug: "history", title: "History", components: ["History"] },
       { slug: "kbd", title: "Kbd", components: ["Kbd"] },
       { slug: "stat", title: "Stat and Sparkline", components: ["Stat", "Sparkline"] },
       { slug: "report", title: "Report", components: ["Report"] },
