@@ -335,6 +335,9 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
     let mut table = name.to_string().to_lowercase();
     let mut timestamps = false;
     let mut soft_deletes = false;
+    // A record's history (RFC 0089): each write a line in `_elyra_history`.
+    let mut history = false;
+    let mut no_history: Vec<String> = Vec::new();
     let mut global_scopes: Vec<syn::Path> = Vec::new();
     let mut relations: Vec<Relation> = Vec::new();
     for attr in &input.attrs {
@@ -359,12 +362,14 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 timestamps = true;
             } else if meta.path.is_ident("soft_deletes") {
                 soft_deletes = true;
+            } else if meta.path.is_ident("history") {
+                history = true;
             } else if meta.path.is_ident("global_scope") {
                 global_scopes.push(meta.value()?.parse()?);
             } else {
                 return Err(meta.error(
                     "unknown #[model] option; expected `table`, `timestamps`, `soft_deletes`, \
-                     `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
+                     `history`, `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
                      `belongs_to_many`)",
                 ));
             }
@@ -382,6 +387,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
         let ident = field.ident.clone().unwrap();
         let mut column = ident.to_string();
         let mut is_pk = false;
+        let mut skip_history = false;
         let mut cast: Option<syn::Path> = None;
         let mut rel: Option<Relation> = None;
         for attr in &field.attrs {
@@ -400,9 +406,11 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                     column = lit_ident(meta.value()?.parse()?)?;
                 } else if meta.path.is_ident("cast") {
                     cast = Some(parse_cast(&meta)?);
+                } else if meta.path.is_ident("no_history") {
+                    skip_history = true;
                 } else {
                     return Err(meta.error(
-                        "unknown #[model] field option; expected `id`, `column`, `cast`, or a \
+                        "unknown #[model] field option; expected `id`, `column`, `cast`, `no_history`, or a \
                          relation (`has_many`, `has_one`, `belongs_to`, `belongs_to_many`)",
                     ));
                 }
@@ -442,6 +450,9 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
             return syn::Error::new_spanned(field, "the primary key can't be a cast field")
                 .to_compile_error()
                 .into();
+        }
+        if skip_history {
+            no_history.push(ident.to_string());
         }
         infos.push(ModelField {
             is_bool: is_bool(&field.ty),
@@ -1365,6 +1376,59 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
         quote! {}
     };
 
+    // A record's history (RFC 0089) reads the row before an update by its
+    // key: one key field.
+    if history && key_cols.len() > 1 {
+        return syn::Error::new_spanned(
+            &input,
+            "#[model(history)] needs a single key field; a composite key isn't kept in history yet",
+        )
+        .to_compile_error()
+        .into();
+    }
+    // A record's history (RFC 0089): the row as JSON, and a line after each write.
+    let (history_json, history_created, history_before, history_updated, history_deleted) =
+        if history {
+            (
+                quote! {
+                    fn history_json(&self) -> ::std::option::Option<::elyra::db::serde_json::Value> {
+                        ::elyra::db::serde_json::to_value(self).ok()
+                    }
+                },
+                quote! {
+                    {
+                        let __after = <Self as ::elyra::db::model::Model>::history_json(self);
+                        let __key = ::elyra::db::history::key_of(__after.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
+                        let __changes = ::elyra::db::history::changes(::std::option::Option::None, __after.as_ref(), <Self as ::elyra::db::model::Model>::NO_HISTORY);
+                        ::elyra::db::history::record(__db, #table, &__key, "created", __changes, ::std::option::Option::None).await?;
+                    }
+                },
+                quote! {
+                    let __before = Self::find(__db, ::std::clone::Clone::clone(&self.#pk_ident)).await?
+                        .and_then(|__row| <Self as ::elyra::db::model::Model>::history_json(&__row));
+                },
+                quote! {
+                    {
+                        let __after = <Self as ::elyra::db::model::Model>::history_json(self);
+                        let __changes = ::elyra::db::history::changes(__before.as_ref(), __after.as_ref(), <Self as ::elyra::db::model::Model>::NO_HISTORY);
+                        if !__changes.is_empty() {
+                            let __key = ::elyra::db::history::key_of(__after.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
+                            ::elyra::db::history::record(__db, #table, &__key, "updated", __changes, ::std::option::Option::None).await?;
+                        }
+                    }
+                },
+                quote! {
+                    {
+                        let __was = <Self as ::elyra::db::model::Model>::history_json(self);
+                        let __key = ::elyra::db::history::key_of(__was.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
+                        ::elyra::db::history::record(__db, #table, &__key, "deleted", ::std::default::Default::default(), ::std::option::Option::None).await?;
+                    }
+                },
+            )
+        } else {
+            (quote! {}, quote! {}, quote! {}, quote! {}, quote! {})
+        };
+
     let expanded = quote! {
         impl ::elyra::db::model::Model for #name {
             const TABLE: &'static str = #table;
@@ -1373,6 +1437,9 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
             const COLUMNS: &'static [&'static str] = &[ #(#all_cols),* ];
             type Key = #key_ty;
             const SOFT_DELETE: ::std::option::Option<&'static str> = #soft_delete_col;
+            const HISTORY: bool = #history;
+            const NO_HISTORY: &'static [&'static str] = &[ #(#no_history),* ];
+            #history_json
 
             fn from_row(__row: &::elyra::db::sqlx::any::AnyRow) -> ::elyra::db::Result<Self> {
                 ::std::result::Result::Ok(Self { #( #from_row_fields ),* })
@@ -1428,12 +1495,14 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 #insert_ts
                 #insert_body
                 __db.wrote(#table);
+                #history_created
                 ::std::result::Result::Ok(())
             }
 
             /// Update this row by its key.
             pub async fn update(&mut self, __db: &::elyra::db::Database) -> ::elyra::db::Result<()> {
                 __db.before_write(#table)?;
+                #history_before
                 #update_ts
                 let __cols: &[&str] = &[ #(#insert_cols),* ];
                 if __cols.is_empty() {
@@ -1466,6 +1535,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 ::elyra::db::sqlx::query_with(::elyra::db::sqlx::AssertSqlSafe(__sql), __args)
                     .execute(__db.pool()).await?;
                 __db.wrote(#table);
+                #history_updated
                 ::std::result::Result::Ok(())
             }
 
@@ -1482,6 +1552,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 ::elyra::db::sqlx::query_with(::elyra::db::sqlx::AssertSqlSafe(__sql), __args)
                     .execute(__db.pool()).await?;
                 __db.wrote(#table);
+                #history_deleted
                 ::std::result::Result::Ok(())
             }
 

@@ -266,6 +266,14 @@ impl CommandRegistry {
             origin,
             window,
         };
+        // A record's history (RFC 0089): the command's writes are the
+        // signed-in user's.
+        #[cfg(feature = "database")]
+        {
+            let actor = history_actor(&ctx);
+            crate::db::history::acting(actor, Next::new(self, chain).run(ctx, req)).await
+        }
+        #[cfg(not(feature = "database"))]
         Next::new(self, chain).run(ctx, req).await
     }
 
@@ -329,4 +337,27 @@ impl CommandRegistry {
     pub fn commands(&self) -> impl Iterator<Item = &dyn Command> + '_ {
         self.commands.values().map(|boxed| boxed.as_ref())
     }
+}
+
+/// Who a command's writes are by, for a record's history (RFC 0089): the
+/// signed-in user (`id`, and `name` or else `email`), when there's one.
+#[cfg(feature = "database")]
+fn history_actor(ctx: &Ctx) -> Option<crate::db::history::Actor> {
+    #[cfg(feature = "backend")]
+    if let Some(auth) = ctx.try_get::<crate::auth::Auth>() {
+        let user = auth.state().user?;
+        let id = user.get("id").map(|v| match v {
+            serde_json::Value::String(s) => s.clone(),
+            other => other.to_string(),
+        });
+        let name = user
+            .get("name")
+            .and_then(|v| v.as_str())
+            .or_else(|| user.get("email").and_then(|v| v.as_str()))?
+            .to_owned();
+        return Some(crate::db::history::Actor { id, name });
+    }
+    #[cfg(not(feature = "backend"))]
+    let _ = ctx;
+    None
 }
