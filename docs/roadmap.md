@@ -504,6 +504,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   its keys ([RFC 0083](proposals/0083-a-filter-by-a-related-record.md), done for v0.66.0).
   Next: one write for many rows, a column set for thousands in calls of
   500 ([RFC 0084](proposals/0084-one-write-for-many-rows.md), done for v0.66.0).
+  Next: the keys shown, a sheet of the shortcuts that work where the
+  user is, on ⌘/ ([RFC 0085](proposals/0085-the-keys-shown.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

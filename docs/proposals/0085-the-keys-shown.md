@@ -1,6 +1,6 @@
 # RFC 0085 — The keys, shown: a sheet of the shortcuts that work here
 
-**Status:** proposed (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0055](0055-menus-that-change.md) and RFCs [0077](0077-every-match-selected.md)–[0084](0084-one-write-for-many-rows.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0055](0055-menus-that-change.md) and RFCs [0077](0077-every-match-selected.md)–[0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -140,6 +140,16 @@ keys' labels in its own `words.js` group, and the platform's key names
 4. **The menu item in the default Help menu?** *Recommendation:* yes,
    where the app has the default menu; an app with its own menu adds
    `MenuItem::shortcuts()` where it wants it.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Both ⌘/ and ?**, ? only outside a text field.
+2. **The focused component's group**, then the app's and the window's.
+3. **No rebinding** in this RFC.
+4. **`MenuItem::shortcuts()` in the default Help menu**; an app with its
+   own menu places it.
 
 ## Not in this RFC
 
