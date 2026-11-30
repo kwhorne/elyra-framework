@@ -272,6 +272,14 @@ Route::elyraHistory(['invoices' => Invoice::class]);
   deleted one's too); a record that isn't there is a 404.
 - **Kept until pruned:** `php artisan elyra:history:prune --days=365`,
   scheduled, for an app that mustn't keep it forever.
+- **A value put back** ([RFC 0091](proposals/0091-a-value-put-back.md)):
+  `POST /invoices/{id}/history/{line}/put-back` with `{ fields }`, after
+  the record's `update` policy, answers `{ put_back, skipped: { field: {
+  by, at } } }`; `POST /invoices/history/batches/{batch}/put-back` puts
+  each of a batch's rows back, each row's policy asked, `{ put_back,
+  failed: { id: message } }`. A field changed after the line is left as
+  it is. `Route::elyraHistory($models, putBack: false)` leaves them out;
+  `History::putBack($model, $line)` is there for a route of your own.
 
 `make:resource --backend --history` writes `{plural}_history` and the
 detail view's card, and prints this.

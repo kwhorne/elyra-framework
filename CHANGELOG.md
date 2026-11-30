@@ -11,6 +11,20 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **A value put back from the history** (`elyra-db`, `@elyra/ui`, `rata
+  make:resource`, the Laravel package, RFC 0091).
+  `Model::query().put_back(&db, id, line, fields)` writes a line's fields
+  back to their values from before it, and `put_back_batch(&db, batch)`
+  does each of a batch's rows, under one new batch. A field someone
+  changed after the line is left as it is, and the answer says who.
+  Putting back is a change of its own, with `put_back` on its line.
+  `<History onputback onputbackbatch>` has *Put back* on a change, *Put
+  back all* and *Put back on all 340*, each asked first.
+  `make:resource --history` writes `{plural}_put_back` and
+  `{plural}_put_back_batch` with the `update` ability. Over Laravel,
+  `Route::elyraHistory()` answers both through the `update` policy.
+  Tested against a real Laravel app in CI.
+
 - **The app's activity** (`elyra-db`, `@elyra/ui`, `rata make:activity`,
   the Laravel package, RFC 0090). Every record's history in one place:
   `history::activity` reads the lines across models, filtered by who,
