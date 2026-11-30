@@ -78,7 +78,7 @@ the app's models with history ([Resources](../resources.md#the-apps-activity)).
 | `batch` | `(id: string) => Promise<Line[]>` | — | A batch's lines: `activity_batch`. Without it, a batch doesn't open. |
 | `users` | `() => Promise<{ id, name }[]>` | — | Who wrote lines: `activity_users`. Without it, no *Who* filter. |
 | `href` | `(model: string, record: string) => string` | — | A record's link. |
-| `filter` | `{ user?, model?, action?, when? }` | `{}` | The filters, bindable. `when` is `today`, `week` or `month`. |
+| `filter` (bindable) | `{ user?, model?, action?, when? }` | `{}` | The filters. `when` is `today`, `week` or `month`. |
 | `pageSize` | `number` | `25` | A page's size: a page as long as this has more after it. |
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes. |
 | `labels` | `object` | `{}` | Its words, translated. |
