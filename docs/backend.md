@@ -213,6 +213,25 @@ Each row is found through the query and asked its policy (`ability`,
 each with `delete()` (soft deletes, events and observers as usual). The
 answer is `{ "deleted": 338, "failed": { "12": "This invoice is locked." } }`.
 
+## The trash
+
+For a model with `SoftDeletes`, `elyraList`'s `'trashed' => true` answers
+the trash's `trashed=only` (and `with`), and the package restores:
+
+```php
+Route::post('invoices/restore', [InvoiceController::class, 'restoreMany']); // before the resource
+
+public function restoreMany(Request $request)
+{
+    return Invoice::query()->elyraRestoreMany($request);
+}
+```
+
+Each deleted row is found through the query and asked its `restore`
+policy; the ones that pass are restored in one transaction. A key that
+isn't deleted is in `failed` ("Not deleted."). The answer is `{
+"restored": 2, "failed": {} }` ([RFC 0088](proposals/0088-the-trash.md)).
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

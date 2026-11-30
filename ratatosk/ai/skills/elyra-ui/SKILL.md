@@ -89,7 +89,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   [{ keys: "Mod+N", label: "New invoice" }])` (or a command's `keys`)
   rather than writing a help page of keys. `ondeletemany={(ids) =>
   api.x_destroy_many(ids)}` gives the selection a *Delete* (asked once,
-  sent in chunks); don't write a `bulk` delete.
+  sent in chunks); don't write a `bulk` delete. For soft deletes, add
+  `onrestoremany={(ids) => api.x_restore_many(ids)}`: the Views menu gets
+  *Trash*, and a delete is undone with ⌘Z.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

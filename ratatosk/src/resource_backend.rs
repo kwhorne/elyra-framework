@@ -199,7 +199,7 @@ pub struct {ty}Query {{
     /// A field to group the page by, from the controller's `groups`: the
     /// page's `groups` say each one's count and totals (RFC 0074).
     pub group: Option<String>,
-{filters_field}}}
+{trashed_field}{filters_field}}}
 {filters_struct}
 /// What a form may set. Every field is optional *here*; the server's rules say
 /// what's required, and a missing one comes back as its message.
@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -392,6 +392,46 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
         patch_types = crate::make_resource::patch_types(m, n),
         can_update_many = attr("update", false, None),
+        trashed_field = if m.soft_deletes {
+            "    /// The trash (RFC 0088): `\"with\"` the deleted rows too, `\"only\"` them;\n    /// `elyraList` takes it with `'trashed' => true`.\n    pub trashed: Option<String>,\n"
+        } else {
+            ""
+        },
+        restore_many = if m.soft_deletes {
+            format!(
+                r#"/// What [`{p}_restore_many`] did: how many rows it restored, and the
+/// ones it didn't, with why, by `id`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, specta::Type)]
+pub struct {ty}RestoreMany {{
+    pub restored: u64,
+    pub failed: std::collections::BTreeMap<i64, String>,
+}}
+
+/// Restore many deleted {human}s (RFC 0088): `POST {{PATH}}/restore` with
+/// their ids; the server checks each row's policy.
+{can}
+pub async fn {p}_restore_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}RestoreMany> {{
+    #[derive(Serialize)]
+    struct Body<'a> {{
+        ids: &'a [i64],
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/restore"))
+        .body(&Body {{ ids: &ids }})
+        .json()
+        .await?)
+}}
+
+"#,
+                p = n.plural,
+                ty = n.ty,
+                human = n.human,
+                can = attr("update", false, None),
+            )
+        } else {
+            String::new()
+        },
         given_values = m
             .editable
             .iter()

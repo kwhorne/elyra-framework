@@ -848,6 +848,27 @@ past 20 rows.
   the rest.
 - **No undo:** a delete isn't a step for ⌘Z.
 
+## The trash
+
+For a list whose rows are deleted softly, `trash` (or `onrestoremany`)
+gives the Views menu *Trash* ([RFC 0088](../proposals/0088-the-trash.md)):
+`query.trashed = "only"`, the deleted rows, with when (*Deleted*).
+
+```svelte
+<Table page={list} bind:query select softDeletes
+  ondeletemany={(ids) => api.invoices_destroy_many(ids)}
+  onrestoremany={(ids) => api.invoices_restore_many(ids)} />
+```
+
+- **In the trash** the table is read-only (no grid, no new row), a callout
+  says what it is, and the selection bar has *Restore*: without a
+  question, 500 keys a call; the restored leave the trash.
+- **Another view, or *All*,** leaves it. A plain array's table keeps the
+  rows with `deleted_at` in the trash and the rest out of it.
+- **A delete is undone:** with `onrestoremany`, the selection's *Delete*
+  is a step for ⌘Z (the rows restored) and ⇧⌘Z (deleted again); its
+  toast says so.
+
 ## A new row
 
 With `oncreate`, an edited table has an empty row at its end, typed into

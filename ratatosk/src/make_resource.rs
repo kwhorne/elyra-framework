@@ -1057,7 +1057,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{downloads}    ]
+{restore_many_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1069,6 +1069,11 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
 }}
 "#,
         ty = n.ty,
+        restore_many_command = if m.soft_deletes {
+            format!("        {}_restore_many,\n", n.plural)
+        } else {
+            String::new()
+        },
         downloads = m
             .editable
             .iter()
@@ -1315,7 +1320,7 @@ pub struct {ty}Query {{
     pub per_page: Option<i64>,
     /// A column from `SORTABLE` to group the page by (RFC 0074).
     pub group: Option<String>,
-{filters_field}}}
+{trashed_field}{filters_field}}}
 {filters_struct}
 /// What a form may set — no `{pk}` and no timestamps, so a request can't set
 /// them. Every field is optional *here* so that a missing one comes back as a
@@ -1373,7 +1378,7 @@ pub async fn {p}_index(ctx: Ctx, query: {ty}Query) -> Result<Page<{ty}>> {{
     let search = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let rows = {ty}::query()
         .when_some(search, |q, term| q.or_where_like(SEARCHABLE, format!("%{{term}}%")));
-{filters_apply}    let rows = if query.direction.as_deref() == Some("desc") {{
+{trashed_apply}{filters_apply}    let rows = if query.direction.as_deref() == Some("desc") {{
         rows.order_by_desc(sort)
     }} else {{
         rows.order_by(sort)
@@ -1474,7 +1479,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     }}
     Ok({ty}DestroyMany {{ deleted, failed }})
 }}
-
+{restore_many}
 async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     {ty}::find(db, id)
         .await?
@@ -1494,6 +1499,25 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
         can_create = attr("create", false, Some(format!("/{p}/{{result.{pk}}}"))),
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
         can_delete = attr("delete", false, None),
+        trashed_field = if m.soft_deletes {
+            "    /// The trash (RFC 0088): `\"with\"` the deleted rows too, `\"only\"` them.\n    pub trashed: Option<String>,\n"
+        } else {
+            ""
+        },
+        trashed_apply = if m.soft_deletes {
+            "    // The trash (RFC 0088): the deleted with the rest, or alone.\n    \
+             let rows = match query.trashed.as_deref() {\n        \
+             Some(\"only\") => rows.only_trashed(),\n        \
+             Some(\"with\") => rows.with_trashed(),\n        \
+             _ => rows,\n    };\n"
+        } else {
+            ""
+        },
+        restore_many = if m.soft_deletes {
+            render_restore_many(m, n, &attr("update", false, None))
+        } else {
+            String::new()
+        },
         soft_note = if m.soft_deletes {
             ", softly: `with_trashed()` still reaches them"
         } else {
@@ -1504,6 +1528,63 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
         } else {
             "delete"
         },
+    )
+}
+
+/// `{p}_restore_many` (RFC 0088), for a model with `soft_deletes`: the
+/// deleted among the ids restored in one statement.
+fn render_restore_many(m: &ModelInfo, n: &Names, can_update: &str) -> String {
+    let ty = &n.ty;
+    let p = &n.plural;
+    let var = &n.module;
+    let human = &n.human;
+    let pk = &m.pk;
+    format!(
+        r#"
+/// What [`{p}_restore_many`] did: how many rows it restored, and the ones it
+/// didn't, with why, by `{pk}`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, specta::Type)]
+pub struct {ty}RestoreMany {{
+    pub restored: u64,
+    pub failed: std::collections::BTreeMap<i64, String>,
+}}
+
+/// Restore many deleted {human}s (RFC 0088): the ones in the trash among
+/// `ids`, in one statement; one that isn't deleted is in `failed`.
+{can_update}
+pub async fn {p}_restore_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}RestoreMany> {{
+    let db = ctx.get::<Database>();
+    let mut found = Vec::new();
+    let mut failed = std::collections::BTreeMap::new();
+    for id in ids {{
+        let trashed = {ty}::query()
+            .only_trashed()
+            .where_eq("{pk}", id)
+            .first(&db)
+            .await?;
+        if trashed.is_some() {{
+            found.push(id);
+        }} else {{
+            failed.insert(id, format!("{human} {{id}} isn't deleted"));
+        }}
+    }}
+    let restored = if found.is_empty() {{
+        0
+    }} else {{
+        {ty}::query()
+            .only_trashed()
+            .where_in("{pk}", found.clone())
+            .restore(&db)
+            .await?
+    }};
+    for id in found {{
+        if let Some({var}) = {ty}::find(&db, id).await? {{
+            ctx.dispatch({ty}Updated {{ {var} }}).await?;
+        }}
+    }}
+    Ok({ty}RestoreMany {{ restored, failed }})
+}}
+"#
     )
 }
 
@@ -2957,6 +3038,36 @@ pub struct Customer {
             .unwrap()
             .view = None;
         assert!(!render_commands(&m, &names("Customer"), true).contains("team_id: Option<Vec"));
+    }
+
+    #[test]
+    fn a_soft_deleting_resource_has_a_trash() {
+        // RFC 0088: the index's `trashed`, and the deleted restored.
+        let m = customer();
+        assert!(m.soft_deletes);
+        let src = render_commands(&m, &names("Customer"), true);
+        for needle in [
+            "    pub trashed: Option<String>,\n",
+            "        Some(\"only\") => rows.only_trashed(),\n",
+            "#[command(can = \"customers.update\")]\npub async fn customers_restore_many(ctx: Ctx, ids: Vec<i64>) -> Result<CustomerRestoreMany> {",
+            "            .only_trashed()\n            .where_in(\"id\", found.clone())\n            .restore(&db)\n",
+        ] {
+            assert!(src.contains(needle), "missing {needle:?} in:\n{src}");
+        }
+        let backend = crate::resource_backend::render_commands(
+            &m,
+            &names("Customer"),
+            true,
+            "/api/customers",
+        );
+        assert!(
+            backend.contains(".post(format!(\"{PATH}/restore\"))"),
+            "{backend}"
+        );
+        assert!(
+            backend.contains("    pub trashed: Option<String>,\n"),
+            "{backend}"
+        );
     }
 
     #[test]

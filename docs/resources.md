@@ -258,6 +258,10 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   backend it's `DELETE /api/{plural}` with `{ ids }`, answered by the
   package's `elyraDestroyMany`. A list with `select` gives it to the table
   as `ondeletemany`.
+- A model with `soft_deletes` has a trash ([RFC 0088](proposals/0088-the-trash.md)):
+  the index's `trashed` (`"with"`, `"only"`) and `{plural}_restore_many(ids)`;
+  over a backend, `trashed` sent to `elyraList` and `POST
+  /api/{plural}/restore`, answered by `elyraRestoreMany`.
 
 ## On a model you already have
 
