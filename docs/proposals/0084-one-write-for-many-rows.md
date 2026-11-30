@@ -1,6 +1,6 @@
 # RFC 0084 — One write for many rows: a column set for thousands in a request
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 
