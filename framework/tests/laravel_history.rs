@@ -89,7 +89,10 @@ fn app(url: &str) -> TestApp {
 }
 
 fn actions(lines: &[Value]) -> Vec<&str> {
-    lines.iter().map(|l| l["action"].as_str().unwrap()).collect()
+    lines
+        .iter()
+        .map(|l| l["action"].as_str().unwrap())
+        .collect()
 }
 
 #[tokio::test]
@@ -130,7 +133,10 @@ async fn a_customers_history_over_laravel() {
         )
         .await;
     let set: Value = ada
-        .invoke_ok("customers_update_many", (ids.clone(), json!({ "credit": 50 })))
+        .invoke_ok(
+            "customers_update_many",
+            (ids.clone(), json!({ "credit": 50 })),
+        )
         .await;
     assert_eq!(set["updated"], 2, "{set}");
     let _: Value = ada.invoke_ok("customers_destroy_many", (vec![a],)).await;
@@ -148,7 +154,11 @@ async fn a_customers_history_over_laravel() {
     }
 
     // The set: its change, and the batch it shares with B's line.
-    assert_eq!(lines[2]["changes"], json!({ "credit": [0, 50] }), "{lines:#?}");
+    assert_eq!(
+        lines[2]["changes"],
+        json!({ "credit": [0, 50] }),
+        "{lines:#?}"
+    );
     assert_eq!(lines[2]["batch_size"], 2);
     let batch = lines[2]["batch"].as_str().unwrap().to_string();
     let of_b: Vec<Value> = ada.invoke_ok("customers_history", (b, None::<i64>)).await;
