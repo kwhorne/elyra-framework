@@ -12,9 +12,9 @@ before)` answers them a page at a time.
 
   const now = Math.floor(Date.now() / 1000);
   const lines = [
-    { id: 4, at: now - 120, user: { id: "7", name: "Ada" }, action: "updated", changes: { status: ["open", "paid"] }, batch: "b1", batchSize: 340 },
-    { id: 3, at: now - 3 * 3600, user: { id: "9", name: "Grace" }, action: "updated", changes: { amount: [12000, 12400], due: [null, "2026-12-05"] }, batch: null, batchSize: null },
-    { id: 1, at: now - 3 * 86400, user: null, action: "created", changes: { number: [null, "2041"] }, batch: null, batchSize: null },
+    { id: 4, at: now - 120, user: { id: "7", name: "Ada" }, action: "updated", changes: { status: ["open", "paid"] }, batch: "b1", batch_size: 340 },
+    { id: 3, at: now - 3 * 3600, user: { id: "9", name: "Grace" }, action: "updated", changes: { amount: [12000, 12400], due: [null, "2026-12-05"] }, batch: null, batch_size: null },
+    { id: 1, at: now - 3 * 86400, user: null, action: "created", changes: { number: [null, "2041"] }, batch: null, batch_size: null },
   ];
 
   // In an app, the command: `(before) => api.invoices_history(id, before)`.
@@ -34,6 +34,9 @@ before)` answers them a page at a time.
   ([a related record](table.md#a-related-record)), so its keys read as
   names.
 - *Show more* fetches the next page, `of(lastId)`.
+- **`watch`** (the record, from its live query) reads the newest page
+  again when it changes: a write, here or on another machine, shows at
+  once.
 
 ## Accessibility
 
@@ -50,6 +53,7 @@ before)` answers them a page at a time.
 | `fields` | `Record<string, string>` | `{}` | A field's label, by its key. |
 | `refs` | `Record<string, Ref>` | `{}` | A related field's `ref`, for its names. |
 | `pageSize` | `number` | `25` | A page's size: a page as long as this has more after it. |
+| `watch` | `unknown` | — | Reads the newest page again whenever it changes: the record, so a write shows at once. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 

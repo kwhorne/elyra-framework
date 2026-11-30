@@ -4,6 +4,7 @@
   newest), as `{p}_history(id, before)` answers them; `fields` names a key
   ("status" → "Status"), and `refs` gives a related field its `ref`
   (RFC 0082), so its keys read as names. *Show more* fetches the next page.
+  `watch` (the record, say) reads the newest again whenever it changes.
 -->
 <script>
   import { useAppLocale, useWords } from "./internal/words.js";
@@ -11,7 +12,7 @@
   import Button from "./Button.svelte";
   import Spinner from "./Spinner.svelte";
 
-  let { of, fields = {}, refs = {}, pageSize = 25, labels = {}, class: className = "", ...rest } = $props();
+  let { of, fields = {}, refs = {}, pageSize = 25, watch, labels = {}, class: className = "", ...rest } = $props();
 
   const words = useWords("history", () => labels);
   const appLocale = useAppLocale();
@@ -39,10 +40,23 @@
     }
   }
 
-  // The newest, again whenever the source changes.
+  // The newest, again whenever the source is another one.
+  let source = null;
   $effect(() => {
-    void of;
+    if (of === source) return;
+    source = of;
     lines = [];
+    void fetchPage(null);
+  });
+
+  // The record written (`watch` changed): the newest page again, in place.
+  let watched = false;
+  $effect(() => {
+    void watch;
+    if (!watched) {
+      watched = true;
+      return;
+    }
     void fetchPage(null);
   });
 
@@ -106,7 +120,7 @@
           {:else if line.action === "deleted"}{words.deleted(who(line))}
           {:else if line.action === "restored"}{words.restored(who(line))}
           {:else}{words.updated(who(line))}{/if}
-          {#if line.batch && line.batchSize > 1}<span class="batch">{words.batch(line.batchSize - 1)}</span>{/if}
+          {#if line.batch && line.batch_size > 1}<span class="batch">{words.batch(line.batch_size - 1)}</span>{/if}
           <time datetime={new Date(line.at * 1000).toISOString()} title={exact(line.at)}>{when(line.at)}</time>
         </p>
         {#if line.action !== "created" && changes.length}

@@ -3144,7 +3144,7 @@ pub struct Customer {
         );
         let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
         let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
-        assert!(show.contains("<History of={(before) => api.customers_history(id, before)} fields={{ name: \"Name\""), "{show}");
+        assert!(show.contains("<History of={(before) => api.customers_history(id, before)} watch={record} fields={{ name: \"Name\""), "{show}");
         assert!(
             show.contains("import { Button, Callout, Card, History, Spinner }"),
             "{show}"

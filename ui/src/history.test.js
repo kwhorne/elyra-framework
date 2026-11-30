@@ -10,13 +10,13 @@ const settle = async () => {
   await tick();
 };
 const now = Math.floor(Date.now() / 1000);
-const line = (id, more) => ({ id, at: now - 3600, user: { id: "7", name: "Ada" }, action: "updated", changes: {}, batch: null, batchSize: null, ...more });
+const line = (id, more) => ({ id, at: now - 3600, user: { id: "7", name: "Ada" }, action: "updated", changes: {}, batch: null, batch_size: null, ...more });
 const items = () => [...document.querySelectorAll(".elyra-history > ol > li")].map((li) => li.textContent.replace(/\s+/g, " ").trim());
 
 describe("History", () => {
   it("says who changed what, field by field, and a batch's others", async () => {
     const of = vi.fn(async () => [
-      line(3, { changes: { status: ["open", "paid"], due: [null, "2026-12-05"], note: ["Call", null] }, batch: "b", batchSize: 340 }),
+      line(3, { changes: { status: ["open", "paid"], due: [null, "2026-12-05"], note: ["Call", null] }, batch: "b", batch_size: 340 }),
       line(1, { user: null, action: "created", changes: { number: [null, "2041"] } }),
     ]);
     render(History, { of, fields: { status: "Status", due: "Due" } });
@@ -48,6 +48,20 @@ describe("History", () => {
     expect(of).toHaveBeenLastCalledWith(4);
     expect(items()).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("reads the newest again when what it watches changes", async () => {
+    let newest = [line(5)];
+    const of = vi.fn(async () => newest);
+    const { rerender } = render(History, { of, watch: { status: "open" } });
+    await settle();
+    expect(of).toHaveBeenCalledTimes(1);
+    newest = [line(6, { changes: { status: ["open", "paid"] } }), line(5)];
+    await rerender({ watch: { status: "paid" } });
+    await settle();
+    expect(of).toHaveBeenCalledTimes(2);
+    expect(of).toHaveBeenLastCalledWith(null);
+    expect(items()).toHaveLength(2);
   });
 
   it("says when there's nothing, and when it fails", async () => {
