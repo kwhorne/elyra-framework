@@ -1,6 +1,6 @@
 # RFC 0077 — Every match selected: a paged list's selection
 
-**Status:** implemented (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0073](0073-every-row-out.md) and [RFC 0067](0067-totals.md) · see [Decisions](#decisions)
 
 ## Summary
 
