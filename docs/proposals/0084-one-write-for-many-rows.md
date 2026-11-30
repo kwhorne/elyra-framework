@@ -1,6 +1,6 @@
 # RFC 0084 — One write for many rows: a column set for thousands in a request
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -139,6 +139,16 @@ onsetmany?: (ids: Key[], values: Record<string, unknown>) =>
 4. **`make:resource` writes it by default?** *Recommendation:* yes, with
    `--inline`: the list that sets columns is the one that edits them.
    Without it, nothing changes.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Only *Set*** (and ⌘Enter on a selection) goes through `onsetmany`;
+   a paste and a fill stay a row at a time.
+2. **The ability is checked per row**, as `_update` does.
+3. **Chunks of 500 keys**, one call at a time.
+4. **`make:resource` writes it with `--inline`.**
 
 ## Not in this RFC
 
