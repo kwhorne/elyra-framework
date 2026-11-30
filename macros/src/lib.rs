@@ -338,6 +338,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
     // A record's history (RFC 0089): each write a line in `_elyra_history`.
     let mut history = false;
     let mut no_history: Vec<String> = Vec::new();
+    // The field a line names its record by (RFC 0090).
+    let mut history_title: Option<LitStr> = None;
     let mut global_scopes: Vec<syn::Path> = Vec::new();
     let mut relations: Vec<Relation> = Vec::new();
     for attr in &input.attrs {
@@ -364,12 +366,14 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 soft_deletes = true;
             } else if meta.path.is_ident("history") {
                 history = true;
+            } else if meta.path.is_ident("title") {
+                history_title = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("global_scope") {
                 global_scopes.push(meta.value()?.parse()?);
             } else {
                 return Err(meta.error(
                     "unknown #[model] option; expected `table`, `timestamps`, `soft_deletes`, \
-                     `history`, `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
+                     `history`, `title`, `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
                      `belongs_to_many`)",
                 ));
             }
@@ -1386,6 +1390,31 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     }
+    // The field a line names its record by (RFC 0090): `title = ".."`, else
+    // a `name`, `title` or `number` field.
+    let title_field: Option<String> = match &history_title {
+        Some(lit) => {
+            if !history {
+                return syn::Error::new_spanned(lit, "`title` is the history's: add `history`")
+                    .to_compile_error()
+                    .into();
+            }
+            if !infos.iter().any(|f| f.ident == lit.value()) {
+                return syn::Error::new_spanned(lit, "`title` must name a field of the model")
+                    .to_compile_error()
+                    .into();
+            }
+            Some(lit.value())
+        }
+        None => ["name", "title", "number"]
+            .iter()
+            .find(|n| infos.iter().any(|f| f.ident == **n))
+            .map(|n| n.to_string()),
+    };
+    let history_title_const = match title_field.as_deref().filter(|_| history) {
+        Some(t) => quote! { ::std::option::Option::Some(#t) },
+        None => quote! { ::std::option::Option::None },
+    };
     // A record's history (RFC 0089): the row as JSON, and a line after each write.
     let (history_json, history_created, history_before, history_updated, history_deleted) =
         if history {
@@ -1400,7 +1429,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                         let __after = <Self as ::elyra::db::model::Model>::history_json(self);
                         let __key = ::elyra::db::history::key_of(__after.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
                         let __changes = ::elyra::db::history::changes(::std::option::Option::None, __after.as_ref(), <Self as ::elyra::db::model::Model>::NO_HISTORY);
-                        ::elyra::db::history::record(__db, #table, &__key, "created", __changes, ::std::option::Option::None).await?;
+                        let __title = ::elyra::db::history::title_of(__after.as_ref(), <Self as ::elyra::db::model::Model>::HISTORY_TITLE);
+                        ::elyra::db::history::record(__db, #table, &__key, __title, "created", __changes, ::std::option::Option::None).await?;
                     }
                 },
                 quote! {
@@ -1413,7 +1443,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                         let __changes = ::elyra::db::history::changes(__before.as_ref(), __after.as_ref(), <Self as ::elyra::db::model::Model>::NO_HISTORY);
                         if !__changes.is_empty() {
                             let __key = ::elyra::db::history::key_of(__after.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
-                            ::elyra::db::history::record(__db, #table, &__key, "updated", __changes, ::std::option::Option::None).await?;
+                            let __title = ::elyra::db::history::title_of(__after.as_ref(), <Self as ::elyra::db::model::Model>::HISTORY_TITLE);
+                            ::elyra::db::history::record(__db, #table, &__key, __title, "updated", __changes, ::std::option::Option::None).await?;
                         }
                     }
                 },
@@ -1421,7 +1452,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                     {
                         let __was = <Self as ::elyra::db::model::Model>::history_json(self);
                         let __key = ::elyra::db::history::key_of(__was.as_ref().unwrap_or(&::elyra::db::serde_json::Value::Null), <Self as ::elyra::db::model::Model>::KEY);
-                        ::elyra::db::history::record(__db, #table, &__key, "deleted", ::std::default::Default::default(), ::std::option::Option::None).await?;
+                        let __title = ::elyra::db::history::title_of(__was.as_ref(), <Self as ::elyra::db::model::Model>::HISTORY_TITLE);
+                        ::elyra::db::history::record(__db, #table, &__key, __title, "deleted", ::std::default::Default::default(), ::std::option::Option::None).await?;
                     }
                 },
             )
@@ -1439,6 +1471,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
             const SOFT_DELETE: ::std::option::Option<&'static str> = #soft_delete_col;
             const HISTORY: bool = #history;
             const NO_HISTORY: &'static [&'static str] = &[ #(#no_history),* ];
+            const HISTORY_TITLE: ::std::option::Option<&'static str> = #history_title_const;
             #history_json
 
             fn from_row(__row: &::elyra::db::sqlx::any::AnyRow) -> ::elyra::db::Result<Self> {

@@ -11,6 +11,20 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **The app's activity** (`elyra-db`, `@elyra/ui`, `rata make:activity`,
+  the Laravel package, RFC 0090). Every record's history in one place:
+  `history::activity` reads the lines across models, filtered by who,
+  what and when, a batch as one line (`history::batch` has its rows,
+  `history::users` who wrote them). A line now names its record: `model`,
+  `record`, and `title` from the record's `name`, `title` or `number`
+  field (or `#[model(history, title = "..")]`), so a deleted one still
+  reads. `<Activity of models batch users href>` shows them by day, with
+  filters and a batch that opens to its records. `rata make:activity`
+  writes the commands, each model only for a user who may view it
+  (`elyra::security::may`), and an `#/activity` page; over Laravel,
+  `Route::elyraActivity([...])` through each model's `viewAny`, and
+  `$historyTitle`. Tested against a real Laravel app in CI.
+
 - **A record's history** (`elyra-db`, `@elyra/ui`, `rata make:resource`,
   the Laravel package, RFC 0089). `#[model(history)]` keeps who changed
   what, and when: each create, update, delete and restore through the

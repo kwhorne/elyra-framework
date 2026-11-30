@@ -7,6 +7,7 @@ use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
 use Elyra\Backend\Events\AbilitiesChanged;
 use Elyra\Backend\Http\Controllers\AbilitiesController;
+use Elyra\Backend\Http\Controllers\ActivityController;
 use Elyra\Backend\Http\Controllers\AssistantController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\HistoryController;
@@ -166,6 +167,21 @@ class ElyraBackendServiceProvider extends ServiceProvider
             foreach ($models as $resource => $model) {
                 Route::get('/'.trim($resource, '/').'/{id}/history', fn (Request $request, string $id) => HistoryController::answer($request, $model, $id));
             }
+        });
+
+        /*
+         * GET /elyra/activity, /elyra/activity/batches/{batch} and
+         * /elyra/activity/users (RFC 0090): every record's history in one
+         * place, for the models named, each only for a user its `viewAny`
+         * lets list them. Inside `auth:sanctum`:
+         *
+         *     Route::elyraActivity(['invoices' => Invoice::class, 'customers' => Customer::class]);
+         */
+        Route::macro('elyraActivity', function (array $models) {
+            Route::get('/elyra/activity', fn (Request $request) => ActivityController::index($request, $models));
+            Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
+            Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
+                ->where('batch', '[A-Za-z0-9-]+');
         });
 
         Route::macro('elyraAbilities', function () {

@@ -32,11 +32,12 @@ final class History
 
     /**
      * Run `$write` with its lines under one batch id, saying it touches
-     * `$size` rows. A batch inside a batch is the outer one.
+     * `$size` rows. A batch inside a batch is the outer one; one row is
+     * no batch, as in the model layer.
      */
     public static function batch(int $size, Closure $write): mixed
     {
-        if (self::$batch !== null) {
+        if (self::$batch !== null || $size < 2) {
             return $write();
         }
         self::$batch = [(string) Str::uuid(), $size];
@@ -76,9 +77,12 @@ final class History
         }
 
         $user = auth()->user();
+        $title = method_exists($model, 'historyTitle') ? $model->historyTitle() : null;
+        $titleValue = $title === null ? null : self::plain($model->getAttribute($title));
         DB::table(self::TABLE)->insert([
             'model' => $model->getTable(),
             'record' => (string) $model->getKey(),
+            'title' => $titleValue === null ? null : mb_substr((string) $titleValue, 0, 255),
             'action' => $action,
             'changes' => json_encode((object) $changes),
             'user_id' => $user ? (string) $user->getAuthIdentifier() : null,
@@ -95,15 +99,78 @@ final class History
      */
     public static function lines(string $table, string $record, ?int $before = null, int $limit = 25): array
     {
-        return DB::table(self::TABLE)
+        return self::read(DB::table(self::TABLE)
             ->where('model', $table)
             ->where('record', $record)
             ->when($before !== null, fn ($q) => $q->where('id', '<', $before))
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get()
+            ->limit($limit));
+    }
+
+    /**
+     * The lines across records (RFC 0090), newest first: of `$filter`'s
+     * `models` (none is no lines), by its `user`, `actions`, `since` and
+     * `until`. A batch is one line, its newest, with `batch_size`.
+     */
+    public static function activity(array $filter, ?int $before = null, int $limit = 25): array
+    {
+        $models = $filter['models'] ?? [];
+        if ($models === []) {
+            return [];
+        }
+
+        return self::read(DB::table(self::TABLE)
+            ->whereIn('model', $models)
+            ->when(($filter['user'] ?? null) !== null, fn ($q) => $q->where('user_id', (string) $filter['user']))
+            ->when(($filter['actions'] ?? []) !== [], fn ($q) => $q->whereIn('action', $filter['actions']))
+            ->when(($filter['since'] ?? null) !== null, fn ($q) => $q->where('at', '>=', (int) $filter['since']))
+            ->when(($filter['until'] ?? null) !== null, fn ($q) => $q->where('at', '<', (int) $filter['until']))
+            ->when($before !== null, fn ($q) => $q->where('id', '<', $before))
+            ->where(fn ($q) => $q->whereNull('batch')->orWhereIn('id', DB::table(self::TABLE)
+                ->whereNotNull('batch')->groupBy('batch')->selectRaw('MAX(id)')))
+            ->orderByDesc('id')
+            ->limit($limit));
+    }
+
+    /** A batch's lines of these models, in the order written; `$after` a line's id. */
+    public static function batchLines(string $batch, array $models, ?int $after = null, int $limit = 1000): array
+    {
+        return self::read(DB::table(self::TABLE)
+            ->where('batch', $batch)
+            ->whereIn('model', $models)
+            ->when($after !== null, fn ($q) => $q->where('id', '>', $after))
+            ->orderBy('id')
+            ->limit($limit));
+    }
+
+    /** The users who wrote lines of these models, each once, by their newest name. */
+    public static function users(array $models): array
+    {
+        if ($models === []) {
+            return [];
+        }
+
+        return DB::table(self::TABLE)
+            ->whereIn('id', DB::table(self::TABLE)
+                ->whereNotNull('user_name')
+                ->whereIn('model', $models)
+                ->groupBy('user_id')
+                ->selectRaw('MAX(id)'))
+            ->orderBy('user_name')
+            ->get(['user_id', 'user_name'])
+            ->map(fn ($row) => ['id' => $row->user_id, 'name' => (string) $row->user_name])
+            ->all();
+    }
+
+    /** The lines a query selects, as the desktop's `Line` reads them. */
+    private static function read($query): array
+    {
+        return $query->get()
             ->map(fn ($row) => [
                 'id' => (int) $row->id,
+                'model' => $row->model,
+                'record' => $row->record,
+                'title' => $row->title,
                 'at' => (int) $row->at,
                 'user' => $row->user_name === null && $row->user_id === null
                     ? null

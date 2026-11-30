@@ -18,6 +18,7 @@ mod documents;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod icon;
 mod make;
+mod make_activity;
 mod make_notifications;
 mod make_resource;
 mod make_ui;
@@ -79,6 +80,8 @@ COMMANDS:
                               [--inline]  the list's cells edited where they are
     make:notifications      The page for Laravel's notifications, and Laravel's side
                               [--dry-run] [--force]
+    make:activity           Every record's history in one place, an #/activity page
+                              [--backend /api/elyra/activity] [--dry-run] [--force]
     make:ui <Component>     Copy one of @elyra/ui's components into the app, to change
                               [--force] [--list]
     mcp inspect [--json]    The MCP tools the app exposes to AI agents
@@ -122,6 +125,7 @@ fn main() {
         "make:model" => run(make::model),
         "make:resource" => run(make_resource::make_resource),
         "make:notifications" => run(make_notifications::make_notifications),
+        "make:activity" => run(make_activity::make_activity),
         "make:ui" => run(make_ui::make_ui),
         "mcp" => run(mcp),
         "assistant" => run(assistant),

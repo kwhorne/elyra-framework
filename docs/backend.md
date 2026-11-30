@@ -276,6 +276,35 @@ Route::elyraHistory(['invoices' => Invoice::class]);
 `make:resource --backend --history` writes `{plural}_history` and the
 detail view's card, and prints this.
 
+### The app's activity
+
+Every record's history in one place ([RFC 0090](proposals/0090-the-apps-activity.md)):
+
+```php
+// routes/api.php, inside auth:sanctum
+Route::elyraActivity([
+    'invoices' => Invoice::class,
+    'customers' => Customer::class,
+]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/activity` | the lines, newest first, 25 a page, a batch as one: `models[]`, `user`, `actions[]`, `since`, `until`, `before` |
+| `GET /elyra/activity/batches/{batch}` | a batch's lines, in order |
+| `GET /elyra/activity/users` | who wrote the lines the user may see |
+
+Each model only for a user its policy's `viewAny` lets list them; a line's
+`model` is its resource's name, as the route names it. A line's `title` is
+the record's `name`, `title` or `number`, or `$historyTitle`'s attribute:
+
+```php
+protected $historyTitle = 'reference';
+```
+
+`rata make:activity --backend /api/elyra/activity` writes the commands
+and the page, and prints the route.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

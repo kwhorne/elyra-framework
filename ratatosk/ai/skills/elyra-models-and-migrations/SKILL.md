@@ -38,6 +38,10 @@ struct Post {
   `#[model(no_history)]` on a field (a token, a hash) leaves it out, and
   `elyra::db::history::lines(&db, Post::TABLE, &id.to_string(), None, 25)`
   reads them. Don't write an `_audit` table or log changes by hand.
+  `title = "number"` names the record in each line (default: a `name`,
+  `title` or `number` field); `history::activity(&db, &filter, before,
+  25)` reads across records (RFC 0090), `elyra::security::may(&ctx,
+  "x.view")` checks an ability as a command would.
 - Relations: `has_many`, `has_one`, `belongs_to`, `belongs_to_many` on the
   struct (lazy accessor + `load_<name>` for a batch) or on a field
   (`with_<field>` hydrates). Avoid N+1: load in batches.

@@ -18,6 +18,8 @@ return new class extends Migration
             // The model's table and the record's key.
             $table->string('model', 100);
             $table->string('record', 100);
+            // The record's title then (RFC 0090), so a deleted one reads.
+            $table->string('title')->nullable();
             $table->string('action', 20);
             // `{ field: [before, after] }`.
             $table->json('changes');
@@ -31,6 +33,7 @@ return new class extends Migration
             $table->unsignedBigInteger('at');
             $table->index(['model', 'record']);
             $table->index('at');
+            $table->index('batch');
         });
     }
 

@@ -189,3 +189,177 @@ async fn prune_takes_the_old_lines_away() {
         .unwrap()
         .is_empty());
 }
+
+#[derive(Model, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[model(table = "notes", history, title = "heading")]
+struct Note {
+    id: i64,
+    heading: String,
+    body: String,
+}
+
+async fn with_notes(db: &Database) {
+    sqlx::raw_sql(
+        "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, heading TEXT NOT NULL, body TEXT NOT NULL)",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_line_names_its_record() {
+    let db = db("title").await;
+    // `number` by default; a deleted record's line still has it.
+    let mut a = invoice("A-7");
+    a.insert(&db).await.unwrap();
+    a.number = "A-8".into();
+    a.update(&db).await.unwrap();
+    Invoice::query()
+        .where_eq("id", a.id)
+        .delete(&db)
+        .await
+        .unwrap();
+    let lines = history::lines(&db, "invoices", &a.id.to_string(), None, 25)
+        .await
+        .unwrap();
+    let titles: Vec<_> = lines.iter().map(|l| l.title.as_deref()).collect();
+    assert_eq!(titles, [Some("A-8"), Some("A-8"), Some("A-7")]);
+    assert_eq!(lines[0].model, "invoices");
+    assert_eq!(lines[0].record, a.id.to_string());
+
+    // `title = "heading"`, named.
+    with_notes(&db).await;
+    let mut n = Note {
+        id: 0,
+        heading: "Call back".into(),
+        body: "".into(),
+    };
+    n.insert(&db).await.unwrap();
+    let line = &history::lines(&db, "notes", &n.id.to_string(), None, 1)
+        .await
+        .unwrap()[0];
+    assert_eq!(line.title.as_deref(), Some("Call back"));
+}
+
+#[tokio::test]
+async fn the_activity_across_records() {
+    let db = db("activity").await;
+    with_notes(&db).await;
+    let ada = Actor {
+        id: Some("7".into()),
+        name: "Ada".into(),
+    };
+    let grace = Actor {
+        id: Some("9".into()),
+        name: "Grace".into(),
+    };
+    let mut ids = Vec::new();
+    for n in ["D-1", "D-2", "D-3"] {
+        let mut i = invoice(n);
+        history::acting(Some(ada.clone()), i.insert(&db))
+            .await
+            .unwrap();
+        ids.push(i.id);
+    }
+    // A set of three: one line in the activity.
+    history::acting(
+        Some(grace.clone()),
+        Invoice::query()
+            .where_in("id", ids.clone())
+            .update(&db, &[("status", "paid".into())]),
+    )
+    .await
+    .unwrap();
+    let mut note = Note {
+        id: 0,
+        heading: "N".into(),
+        body: "".into(),
+    };
+    history::acting(Some(grace.clone()), note.insert(&db))
+        .await
+        .unwrap();
+
+    let both = history::ActivityFilter {
+        models: vec!["invoices".into(), "notes".into()],
+        ..Default::default()
+    };
+    let all = history::activity(&db, &both, None, 25).await.unwrap();
+    let seen: Vec<(&str, &str, Option<i64>)> = all
+        .iter()
+        .map(|l| (l.model.as_str(), l.action.as_str(), l.batch_size))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("notes", "created", None),
+            ("invoices", "updated", Some(3)),
+            ("invoices", "created", None),
+            ("invoices", "created", None),
+            ("invoices", "created", None),
+        ]
+    );
+
+    // The batch's rows, in order.
+    let rows = history::batch(&db, all[1].batch.as_deref().unwrap(), None, 1000)
+        .await
+        .unwrap();
+    let records: Vec<String> = rows.iter().map(|l| l.record.clone()).collect();
+    assert_eq!(
+        records,
+        ids.iter().map(|i| i.to_string()).collect::<Vec<_>>()
+    );
+
+    // By who, what, which model; a page at a time.
+    let graces = history::ActivityFilter {
+        user: Some("9".into()),
+        ..both.clone()
+    };
+    assert_eq!(
+        history::activity(&db, &graces, None, 25)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    let created_invoices = history::ActivityFilter {
+        models: vec!["invoices".into()],
+        actions: vec!["created".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        history::activity(&db, &created_invoices, None, 25)
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+    let page = history::activity(&db, &both, Some(all[1].id), 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        page.iter().map(|l| l.id).collect::<Vec<_>>(),
+        [all[2].id, all[3].id]
+    );
+    let future = history::ActivityFilter {
+        since: Some(i64::MAX / 2),
+        ..both.clone()
+    };
+    assert!(history::activity(&db, &future, None, 25)
+        .await
+        .unwrap()
+        .is_empty());
+    // No models: nothing, not everything.
+    assert!(history::activity(&db, &Default::default(), None, 25)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // The users who wrote them.
+    let users = history::users(&db, &both.models).await.unwrap();
+    assert_eq!(users, [ada, grace.clone()]);
+    assert_eq!(
+        history::users(&db, &["notes".into()]).await.unwrap(),
+        [grace]
+    );
+}

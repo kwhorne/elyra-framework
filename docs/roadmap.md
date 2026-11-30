@@ -524,7 +524,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: a record's history, who changed what and when, a set's rows
   as one batch ([RFC 0089](proposals/0089-a-records-history.md), done for v0.67.0).
   Next: the app's activity, every record's history in one place, by
-  who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), accepted).
+  who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), done for v0.67.0).
   Next: a value put back from the history, a line's or a batch's, only
   where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the

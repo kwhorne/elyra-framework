@@ -492,7 +492,7 @@ pub(crate) fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `src/a/b.rs` -> `crate::a::b`; `src/a/mod.rs` -> `crate::a`; `src/main.rs` -> `crate`.
-fn module_path(src: &Path, file: &Path) -> String {
+pub(crate) fn module_path(src: &Path, file: &Path) -> String {
     let rel = file.strip_prefix(src).unwrap_or(file);
     let mut parts: Vec<String> = rel
         .components()
@@ -572,7 +572,7 @@ fn kind_of(ty: &syn::Type) -> Kind {
 const RELATIONS: &[&str] = &["has_many", "has_one", "belongs_to", "belongs_to_many"];
 
 /// Read `#[model(..)]` on the struct and its fields into a [`ModelInfo`].
-fn model_info(item: &syn::ItemStruct, module: String) -> Result<ModelInfo, String> {
+pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<ModelInfo, String> {
     let name = item.ident.to_string();
     // The derive's own default table name.
     let mut table = name.to_lowercase();

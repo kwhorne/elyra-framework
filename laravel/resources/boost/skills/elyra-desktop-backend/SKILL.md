@@ -126,6 +126,10 @@ policies (`403`), and never answer an error with `200`.
   `elyraRestoreMany` put their rows' lines under one batch.
   `php artisan elyra:history:prune --days=365` for an app that mustn't
   keep it forever. Don't write an observer that logs changes.
+- The app's activity (RFC 0090): `Route::elyraActivity(['invoices' =>
+  Invoice::class, ...])` inside `auth:sanctum`, each model only for a
+  user its policy's `viewAny` lets list them; `$historyTitle` names the
+  record in a line (default `name`, `title` or `number`).
 - One record: the model, or an API Resource (`{ data: … }`).
 - Timestamps as Laravel serializes them (ISO 8601).
 

@@ -1,6 +1,6 @@
 # RFC 0090 — The app's activity: every record's history in one place
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0010](0010-laravel-abilities.md), [RFC 0073](0073-every-row-out.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0010](0010-laravel-abilities.md), [RFC 0073](0073-every-row-out.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -204,6 +204,53 @@ Accepted 2026-11-30, with the open questions' recommendations:
    `viewAny` over Laravel); no separate audit ability.
 3. **The record's title is kept with the line.**
 4. **No CSV out of the activity** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **The `title` column is part of RFC 0089's table**, local and
+  Laravel's migration, rather than a migration of its own: both RFCs
+  ship in 0.67.0, so no app has the table without it.
+- **`history::batch(db, id, after, limit)`** reads a batch a page at a
+  time (the command asks for 1000); `history::users(db, models)` gives
+  each user once, by their newest name.
+- **A line's `model`** is the table locally and, over Laravel, the
+  resource's name as `Route::elyraActivity()` names it, so a page links
+  it the same way in both.
+- **`elyra::security::may(ctx, ability)`** is new: an ability checked as
+  a command that takes it would be (the app's grant, the inspector's
+  mask, a Laravel user's list), for the local commands' models.
+- ***When* offers today, the last 7 days and the last 30 days.** The
+  query has `since` and `until` for a range; the component doesn't pick
+  one by date yet.
+- **The filters are in the page's URL through `bind:filter`:** the
+  component keeps them, the generated page puts them in `$route.query`.
+- **Live:** `activity_index` and `activity_users` are live locally; the
+  generated page passes the users' store as `watch`, so a new line reads
+  the feed again. Over Laravel the page reads on open and *Show more*.
+- **`make:activity`** finds the resources whose model has `history`
+  under `src/resources/`: the local ones, or with `--backend` the ones
+  over Laravel. A model's ability is its view command's (`can =
+  "{plural}.view"`); one generated without abilities shows to every
+  user. A line links to its record when the resource has a detail page.
+- **Over Laravel, one row is no batch**, as in the model layer (a
+  "many" write of one row from RFC 0086–0088's macros was a batch of 1).
+- **Keys:** ↑/↓ move between the feed's links and buttons; Enter follows
+  a link as a link does.
+- **The words** are `activity`, `today`, `yesterday`, `createdRecord`,
+  `changedRecord`, `deletedRecord`, `restoredRecord` (each `(name,
+  one)`), `changedMany`, `deletedMany`, `restoredMany` (each `(name,
+  count, many)`), `showRows(count)`, `hideRows`, `who`, `which`, `what`,
+  `when`, `everyone`, `everything`, `allChanges`, `created`, `updated`,
+  `deleted`, `restored`, `anyTime`, `lastWeek`, `lastMonth`,
+  `noActivity`, `showMore` and `loading`.
+- **Tested** against real SQLite (`framework/tests/history.rs`: titles,
+  the activity's filters, a batch as one line, its rows, the users), in
+  the component's tests, by `make:activity` in the smoke (its commands
+  linted and formatted, its page built), and against the test app the
+  Laravel CI job builds: `Route::elyraActivity()` and a `viewAny`, and
+  `framework/tests/laravel_activity.rs` is a step of its own.
 
 ## Not in this RFC
 

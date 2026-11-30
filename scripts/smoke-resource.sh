@@ -15,7 +15,8 @@
 #    edited in place, `--inline`, RFC 0078): its
 #    generated tests against an `HttpFake` and a `PusherFake` (RFC 0006) and
 #    offline (RFC 0007), main.rs wired to follow its channel and to work
-#    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired.
+#    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired,
+#    and `make:activity` (RFC 0090) over the team's history.
 # 7. `rata codegen`, then the frontend build.
 # 8. The views in headless Chrome against a fake backend (scripts/smoke/harness.js).
 #    Skipped when no Chrome is found, unless SMOKE_REQUIRE_BROWSER=1 (CI).
@@ -195,6 +196,16 @@ PY
 "$rata" make:notifications --force | tee out.txt
 ! grep -qF '  .notifications()' out.txt || fail "the notifications hint is still printed once wired"
 cargo clippy --all-targets -- -D warnings
+
+step "the app's activity (RFC 0090)"
+"$rata" make:activity | tee out.txt
+grep -q 'over teams' out.txt || fail "the activity isn't over the team's history: $(cat out.txt)"
+grep -q '("teams", Some("teams.view"))' src/resources/activity/mod.rs || fail "the activity doesn't ask teams.view"
+! grep -q '"invoices"' src/resources/activity/mod.rs || fail "a local activity reads a Laravel resource's lines"
+grep -q '"./activity/index.js"' app/src/resources/index.js || fail "the activity not in the registry"
+if "$rata" make:activity >out.txt 2>&1; then fail "make:activity replaced its files without --force"; fi
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 
 step "codegen and the frontend build"
 "$rata" codegen
