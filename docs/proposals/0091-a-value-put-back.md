@@ -1,6 +1,6 @@
 # RFC 0091 — A value put back: undoing a change from the history
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0084](0084-one-write-for-many-rows.md), [RFC 0086](0086-many-rows-in-laravel.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0084](0084-one-write-for-many-rows.md), [RFC 0086](0086-many-rows-in-laravel.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -161,6 +161,42 @@ Accepted 2026-11-30, with the open questions' recommendations:
 3. **A batch is put back in one call**, with per-row failures.
 4. **No putting back a `created` or `deleted` line:** the delete and the
    trash are for those.
+
+## As built
+
+As designed, with these differences:
+
+- **The model layer's API is the query's:** `Model::query().put_back(&db,
+  key, line, fields)` answers `PutBack { put_back, skipped: { field:
+  Since { by, at } } }`, and `put_back_batch(&db, batch)` answers
+  `PutBackMany { put_back, failed: { key: message } }` (for a model with
+  an integer key). The query's constraints and scopes apply.
+- **`put_back` is a column of RFC 0089's table**, local and Laravel's
+  migration, as RFC 0090's `title` is: all three ship in 0.67.0.
+- **Locally, a batch is put back a row at a time**, each one update under
+  one new batch (`history::batched`), with the command's `update`
+  ability; over Laravel, in one transaction with each row's `update`
+  policy, as RFC 0086's set.
+- **A batch's `failed` messages** are "Grace changed it since.", "It was
+  changed since.", "Not found." and "Nothing to put back."; over Laravel
+  through `__()`.
+- **The generated commands tell each put back as an update**
+  (`{Ty}Updated`), as `{plural}_update` does, so the app's listeners and
+  the live queries hear it.
+- **A batch's line in `<History>` has only *Put back on all N***, when
+  `onputbackbatch` is given: one row of a batch is put back from that
+  record's own line, which `onputback` handles.
+- **The words** are `putBackLine(name)`, `putBack`, `putBackAll`,
+  `putBackOnAll(count)`, `putBackField(field, value)`,
+  `putBackAsk(field, value)`, `putBackAllAsk(count)`,
+  `putBackBatchAsk(count)`, `putBackDone`, `putBackRows(count)`,
+  `notPutBack(count)`, `skippedSince(field, name, when)` and `cancel`.
+- **Tested** against real SQLite (`framework/tests/history.rs`: a line,
+  a field changed since, a wrong line, a batch under one new batch), in
+  the component's tests, by `make:resource --history` in the smoke (its
+  commands built, linted, formatted and tested), and against the test
+  app the Laravel CI job builds: `framework/tests/laravel_put_back.rs`
+  is a step of its own, a user without `update` refused row by row.
 
 ## Not in this RFC
 

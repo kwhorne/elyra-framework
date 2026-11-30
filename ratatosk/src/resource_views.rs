@@ -1299,7 +1299,7 @@ pub(crate) fn render_show(
                 .collect::<Vec<_>>()
                 .join(", ");
             format!(
-                "  <Card title={{{}}}>\n    <History of={{(before) => api.{p}_history(id, before)}} watch={{record}} fields={{{{ {fields} }}}} />\n  </Card>\n",
+                "  <Card title={{{}}}>\n    <History\n      of={{(before) => api.{p}_history(id, before)}}\n      onputback={{(line, fields) => api.{p}_put_back(id, line.id, fields)}}\n      onputbackbatch={{(line) => api.{p}_put_back_batch(line.batch)}}\n      watch={{record}}\n      fields={{{{ {fields} }}}}\n    />\n  </Card>\n",
                 l.js("history", "History")
             )
         } else {

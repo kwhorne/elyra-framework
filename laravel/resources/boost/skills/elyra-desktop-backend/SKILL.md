@@ -125,7 +125,9 @@ policies (`403`), and never answer an error with `200`.
   line by the signed-in user; `elyraUpdateMany`, `elyraDestroyMany` and
   `elyraRestoreMany` put their rows' lines under one batch.
   `php artisan elyra:history:prune --days=365` for an app that mustn't
-  keep it forever. Don't write an observer that logs changes.
+  keep it forever. Don't write an observer that logs changes. The same
+  `elyraHistory()` answers putting a value back (RFC 0091), a line's and
+  a batch's, through the `update` policy.
 - The app's activity (RFC 0090): `Route::elyraActivity(['invoices' =>
   Invoice::class, ...])` inside `auth:sanctum`, each model only for a
   user its policy's `viewAny` lets list them; `$historyTitle` names the

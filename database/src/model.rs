@@ -2019,6 +2019,131 @@ impl<M: Model> Query<M> {
         self.update_as(db, values, "updated").await
     }
 
+    /// Put a history line back (RFC 0091): the record `key`'s fields the
+    /// `updated` line `line` changed (only `fields`, when given) get their
+    /// values from before it, through this query (so its constraints and
+    /// scopes apply) and as one update, a line of its own that says so. A
+    /// field someone changed after the line is left as it is, in `skipped`
+    /// with who and when.
+    pub async fn put_back(
+        self,
+        db: &Database,
+        key: impl Into<M::Key>,
+        line: i64,
+        fields: &[String],
+    ) -> Result<crate::history::PutBack> {
+        let wrong = || {
+            Error::Query(format!(
+                "history line {line} isn't a change of this {}",
+                M::TABLE
+            ))
+        };
+        let Some(line) = crate::history::line(db, line).await? else {
+            return Err(wrong());
+        };
+        let Some(row) = self.duplicate().find(db, key).await? else {
+            return Err(Error::Query(format!("no such {} row", M::TABLE)));
+        };
+        let current = row.history_json().unwrap_or_default();
+        let record = crate::history::key_of(&current, M::KEY);
+        if line.model != M::TABLE || line.record != record || line.action != "updated" {
+            return Err(wrong());
+        }
+        let mut done = crate::history::PutBack::default();
+        let mut values: Vec<(String, Value)> = Vec::new();
+        for (field, change) in &line.changes {
+            if !fields.is_empty() && !fields.contains(field) {
+                continue;
+            }
+            let (Some(before), Some(after)) = (change.get(0), change.get(1)) else {
+                continue;
+            };
+            if !M::COLUMNS.contains(&field.as_str()) {
+                continue;
+            }
+            if current.get(field).unwrap_or(&serde_json::Value::Null) != after {
+                if let Some(since) =
+                    crate::history::since(db, M::TABLE, &record, line.id, field).await?
+                {
+                    done.skipped.insert(field.clone(), since);
+                }
+                continue;
+            }
+            values.push((field.clone(), crate::history::json_value(before)));
+            done.put_back.push(field.clone());
+        }
+        if values.is_empty() {
+            return Ok(done);
+        }
+        if M::COLUMNS.contains(&"updated_at") {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            values.push(("updated_at".into(), Value::Int(now)));
+        }
+        let pairs: Vec<(&str, Value)> = values
+            .iter()
+            .map(|(c, v)| (c.as_str(), v.clone()))
+            .collect();
+        let mut query = self.duplicate();
+        for (column, value) in M::KEY.iter().zip(row.key().key_values()) {
+            query = query.where_eq(&format!("{}.{}", M::TABLE, column), value);
+        }
+        crate::history::putting_back(line.id, query.update(db, &pairs)).await?;
+        Ok(done)
+    }
+
+    /// Put a batch back (RFC 0091): each of its rows to its own line's
+    /// values from before, as [`put_back`](Self::put_back) does one, under
+    /// one new batch. A row with nothing put back is in `failed`, by its key,
+    /// with why.
+    pub async fn put_back_batch(
+        self,
+        db: &Database,
+        batch: &str,
+    ) -> Result<crate::history::PutBackMany>
+    where
+        M::Key: From<i64>,
+    {
+        let lines: Vec<_> = crate::history::batch(db, batch, None, 10_000)
+            .await?
+            .into_iter()
+            .filter(|l| l.model == M::TABLE && l.action == "updated")
+            .collect();
+        let size = lines.len();
+        let this = &self;
+        crate::history::batched(size, async move {
+            let mut done = crate::history::PutBackMany::default();
+            for line in lines {
+                let Ok(key) = line.record.parse::<i64>() else {
+                    done.failed.insert(line.record.clone(), "Not found.".into());
+                    continue;
+                };
+                match this.duplicate().put_back(db, key, line.id, &[]).await {
+                    Ok(one) if !one.put_back.is_empty() => done.put_back += 1,
+                    Ok(one) => {
+                        let why = one
+                            .skipped
+                            .values()
+                            .next()
+                            .map(|s| match &s.by {
+                                Some(user) => format!("{} changed it since.", user.name),
+                                None => "It was changed since.".to_string(),
+                            })
+                            .unwrap_or_else(|| "Nothing to put back.".to_string());
+                        done.failed.insert(line.record.clone(), why);
+                    }
+                    Err(_) => {
+                        done.failed.insert(line.record.clone(), "Not found.".into());
+                    }
+                }
+            }
+            Ok(done)
+        })
+        .await
+    }
+
     /// A copy of this query, for the rows a write will change (RFC 0089).
     fn duplicate(&self) -> Self {
         Self {

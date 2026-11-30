@@ -526,7 +526,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: the app's activity, every record's history in one place, by
   who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), done for v0.67.0).
   Next: a value put back from the history, a line's or a batch's, only
-  where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), accepted).
+  where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), done for v0.67.0).
   Next: comments on a record, the conversation beside its history, with
   mentions that notify ([RFC 0092](proposals/0092-comments-on-a-record.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
