@@ -9,6 +9,30 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.65.0] — 2026-11-30
+
+**Tables you work in.** A `Table` with a column's `edit` and the app's
+update command is a grid: a cell changed where it is, with a
+spreadsheet's keys (RFC 0078); a block pasted from a spreadsheet, filled
+down and taken back with ⌘Z, a row's changes one write (RFC 0079); one
+column set for every selected row, every match of a paged list included
+(RFCs 0077, 0080); and a new row typed at the end, or pasted as many
+(RFC 0081). The lists it works on get every row out of a paged list
+(RFC 0073), grouped rows with subtotals (RFC 0074), pinned columns
+(RFC 0075), and saved views on the server, the user's on every machine
+and shared with the team (RFC 0076). `make:resource --inline` writes all
+of it.
+
+**Upgrading:** nothing has to change unless one of these applies:
+
+- **Code that builds a `Page { … }` by hand** adds `groups: None`, or
+  uses `Page::new(…)`. A `Page` in JSON has `"groups": null` when the
+  list isn't grouped.
+- **A Laravel app that wants saved views on the server** calls
+  `ElyraBackend::views()` (for the package's `elyra_views` table, then
+  `php artisan migrate`) and `Route::elyraViews()` inside `auth:sanctum`;
+  without them, views stay in the settings store as before.
+
 ### Added
 
 - **Every row out of a paged list** (`@elyra/ui`, `rata make:resource`,
@@ -106,6 +130,20 @@ called out under **Changed** with a migration note.
   confirms first. It's RFC 0079's write of many, one step for
   <kbd>⌘Z</kbd>, the rows off the page included; rows that can't change
   are left and said, and the selection stays.
+
+- **A new row** (`@elyra/ui`, `rata make:resource`, RFC 0081). With
+  `oncreate(values)`, an edited table has an empty row at its end, typed
+  into with the grid's keys and made when the focus leaves it (or
+  <kbd>⌘Enter</kbd>); <kbd>Esc</kbd> drops it. A column's `create` is its
+  editor in the new row only. It starts from a one-value options filter,
+  the group the focus was in and the app's `newRow`. A row made over a
+  live page stays at the end, marked *Added*, until the page changes; a
+  `ValidationError` keeps what was typed, with the messages on its cells.
+  A paste on the new row makes a row a line (all or none, confirmed past
+  20, with progress). With `ondelete(row)`, <kbd>⌘Z</kbd> removes rows
+  just made. `creatable`, `newRow`, `newLabel`. `make:resource --inline`
+  types the first column in the new row and writes `oncreate` and
+  `ondelete` through `{plural}_store` and `{plural}_destroy`.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC
@@ -5408,7 +5446,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/kwhorne/elyra-framework/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/kwhorne/elyra-framework/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/kwhorne/elyra-framework/compare/v0.61.0...v0.62.0

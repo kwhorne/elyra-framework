@@ -281,6 +281,18 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **Tables you work in (v0.65.0)** —
+  [RFC 0073](proposals/0073-every-row-out.md): every row out of a paged
+  list; [RFC 0074](proposals/0074-grouped-rows.md): grouped rows and
+  subtotals; [RFC 0075](proposals/0075-pinned-columns.md): pinned columns;
+  [RFC 0076](proposals/0076-views-on-the-server.md): saved views on the
+  server, synced and shared; [RFC 0077](proposals/0077-every-match-selected.md):
+  every match selected; [RFC 0078](proposals/0078-editing-in-the-table.md):
+  editing in the table; [RFC 0079](proposals/0079-many-cells-at-once.md):
+  a block pasted, filled down and undone;
+  [RFC 0080](proposals/0080-a-value-for-the-selected.md): a value for the
+  selected rows; [RFC 0081](proposals/0081-a-new-row-in-the-table.md): a
+  new row typed at the end, or pasted as many.
 - **Lists over Laravel, and targets (v0.64.0)** —
   [RFC 0071](proposals/0071-lists-over-laravel.md): a list over a Laravel
   backend filtered and totalled by the server, through the package's
@@ -452,7 +464,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: [RFC 0015](proposals/0015-presence.md) (v0.26.0: presence, who else has
   a record open, on the web or the desktop, from Laravel's presence
   channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
-  (done for v0.66.0: a list's saved views on the server, the user's on
+  (done in v0.65.0: a list's saved views on the server, the user's on
   every machine and the team's shared, `Route::elyraViews()`).
 
 - **`@elyra/ui`** — taking a table out: copy rows (⌘C, as cells in a
@@ -469,23 +481,25 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: lists over a Laravel backend, their filters sent and served, and
   their totals the server's ([RFC 0071](proposals/0071-lists-over-laravel.md), done in v0.64.0).
   Next: every row of a paged list out, fetched page by page with progress
-  and a cancel ([RFC 0073](proposals/0073-every-row-out.md), done for v0.65.0).
+  and a cancel ([RFC 0073](proposals/0073-every-row-out.md), done in v0.65.0).
   Next: grouped rows, a group's subtotals on its header, a paged list's
-  from the server ([RFC 0074](proposals/0074-grouped-rows.md), done for v0.65.0).
+  from the server ([RFC 0074](proposals/0074-grouped-rows.md), done in v0.65.0).
   Next: pinned columns, the ones a row is known by kept in view while the
-  rest scroll, and its actions at the end ([RFC 0075](proposals/0075-pinned-columns.md), done for v0.65.0).
+  rest scroll, and its actions at the end ([RFC 0075](proposals/0075-pinned-columns.md), done in v0.65.0).
   Next: every match selected, a paged list's selection widened from the
   page to all that match, fetched with progress, its rows copied and
-  totalled ([RFC 0077](proposals/0077-every-match-selected.md), done for v0.66.0).
+  totalled ([RFC 0077](proposals/0077-every-match-selected.md), done in v0.65.0).
   Next: editing in the table, a cell changed where it is, with a
   spreadsheet's keys and the app's update command
-  ([RFC 0078](proposals/0078-editing-in-the-table.md), done for v0.67.0).
+  ([RFC 0078](proposals/0078-editing-in-the-table.md), done in v0.65.0).
   Next: many cells at once, a block pasted, filled down and undone, a
-  row's changes one write ([RFC 0079](proposals/0079-many-cells-at-once.md), done for v0.67.0).
+  row's changes one write ([RFC 0079](proposals/0079-many-cells-at-once.md), done in v0.65.0).
   Next: a value for the selected rows, one column set for every row
-  selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), done for v0.67.0).
+  selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), done in v0.65.0).
   Next: a new row in the table, typed at the end or pasted as many, with
-  the filters' values ([RFC 0081](proposals/0081-a-new-row-in-the-table.md), accepted).
+  the filters' values ([RFC 0081](proposals/0081-a-new-row-in-the-table.md), done in v0.65.0).
+  Next: a related record in a cell, shown by its name and picked by
+  searching ([RFC 0082](proposals/0082-a-related-record-in-a-cell.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
