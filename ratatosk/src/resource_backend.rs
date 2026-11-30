@@ -272,6 +272,34 @@ pub async fn {p}_update(ctx: Ctx, id: i64, input: {ty}Input{file_params}) -> Res
     Ok({var})
 }}
 
+{patch_types}
+/// Set the same fields of many {human}s (RFC 0084): `PATCH {{PATH}}` with
+/// their ids and the fields given. The server validates each row and checks
+/// its ability, and answers how many it set and the ones it didn't.
+{can_update_many}
+pub async fn {p}_update_many(ctx: Ctx, ids: Vec<i64>, patch: {ty}Patch) -> Result<{ty}UpdateMany> {{
+    #[derive(Serialize)]
+    struct Body<'a> {{
+        ids: &'a [i64],
+        values: serde_json::Map<String, serde_json::Value>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .patch(PATH)
+        .body(&Body {{ ids: &ids, values: patch.given() }})
+        .json()
+        .await?)
+}}
+
+impl {ty}Patch {{
+    /// Only the fields given, as the server reads them: one missing isn't
+    /// sent, an optional one given as `null` is.
+    fn given(&self) -> serde_json::Map<String, serde_json::Value> {{
+        let mut out = serde_json::Map::new();
+{given_values}        out
+    }}
+}}
+
 /// Delete the {human} with this `id`. It can't be undone.
 {can_delete}
 pub async fn {p}_destroy(ctx: Ctx, id: i64) -> Result<()> {{
@@ -333,6 +361,17 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
         attr_show = attr("view", true, Some(format!("/{p}/{{id}}"))),
         can_create = attr("create", false, Some(format!("/{p}/{{result.id}}"))),
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
+        patch_types = crate::make_resource::patch_types(m, n),
+        can_update_many = attr("update", false, None),
+        given_values = m
+            .editable
+            .iter()
+            .filter(|f| crate::make_resource::patchable(f))
+            .map(|f| format!(
+                "        if let Some(value) = &self.{0} {{\n            out.insert(\"{1}\".into(), serde_json::json!(value));\n        }}\n",
+                f.name, f.column
+            ))
+            .collect::<String>(),
         can_delete = can("delete", false),
     )
 }

@@ -82,7 +82,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   undo (⌘Z): the table does it, one `oneditrow` call per row; don't
   write your own paste or undo for a table. With `select` too, the
   selection bar's *Set* gives every selected row a column's value (every
-  match included); don't write a `bulk` action that sets one field.
+  match included); don't write a `bulk` action that sets one field. Give
+  it `onsetmany={(ids, values) => api.x_update_many(ids, values)}` and a
+  set of thousands is a call for 500 at a time.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

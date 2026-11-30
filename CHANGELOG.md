@@ -31,6 +31,18 @@ called out under **Changed** with a migration note.
   filters a parent with a resource so: `Option<Vec<key>>` in the
   command's filters, `'options'` in the controller's hint.
 
+- **One write for many rows** (`@elyra/ui`, `rata make:resource`, RFC
+  0084). A table's `onsetmany(ids, values)` sets a column for many
+  selected rows in one call for 500 keys at a time (from *Set* and
+  ⌘Enter on a selection), with progress and *Cancel* between calls; the
+  answer's `failed` keys are taken back and marked, and the undo is a call
+  for each value before. `make:resource` writes `{plural}_update_many(ids,
+  patch)`: a `{Model}Patch` of the plain fields (an optional one's `null`
+  empties it), each row validated as its update would be, the ones that
+  pass in one `UPDATE`, answering `{ updated, failed }`; over a backend,
+  `PATCH /api/{plural}` with `{ ids, values }`, and the Laravel method as a
+  hint. With `--inline`, the list sets through it.
+
 ## [0.65.0] — 2026-11-30
 
 **Tables you work in.** A `Table` with a column's `edit` and the app's

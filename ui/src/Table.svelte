@@ -52,6 +52,7 @@
   bar's Set menu takes an editable column and its value for every selected
   row, asked first when some aren't on the page; ⌘Enter in a selected
   row's editor does it from the cell. One step for ⌘Z, off the page too.
+  `onsetmany(ids, values)` (RFC 0084) sets them in calls of 500 keys.
 
   A new row (RFC 0081): `oncreate(values)` gives an edited table an empty
   row at its end (a column's `create` is its editor there only), made
@@ -173,6 +174,7 @@
     pinActions = true,
     onedit = undefined,
     oneditrow = undefined,
+    onsetmany = undefined,
     editable = undefined,
     oncreate = undefined,
     ondelete = undefined,
@@ -875,6 +877,111 @@
     return step;
   }
 
+  // --- One write for many rows (RFC 0084) ---
+
+  /** The keys `onsetmany` is sent at a time. */
+  const CHUNK = 500;
+
+  /** A set of the selection through `onsetmany`: a step to undo, the failures marked. */
+  async function setMany(changes) {
+    const step = await writeSet(changes);
+    step.reach = true;
+    step.many = true;
+    keepWritten(step);
+    if (step.cells.length) {
+      undos = withStep(undos, step);
+      redos = [];
+    }
+    if (step.failures.length) markFailures(step);
+    return step;
+  }
+
+  /**
+   * Changes written through `onsetmany`: grouped by column and value, 500
+   * keys a call, one call at a time, with progress and Cancel. A key in the
+   * answer's `failed` is taken back with its message; a call that throws
+   * fails its chunk, and stops the rest unless it's the column's own message.
+   */
+  async function writeSet(changes) {
+    const groups = new Map();
+    for (const c of changes) {
+      if (same(c.value, c.row[c.col.key])) continue;
+      const at = `${c.col.key}\u0000${JSON.stringify(c.value ?? null)}`;
+      if (!groups.has(at)) groups.set(at, { col: c.col, value: c.value, rows: [] });
+      groups.get(at).rows.push(c.row);
+    }
+    const total = [...groups.values()].reduce((n, g) => n + g.rows.length, 0);
+    const step = { cells: [], failures: [], total, cancelled: false, rows: new Map() };
+    if (total === 0) return step;
+    const stop = { stopped: false };
+    const shown = total > SHOWN_FROM;
+    if (shown) {
+      writingMany = { done: 0, total, stop };
+      announced = words.saving(0, total);
+    }
+    let done = 0;
+    try {
+      outer: for (const { col, value, rows: list } of groups.values()) {
+        for (let i = 0; i < list.length; i += CHUNK) {
+          if (stop.stopped) break outer;
+          const chunk = list.slice(i, i + CHUNK);
+          const keys = chunk.map(keyText);
+          const marks = new Map(keys.map((k) => [cellKey(k, col.key), { row: k, col: col.key, value, saved: false, at: null }]));
+          overlay = new Map([...overlay, ...marks]);
+          const busy = new Map(writing);
+          for (const k of keys) busy.set(k, (busy.get(k) ?? 0) + 1);
+          writing = busy;
+          let failedKeys = new Map();
+          let halt = false;
+          try {
+            const answer = await onsetmany(chunk.map(keyOf), { [col.key]: value });
+            for (const [k, message] of Object.entries(answer?.failed ?? {})) failedKeys.set(String(k), message);
+          } catch (error) {
+            const why = failureOf(error, col.key);
+            for (const k of keys) failedKeys.set(k, why.field ?? why.other);
+            if (!why.field) {
+              toast(words.saveFailed(col.label, why.other), { variant: "danger" });
+              halt = true;
+            }
+          } finally {
+            const next = new Map(writing);
+            for (const k of keys) {
+              const n = (next.get(k) ?? 1) - 1;
+              if (n > 0) next.set(k, n);
+              else next.delete(k);
+            }
+            writing = next;
+          }
+          const now = new Map(overlay);
+          for (const [i2, row] of chunk.entries()) {
+            const k = keys[i2];
+            const at = cellKey(k, col.key);
+            const mine = now.get(at) === marks.get(at);
+            if (failedKeys.has(k)) {
+              if (mine) now.delete(at);
+              step.failures.push({ row: k, keys: [col.key], error: Object.assign(new Error(failedKeys.get(k)), { errors: { [col.key]: [failedKeys.get(k)] } }) });
+            } else {
+              if (mine) now.set(at, { ...marks.get(at), saved: true, at: local ? rows : live.value?.data });
+              step.cells.push({ row: k, col: col.key, before: row[col.key] ?? null, after: value });
+              step.rows.set(k, { ...row, [col.key]: value });
+            }
+          }
+          overlay = now;
+          done += chunk.length;
+          if (shown && writingMany?.stop === stop) {
+            writingMany = { ...writingMany, done };
+            announced = words.saving(done, total);
+          }
+          if (halt) break outer;
+        }
+      }
+    } finally {
+      step.cancelled = stop.stopped;
+      if (writingMany?.stop === stop) writingMany = null;
+    }
+    return step;
+  }
+
   /** Stop the write of many under way: the rows not yet sent aren't. */
   function cancelSave() {
     if (writingMany) writingMany.stop.stopped = true;
@@ -1128,7 +1235,8 @@
       return row && col ? [{ row, col, value }] : [];
     });
     if (changes.length) await showStep(changes);
-    const wrote = await writeMany(changes);
+    const wrote = step.many && typeof onsetmany === "function" && changes.length > 1 ? await writeSet(changes) : await writeMany(changes);
+    wrote.many = step.many;
     wrote.reach = step.reach;
     keepWritten(wrote);
     if (wrote.cells.length) {
@@ -1250,7 +1358,8 @@
       if (canEdit(row, col)) changes.push({ row, col, value });
       else skipped++;
     }
-    const step = await change(changes, { reach: true });
+    // Many rows and a command that sets them at once: in chunks (RFC 0084).
+    const step = typeof onsetmany === "function" && changes.length > 1 ? await setMany(changes) : await change(changes, { reach: true });
     const done = changes.length - step.failures.length;
     const left = sentence(skipped ? words.cantChange(skipped) : "", missing ? words.notLoaded(missing) : "");
     announced = sentence(words.setDone(col.label, done), left);
