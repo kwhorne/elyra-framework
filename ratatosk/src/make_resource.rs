@@ -1450,12 +1450,12 @@ pub(crate) fn patch_types(m: &ModelInfo, n: &Names) -> String {
         .map(|f| {
             if f.nullable {
                 format!(
-                    "    #[serde(default, deserialize_with = \"given\", skip_serializing_if = \"Option::is_none\")]\n    pub {}: Option<Option<{}>>,\n",
+                    "    #[serde(default, deserialize_with = \"given\")]\n    pub {}: Option<Option<{}>>,\n",
                     f.name, f.ty
                 )
             } else {
                 format!(
-                    "    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub {}: Option<{}>,\n",
+                    "    #[serde(default)]\n    pub {}: Option<{}>,\n",
                     f.name, f.ty
                 )
             }
@@ -2750,7 +2750,7 @@ pub struct Customer {
         let src = render_commands(&customer(), &names("Customer"), true);
         for needle in [
             "pub struct CustomerPatch {\n",
-            "    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub name: Option<String>,\n",
+            "    #[serde(default)]\n    pub name: Option<String>,\n",
             "pub struct CustomerUpdateMany {\n    pub updated: u64,\n",
             "#[command(can = \"customers.update\")]\npub async fn customers_update_many(ctx: Ctx, ids: Vec<i64>, patch: CustomerPatch) -> Result<CustomerUpdateMany> {",
             "        match patch.over(&customer).validate(&ctx, &db).await {",
@@ -2774,7 +2774,8 @@ pub struct Customer {
         );
         for needle in [
             "#[command(can = \"customers.update\")]\npub async fn customers_update_many(ctx: Ctx, ids: Vec<i64>, patch: CustomerPatch) -> Result<CustomerUpdateMany> {",
-            "        .patch(PATH)\n        .body(&Body { ids: &ids, values: &patch })\n",
+            "        .patch(PATH)\n        .body(&Body { ids: &ids, values: patch.given() })\n",
+            "        if let Some(value) = &self.name {\n            out.insert(\"name\".into(), serde_json::json!(value));\n        }\n",
             "pub struct CustomerPatch {\n",
         ] {
             assert!(backend.contains(needle), "missing {needle:?} in:\n{backend}");
@@ -2794,7 +2795,7 @@ pub struct Customer {
         for needle in [
             "    if ids.len() > 1 && (patch.email.is_some()) {\n",
             "        match patch.over(&member).validate(&ctx, &db, Some(id)).await {",
-            "    #[serde(default, deserialize_with = \"given\", skip_serializing_if = \"Option::is_none\")]\n    pub name: Option<Option<String>>,\n",
+            "    #[serde(default, deserialize_with = \"given\")]\n    pub name: Option<Option<String>>,\n",
             "fn given<'de, D, T>(d: D)",
         ] {
             assert!(src.contains(needle), "missing {needle:?} in:\n{src}");

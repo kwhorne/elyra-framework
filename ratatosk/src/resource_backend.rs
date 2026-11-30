@@ -281,14 +281,23 @@ pub async fn {p}_update_many(ctx: Ctx, ids: Vec<i64>, patch: {ty}Patch) -> Resul
     #[derive(Serialize)]
     struct Body<'a> {{
         ids: &'a [i64],
-        values: &'a {ty}Patch,
+        values: serde_json::Map<String, serde_json::Value>,
     }}
     Ok(ctx
         .get::<Backend>()
         .patch(PATH)
-        .body(&Body {{ ids: &ids, values: &patch }})
+        .body(&Body {{ ids: &ids, values: patch.given() }})
         .json()
         .await?)
+}}
+
+impl {ty}Patch {{
+    /// Only the fields given, as the server reads them: one missing isn't
+    /// sent, an optional one given as `null` is.
+    fn given(&self) -> serde_json::Map<String, serde_json::Value> {{
+        let mut out = serde_json::Map::new();
+{given_values}        out
+    }}
 }}
 
 /// Delete the {human} with this `id`. It can't be undone.
@@ -354,6 +363,15 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
         patch_types = crate::make_resource::patch_types(m, n),
         can_update_many = attr("update", false, None),
+        given_values = m
+            .editable
+            .iter()
+            .filter(|f| crate::make_resource::patchable(f))
+            .map(|f| format!(
+                "        if let Some(value) = &self.{0} {{\n            out.insert(\"{1}\".into(), serde_json::json!(value));\n        }}\n",
+                f.name, f.column
+            ))
+            .collect::<String>(),
         can_delete = can("delete", false),
     )
 }
