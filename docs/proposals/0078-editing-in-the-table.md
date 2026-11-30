@@ -1,6 +1,6 @@
 # RFC 0078 — Editing in the table: a cell changed where it is
 
-**Status:** accepted (2026-11-29) · **Target:** 0.67.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.67.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -192,6 +192,57 @@ for an empty number, `"YYYY-MM-DD"` for a date, the option's value, and
    *Recommendation:* not in this RFC. They each write many rows at once,
    which needs the bulk write this RFC doesn't have. They come next, on
    top of the grid.
+
+## As built
+
+- `ui/src/internal/edit.js`: `editKind`, `editOptions`, `textOf`,
+  `valueOf` (the column's type, `undefined` for text that isn't one:
+  "1 234,5" is 1234.5), `same`, `cellKey`, `typesOver`, and `failureOf`
+  (a `ValidationError`'s message for the field, else the first message,
+  else the error's).
+- `Table.svelte`: `onedit` and `editable` props. `gridMode` is an `edit`
+  column and `onedit`; then the table has `role="grid"`, each body cell
+  `data-col`, a roving `tabindex` (`cursorAt`: the cursor while its row
+  is on the page, else the first cell) and `aria-readonly` when it isn't
+  editable, and the rows aren't focus stops. The cell's keys
+  (`onCellKey`) handle the arrows, Home/End, Enter/F2, typing over,
+  Delete/Backspace and a boolean's Space, and hand the rest to the row's
+  (`rowKeys`, split from `onRowKey`): ⌘C and the menu, Space to select,
+  ⌘A, Esc, Quick Look, and Enter on a cell that isn't editable to open
+  the row. Moving is by the rows drawn (`tr[data-key]`), across the
+  groups.
+- The write: `overlay` (a `Map` by cell) holds a value from the moment
+  it's saved; `withEdits` applies it to a plain array before it's
+  searched, filtered and totalled, and to a live page's rows. A confirmed
+  value stays until the rows change (`rows` or the page's `data`, by
+  identity). `writing` counts a row's writes in flight, and `unsent`
+  shows the pending dot for them. A `ValidationError` for the column
+  reopens the editor with the typed text, `aria-invalid` and an
+  `aria-errormessage` (`role="alert"`); anything else is a toast,
+  "Couldn't save Amount: …".
+- The editors are native: an `<input>` for text and numbers (`inputmode`
+  decimal), `<input type="date">` for a date, and a `<select>` for
+  options (a change saves at once). The RFC named `DatePicker`; the
+  native date input is used instead, as it keeps the cell's height and
+  leaves Enter, Tab and Esc to the grid, with no popover. A boolean is the `Checkbox`, in the
+  cell always, disabled where the row isn't `editable`.
+- Words: `editCell`, `saveFailed`, `notANumber`, `notADate`,
+  `notAnOption`, `emptied`, in `words.js` and `en`/`nb`.
+- `rata make:resource --inline` (with `--view` or `--generate`):
+  `Field::edit()` gives a field's kind (a file, a reference, long text
+  and JSON have none); the columns after the first get `edit`, unless
+  the column's name isn't the field's (the row and the input disagree on
+  its key). The index view gets `inputOf(row)` (every non-file field of
+  the input, as the row has it), `edit(row, key, value)` calling
+  `{p}_update` (a file argument `null`; over a backend, a `queued`
+  rejection is a write done), `onedit={edit}`, and with abilities
+  `editable={(row) => row.can?.update ?? $can("{p}.update")}`. Enums
+  aren't a field type `make:resource` has, so `{ options }` is for an
+  app's own columns.
+- Tests: `ui/src/table-edit.test.js` (20), the gallery's `table/edit`
+  example, `inline_edits_the_lists_cells_through_the_update_command` and
+  the flag's test in ratatosk, and `scripts/smoke-resource.sh` generating
+  its Invoice with `--inline` and building it.
 
 ## Decisions
 

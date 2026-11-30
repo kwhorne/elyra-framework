@@ -34,6 +34,13 @@
   list's keys, fetched; ⌘A twice, or `selectEvery()`. `selectedRows()`
   is the selected rows the table has had, from every page.
 
+  Editing in the table (RFC 0078): a column's `edit` (`"text"`, `"number"`,
+  `"date"`, `"boolean"`, `{ options }`) and `onedit(row, key, value)` make
+  the table a grid: the arrows between cells, Enter/F2 or typing to edit,
+  Enter/Tab to save and move, Esc to leave it. The value shows at once with
+  the pending dot; a `ValidationError` for the field opens the editor again
+  with its message. `editable(row)` says per row.
+
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
   `csv()`, `copy(rows?)`, `save()`. Numbers go plain, in the locale's
@@ -101,6 +108,7 @@
   import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
   import { arrange, canHide, keptOf, moved, pinToggled, toggled } from "./internal/columns.js";
+  import { cellKey, editKind, editOptions, failureOf, same, textOf, typesOver, valueOf } from "./internal/edit.js";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
   import { focusables, onOutside } from "./internal/focus.js";
   import { place } from "./internal/place.js";
@@ -134,6 +142,8 @@
     everyLimit = 10000,
     group = undefined,
     pinActions = true,
+    onedit = undefined,
+    editable = undefined,
     groupable = false,
     choosable = false,
     views = undefined,
@@ -145,7 +155,25 @@
   const words = useWords("table", () => labels);
 
   /** A row with a change not yet sent (RFC 0039). */
-  const unsent = (row) => !!pending?.some((k) => String(k) === String(row[key]));
+  const unsent = (row) => writing.has(String(row[key])) || !!pending?.some((k) => String(k) === String(row[key]));
+
+  // --- Editing in the table (RFC 0078) ---
+
+  /** The values written in a cell and not yet in the rows: `cellKey` -> `{ row, col, value, saved, at }`. */
+  let overlay = $state.raw(new Map());
+  /** The rows with a write in flight, by key, and how many. */
+  let writing = $state.raw(new Map());
+  /** A row as it's shown: with the values written in its cells. */
+  function withEdits(row) {
+    if (overlay.size === 0 || !row) return row;
+    let out = row;
+    for (const e of overlay.values()) {
+      if (e.row !== String(row[key])) continue;
+      if (out === row) out = { ...row };
+      out[e.col] = e.value;
+    }
+    return out;
+  }
 
   /** `{ value, error, loading }`, from a live store, a `Live`, or a plain `Page`. */
   let live = $state({ value: undefined, error: null, loading: false });
@@ -294,7 +322,7 @@
     if (!rows) return null;
     const term = (query.search ?? "").trim().toLowerCase();
     // The filters first (RFC 0069), then the search.
-    const kept = filterRows(rows, query.filters, appCols);
+    const kept = filterRows(overlay.size ? rows.map(withEdits) : rows, query.filters, appCols);
     let list = term
       ? kept.filter((r) => appCols.some((c) => String(r[c.key] ?? "").toLowerCase().includes(term)))
       : kept.slice();
@@ -324,7 +352,7 @@
   });
 
   const result = $derived(local ?? live.value);
-  const data = $derived(result?.data ?? []);
+  const data = $derived(local ? (result?.data ?? []) : (result?.data ?? []).map(withEdits));
   const loading = $derived(!local && live.loading && !live.value);
 
   /** The groups on the page, with their wholes: every row's of a plain array, a page's `groups` from the server. */
@@ -536,6 +564,239 @@
     };
   });
 
+  // A value written and confirmed stays shown until the rows change: the
+  // live query's re-run, or the app's new array, brings it (or not).
+  $effect(() => {
+    const raw = local ? rows : live.value?.data;
+    untrack(() => {
+      let next = null;
+      for (const [k, e] of overlay) if (e.saved && e.at !== raw) (next ??= new Map(overlay)).delete(k);
+      if (next) overlay = next;
+    });
+  });
+
+  /** The table is a grid: a column with `edit`, and `onedit` to write it. */
+  const gridMode = $derived(typeof onedit === "function" && appCols.some((c) => editKind(c)));
+  /** Whether this cell is edited here: its column's `edit`, and the row's `editable`. */
+  const canEdit = (row, col) => gridMode && !!editKind(col) && (typeof editable !== "function" || !!editable(row));
+  /** The cell the grid's focus is on, `{ row, col }` (the row's key as text). */
+  let cursor = $state(null);
+  /** The cell being edited: `{ row, col, text, error, typed }`. */
+  let editing = $state(null);
+  /** The cell that takes Tab into the grid: the cursor while it's on the page, else the first. */
+  const cursorAt = $derived.by(() => {
+    if (!gridMode) return null;
+    if (cursor && cols.some((c) => c.key === cursor.col) && data.some((r) => String(keyOf(r)) === cursor.row)) return cursor;
+    return data.length && cols.length ? { row: String(keyOf(data[0])), col: cols[0].key } : null;
+  });
+  const rowName = (row) => row[cols[0]?.key] ?? keyOf(row);
+  /** This table's own, for its cells' error messages' ids. */
+  const uid = `elyra-table-${Math.random().toString(36).slice(2, 8)}`;
+
+  const gridRows = () => (root ? [...root.querySelectorAll("tbody tr[data-key]")] : []);
+  function cellOf(rowKey, colKey) {
+    const tr = gridRows().find((t) => t.dataset.key === rowKey);
+    return tr ? [...tr.querySelectorAll("td[data-col]")].find((td) => td.dataset.col === colKey) ?? null : null;
+  }
+  async function focusCell(rowKey, colKey) {
+    cursor = { row: rowKey, col: colKey };
+    await tick();
+    cellOf(rowKey, colKey)?.focus();
+    // ↑/↓ take Quick Look along, as on a row (RFC 0041).
+    if (looking) {
+      const row = data.find((r) => String(keyOf(r)) === rowKey);
+      if (row) look(row);
+    }
+  }
+  /** The cell `by` away from `td`: in its column (`vertical`), or in its row. */
+  function stepCell(td, by, vertical) {
+    const tr = td?.closest("tr");
+    if (!tr) return null;
+    if (vertical) {
+      const list = gridRows();
+      const next = list[list.indexOf(tr) + by];
+      return next ? [next.dataset.key, td.dataset.col] : null;
+    }
+    const tds = [...tr.querySelectorAll("td[data-col]")];
+    const next = tds[tds.indexOf(td) + by];
+    return next ? [tr.dataset.key, next.dataset.col] : null;
+  }
+  /** The editable cell `by` away from this one, row by row. */
+  function stepEditable(rowKey, colKey, by) {
+    const all = gridRows().flatMap((tr) => [...tr.querySelectorAll("td[data-editable]")].map((td) => [tr.dataset.key, td.dataset.col]));
+    const at = all.findIndex(([r, c]) => r === rowKey && c === colKey);
+    return at < 0 ? null : all[at + by] ?? null;
+  }
+
+  /** Edit a cell: from its value, or (`text`) over it with what was typed. */
+  function startEdit(row, col, text) {
+    const kind = editKind(col);
+    if (!canEdit(row, col) || kind === "boolean") return false;
+    const typed = text !== undefined;
+    editing = { row: String(keyOf(row)), col: col.key, text: typed ? text : textOf(kind, row[col.key]), error: null, typed };
+    cursor = { row: editing.row, col: col.key };
+    return true;
+  }
+
+  /**
+   * Save the cell being edited, then go (`"down"`, `"next"`, `"prev"`, or
+   * stay with `refocus`). Text that isn't the column's kind stays in the
+   * editor, said.
+   */
+  async function commit(move = null, refocus = true) {
+    const e = editing;
+    if (!e) return;
+    const row = data.find((r) => String(keyOf(r)) === e.row);
+    const col = appCols.find((c) => c.key === e.col);
+    if (!row || !col) {
+      editing = null;
+      return;
+    }
+    const kind = editKind(col);
+    const value = valueOf(kind, e.text, col);
+    if (value === undefined) {
+      editing = { ...e, error: kind === "number" ? words.notANumber : kind === "date" ? words.notADate : words.notAnOption };
+      return;
+    }
+    const td = cellOf(e.row, e.col);
+    const target =
+      move === "down" ? stepCell(td, 1, true) : move === "next" ? stepEditable(e.row, e.col, 1) : move === "prev" ? stepEditable(e.row, e.col, -1) : null;
+    editing = null;
+    if (!same(value, row[col.key])) void write(row, col, value, e.text);
+    if (target) await focusCell(...target);
+    else if (refocus) await focusCell(e.row, e.col);
+  }
+
+  /** Leave the editor, the value as it was. */
+  function cancelEdit() {
+    const e = editing;
+    editing = null;
+    if (e) void focusCell(e.row, e.col);
+  }
+
+  /**
+   * Write a cell through `onedit`: shown at once with the pending dot; a
+   * failure takes it back, and a `ValidationError` for the column opens
+   * the editor again with the message.
+   */
+  async function write(row, col, value, text = textOf(editKind(col), value)) {
+    const rowKey = String(keyOf(row));
+    const at = cellKey(rowKey, col.key);
+    const mark = { row: rowKey, col: col.key, value, saved: false, at: null };
+    overlay = new Map(overlay).set(at, mark);
+    writing = new Map(writing).set(rowKey, (writing.get(rowKey) ?? 0) + 1);
+    try {
+      await onedit(row, col.key, value);
+      if (overlay.get(at) === mark) overlay = new Map(overlay).set(at, { ...mark, saved: true, at: local ? rows : live.value?.data });
+    } catch (error) {
+      if (overlay.get(at) === mark) {
+        const next = new Map(overlay);
+        next.delete(at);
+        overlay = next;
+      }
+      const why = failureOf(error, col.key);
+      if (why.field) {
+        editing = { row: rowKey, col: col.key, text, error: why.field, typed: true };
+        cursor = { row: rowKey, col: col.key };
+      } else {
+        toast(words.saveFailed(col.label, why.other), { variant: "danger" });
+      }
+    } finally {
+      const next = new Map(writing);
+      const n = (next.get(rowKey) ?? 1) - 1;
+      if (n > 0) next.set(rowKey, n);
+      else next.delete(rowKey);
+      writing = next;
+    }
+  }
+
+  /** The keys of a cell in the grid; the rest are the row's. */
+  function onCellKey(event, row, index, col) {
+    // Keys in the editor, the checkbox or a button in the cell are theirs.
+    if (event.target !== event.currentTarget) return;
+    const td = event.currentTarget;
+    const k = event.key;
+    const kind = editKind(col);
+    const here = canEdit(row, col);
+    const go = (target) => {
+      event.preventDefault();
+      if (target) void focusCell(...target);
+    };
+    if (k === "ArrowDown" || k === "ArrowUp") return go(stepCell(td, k === "ArrowDown" ? 1 : -1, true));
+    if ((k === "ArrowLeft" || k === "ArrowRight") && !event.altKey) return go(stepCell(td, k === "ArrowRight" ? 1 : -1, false));
+    if ((k === "Home" || k === "End") && !event.metaKey && !event.ctrlKey) {
+      const tds = [...td.closest("tr").querySelectorAll("td[data-col]")];
+      const to = k === "Home" ? tds[0] : tds.at(-1);
+      return go(to ? [td.closest("tr").dataset.key, to.dataset.col] : null);
+    }
+    if (here && kind !== "boolean") {
+      if (k === "Enter" || k === "F2") {
+        event.preventDefault();
+        startEdit(row, col);
+        return;
+      }
+      if ((kind === "text" || kind === "number") && typesOver(event)) {
+        event.preventDefault();
+        startEdit(row, col, k);
+        return;
+      }
+      if (k === "Delete" || k === "Backspace") {
+        event.preventDefault();
+        if (!same(null, row[col.key])) void write(row, col, null, "");
+        announced = words.emptied(col.label);
+        return;
+      }
+    }
+    if (here && kind === "boolean" && k === " ") {
+      event.preventDefault();
+      void write(row, col, !row[col.key]);
+      return;
+    }
+    rowKeys(event, row, index);
+  }
+
+  /** The editor's keys: Enter saves and goes down, Tab across, Esc leaves it. */
+  function onEditorKey(event) {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void commit("down");
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      void commit(event.shiftKey ? "prev" : "next");
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEdit();
+    }
+  }
+
+  /** Focus leaving the cell saves it, where the user went. */
+  function onEditorOut(event) {
+    if (!editing) return;
+    const cell = event.currentTarget.closest("td");
+    if (event.relatedTarget instanceof Node && cell?.contains(event.relatedTarget)) return;
+    void commit(null, false);
+  }
+
+  /** The editor takes the focus, its text selected unless it was typed over. */
+  function takeFocus(node) {
+    node.focus();
+    try {
+      if (!editing?.typed) node.select?.();
+      else node.setSelectionRange?.(node.value.length, node.value.length);
+    } catch {
+      // A date input has no selection.
+    }
+  }
+
+  /** A click on an editable cell is its own: it doesn't open or select the row. */
+  function onCellClick(event, row, col) {
+    if (!canEdit(row, col)) return;
+    event.stopPropagation();
+    cursor = { row: String(keyOf(row)), col: col.key };
+  }
+
   function sortBy(col) {
     if (!col.sortable) return;
     const direction = query.sort === col.key && query.direction !== "desc" ? "desc" : "asc";
@@ -582,6 +843,11 @@
   function onRowKey(event, row, index) {
     // Keys on what's inside the row (its checkbox, its buttons) are theirs.
     if (event.target !== event.currentTarget) return;
+    rowKeys(event, row, index);
+  }
+
+  /** A row's keys: on the row, or on a cell of the grid (RFC 0078). */
+  function rowKeys(event, row, index) {
     if (exportKeys(event, row)) return;
     // Space previews, or ⌘Y / Ctrl+Y where Space selects.
     const previewKey = preview && (selecting
@@ -634,7 +900,13 @@
   function navigables() {
     if (!root) return [];
     return [...root.querySelectorAll("tbody tr")].flatMap((tr) =>
-      tr.classList.contains("group-head") ? [tr.querySelector(".fold")].filter(Boolean) : tr.hasAttribute("tabindex") ? [tr] : [],
+      tr.classList.contains("group-head")
+        ? [tr.querySelector(".fold")].filter(Boolean)
+        : tr.hasAttribute("tabindex")
+          ? [tr]
+          : gridMode && tr.dataset.key
+            ? [tr.querySelector("td[data-col]")].filter(Boolean)
+            : [],
     );
   }
   const stepFrom = (at, by) => {
@@ -1383,15 +1655,57 @@
   const display = (row, col) => (col.format ? col.format(row[col.key], row) : row[col.key] ?? "");
 </script>
 
+{#snippet editor(row, col, kind)}
+  <!-- A cell's editor (RFC 0078): the filter panel's kinds, in the cell. -->
+  {@const errorId = `${uid}-${String(keyOf(row))}-${col.key}-error`}
+  {#if kind === "options"}
+    <select
+      class="cell-editor"
+      use:takeFocus
+      value={editing.text}
+      aria-label={words.editCell(col.label, rowName(row))}
+      aria-invalid={editing.error ? "true" : undefined}
+      aria-errormessage={editing.error ? errorId : undefined}
+      onchange={(event) => {
+        editing = { ...editing, text: event.currentTarget.value, error: null };
+        void commit();
+      }}
+      onkeydown={onEditorKey}
+      onfocusout={onEditorOut}
+    >
+      {#if editing.text === ""}<option value=""></option>{/if}
+      {#each editOptions(col) as [value, text] (String(value))}<option value={String(value)}>{text}</option>{/each}
+    </select>
+  {:else}
+    <input
+      class="cell-editor"
+      class:end={col.align === "end"}
+      type={kind === "date" ? "date" : "text"}
+      inputmode={kind === "number" ? "decimal" : undefined}
+      use:takeFocus
+      value={editing.text}
+      aria-label={words.editCell(col.label, rowName(row))}
+      aria-invalid={editing.error ? "true" : undefined}
+      aria-errormessage={editing.error ? errorId : undefined}
+      oninput={(event) => (editing = { ...editing, text: event.currentTarget.value, error: null })}
+      onkeydown={onEditorKey}
+      onfocusout={onEditorOut}
+    />
+  {/if}
+  {#if editing.error}<span class="cell-error" id={errorId} role="alert">{editing.error}</span>{/if}
+{/snippet}
+
 {#snippet bodyRow(row, index)}
     {@const on = selecting && chosen.has(keyOf(row))}
+    <!-- In the grid (RFC 0078) the cells take the focus, not the row. -->
     <tr
       data-row={index}
+      data-key={String(keyOf(row))}
       class:clickable={!!onrowclick || selecting}
       class:selected={on}
-      tabindex={onrowclick || selecting || preview ? 0 : undefined}
+      tabindex={!gridMode && (onrowclick || selecting || preview) ? 0 : undefined}
       onclick={onrowclick ? () => onrowclick(row) : selecting ? (event) => onRowClick(event, index) : undefined}
-      onkeydown={onrowclick || selecting || preview ? (event) => onRowKey(event, row, index) : undefined}
+      onkeydown={!gridMode && (onrowclick || selecting || preview) ? (event) => onRowKey(event, row, index) : undefined}
     >
       {#if selecting}
         <!-- The checkbox is the row's own: a click on it doesn't open the row. -->
@@ -1408,9 +1722,42 @@
         </td>
       {/if}
       {#each cols as col, at (col.key)}
-        <td class:end={col.align === "end"} class:pin={col.key in pinAt} class:pin-edge={col.key === pinEdge} style:inset-inline-start={pinOf(col.key)}>
+        {@const kind = gridMode ? editKind(col) : null}
+        {@const here = kind ? canEdit(row, col) : false}
+        {@const now = editing && editing.row === String(keyOf(row)) && editing.col === col.key}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+        <td
+          class:end={col.align === "end"}
+          class:pin={col.key in pinAt}
+          class:pin-edge={col.key === pinEdge}
+          class:editable={here}
+          class:editing={now}
+          style:inset-inline-start={pinOf(col.key)}
+          data-col={gridMode ? col.key : undefined}
+          data-editable={here || undefined}
+          aria-readonly={gridMode && !here ? "true" : undefined}
+          tabindex={gridMode ? (cursorAt?.row === String(keyOf(row)) && cursorAt?.col === col.key ? 0 : -1) : undefined}
+          onkeydown={gridMode ? (event) => onCellKey(event, row, index, col) : undefined}
+          onclick={gridMode ? (event) => onCellClick(event, row, col) : undefined}
+          ondblclick={here ? () => startEdit(row, col) : undefined}
+          onfocus={gridMode ? () => (cursor = { row: String(keyOf(row)), col: col.key }) : undefined}
+        >
           {#if at === 0 && unsent(row)}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
-          {#if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
+          {#if now}
+            {@render editor(row, col, kind)}
+          {:else if kind === "boolean"}
+            <Checkbox
+              checked={!!row[col.key]}
+              disabled={!here}
+              tabindex="-1"
+              aria-label={words.editCell(col.label, rowName(row))}
+              onclick={(event) => {
+                event.stopPropagation();
+                if (here) void write(row, col, !row[col.key]);
+                event.currentTarget.checked = !!row[col.key];
+              }}
+            />
+          {:else if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
         </td>
       {/each}
       {#if actions}
@@ -1609,6 +1956,7 @@
     style:scroll-padding-inline-start={pinnedWidth ? `${pinnedWidth}px` : undefined}
   >
     <table
+      role={gridMode ? "grid" : undefined}
       aria-label={label}
       aria-description={[current ? words.viewIs(current.name) : null, sortedHidden ? words.sortedBy(sortedHidden.label) : null].filter(Boolean).join(". ") || undefined}
       aria-busy={loading || (live.loading && !local) || undefined}
@@ -1902,6 +2250,35 @@
   tr.clickable:hover td { background: var(--elyra-inset); }
   tr.clickable:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: -2px; }
   tr.selected td { background: var(--elyra-accent-soft); }
+  /* Editing in the table (RFC 0078): the grid's focus on a cell, its editor and its message. */
+  td[tabindex]:focus-visible { outline: 2px solid var(--elyra-focus); outline-offset: -2px; }
+  td.editing { position: relative; padding-block: 0; }
+  td.editable { cursor: cell; }
+  .cell-editor {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    color: inherit;
+    background: var(--elyra-inset);
+    border: 1px solid var(--elyra-focus);
+    border-radius: var(--elyra-radius);
+    padding: 3px 6px;
+    margin: 0;
+  }
+  .cell-editor.end { text-align: end; }
+  .cell-editor[aria-invalid="true"] { border-color: var(--elyra-danger); }
+  .cell-error {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 100%;
+    z-index: 3;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--elyra-danger);
+    color: var(--elyra-on-danger, #fff);
+    font-size: 0.85em;
+    white-space: nowrap;
+  }
   .pick { width: 1%; padding-right: 0; }
   .pending {
     display: inline-block;

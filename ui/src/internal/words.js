@@ -294,6 +294,13 @@ export const WORDS = {
     selecting: ["Selecting rows… :taken of :total", "taken", "total"],
     selectingLabel: "Selecting every match",
     selectFailed: ["Couldn't select every match: :message", "message"],
+    // Editing in the table (RFC 0078).
+    editCell: [":column of :row", "column", "row"],
+    saveFailed: ["Couldn't save :column: :message", "column", "message"],
+    notANumber: "Not a number",
+    notADate: "Not a date",
+    notAnOption: "Not one of the options",
+    emptied: [":column emptied", "column"],
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

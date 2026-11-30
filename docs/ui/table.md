@@ -125,6 +125,7 @@ had.
 | `required` | With `choosable`, always shown: the column a row is known by. |
 | `pin` | `true`: kept at the table's start while the rest scroll ([pinned columns](#pinned-columns)); with `choosable`, the user's choice wins. |
 | `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }` or `"options"`: a funnel on its header ([filters](#filters)). |
+| `edit` | `"text"`, `"number"`, `"date"`, `"boolean"` or `{ options: [[value, label], …] }`: with the table's `onedit`, the cell is changed where it is ([editing in the table](#editing-in-the-table)). |
 
 `sortable` on the table is `true` for every column, or a list of keys.
 
@@ -573,6 +574,80 @@ the page, the bar then offers the rest:
   `selectedRows()` is the selected rows the table has.
 - The assistant is sent the first 1,000 keys and how many there are.
 
+## Editing in the table
+
+A column's `edit` and the table's `onedit` let the user change a cell
+where it is, with a spreadsheet's keys ([RFC 0078](../proposals/0078-editing-in-the-table.md)).
+`onedit(row, key, value)` writes it: in an app, the update command.
+
+<!-- example: table/edit -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  let invoices = $state([
+    { id: 2041, customer: "Ada Lovelace", status: "open", amount: 12400, due: "2026-12-05", sent: true },
+    { id: 2042, customer: "Grace Hopper", status: "paid", amount: 860, due: "2026-12-07", sent: true },
+    { id: 2043, customer: "Kristen Nygaard", status: "open", amount: 3150, due: "2026-12-12", sent: false },
+    { id: 2044, customer: "Ole-Johan Dahl", status: "open", amount: 22000, due: "2026-12-14", sent: false },
+  ]);
+  const euros = (n) => new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n ?? 0);
+
+  // In an app, the update command: `api.invoices_update(row.id, { ...inputOf(row), [key]: value })`.
+  async function onedit(row, key, value) {
+    await new Promise((r) => setTimeout(r, 400));
+    if (key === "amount" && value < 0) throw Object.assign(new Error("invalid"), { errors: { amount: ["Not below zero."] } });
+    invoices = invoices.map((i) => (i.id === row.id ? { ...i, [key]: value } : i));
+  }
+</script>
+
+<!-- A paid invoice isn't changed. -->
+<Table
+  rows={invoices}
+  {onedit}
+  editable={(row) => row.status !== "paid"}
+  label="Invoices"
+  columns={[
+    "customer",
+    { key: "status", edit: { options: [["open", "Open"], ["paid", "Paid"]] } },
+    { key: "amount", align: "end", edit: "number", format: euros, total: "sum" },
+    { key: "due", edit: "date" },
+    { key: "sent", edit: "boolean" },
+  ]}
+/>
+```
+
+- **The kinds:** `"text"`, `"number"`, `"date"`, `"boolean"` and
+  `{ options }`, as a filter's. `onedit` gets the column's type: text
+  trimmed (empty is `null`), a number or `null`, a date as `YYYY-MM-DD`,
+  the option's value, `true` or `false`.
+- **`editable(row)`:** whether this row may be changed (a paid invoice, an
+  ability). Its cells are shown as they are.
+- **The grid:** with an editable column, the table is a `grid` and its
+  cells take the focus. The arrows move between them, and
+  <kbd>Home</kbd>/<kbd>End</kbd> go to the row's first and last.
+  <kbd>Enter</kbd> or <kbd>F2</kbd> edits a cell, and typing starts over
+  its value. While editing, <kbd>Enter</kbd> saves and goes down,
+  <kbd>Tab</kbd> saves and goes to the next editable cell, and
+  <kbd>Esc</kbd> leaves it as it was. <kbd>Delete</kbd> empties a cell.
+  A boolean is its checkbox: <kbd>Space</kbd> or a click.
+- **The mouse:** a double click edits. A click on an editable cell is the
+  cell's; a click on another cell opens the row, so `onrowclick` and
+  editing share a table. Focus leaving the editor saves it.
+- **The write:** the cell shows the new value at once, with the dot of a
+  [row not yet sent](#rows-not-yet-sent), until `onedit` resolves. The
+  foot's totals over a plain array follow it; over a live page, they
+  follow when the query runs again. A value that's the same isn't
+  written. The value stays shown until the rows change (the live query's
+  re-run, or the app's new array).
+- **When it fails:** a `ValidationError` with the column's key opens the
+  editor again, with what the user typed and the message under it. Any
+  other failure takes the value back, and a toast says why.
+- **What still works:** the selection's keys (<kbd>Space</kbd> on a cell
+  that isn't a boolean, <kbd>⌘A</kbd>), <kbd>⌘C</kbd> and the menu, Quick
+  Look, and <kbd>Enter</kbd> on a cell that isn't editable opens the row.
+- `rata make:resource --inline` writes a list with it.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -917,6 +992,12 @@ a command of the app's.
     selecting: (taken, total) => `Velger rader… ${taken} av ${total}`,
     selectingLabel: "Velger alle treff",
     selectFailed: (message) => `Kunne ikke velge alle treff: ${message}`,
+    editCell: (column, row) => `${column} for ${row}`,
+    saveFailed: (column, message) => `Kunne ikke lagre ${column}: ${message}`,
+    notANumber: "Ikke et tall",
+    notADate: "Ikke en dato",
+    notAnOption: "Ikke et av valgene",
+    emptied: (column) => `${column} tømt`,
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -985,6 +1066,9 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>Esc</kbd> | With Quick Look open: closes it, wherever the focus is in the window. With `select`, on a row: clears the selection. |
 | <kbd>←</kbd> <kbd>→</kbd> | With `resizable`, on a grip: the column 16 px narrower or wider (64 with <kbd>Shift</kbd>). |
 | <kbd>Home</kbd> | On a grip: the column as narrow as it goes (48 px). |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | In a table that's edited: the next cell, the row's first or last ([editing in the table](#editing-in-the-table)). |
+| <kbd>Enter</kbd>, <kbd>F2</kbd>, a character | On an editable cell: edits it. While editing, <kbd>Enter</kbd> saves and goes down, <kbd>Tab</kbd> saves and goes across, <kbd>Esc</kbd> leaves it. |
+| <kbd>Delete</kbd>, <kbd>Backspace</kbd> | On an editable cell: empties it. |
 | <kbd>Enter</kbd> | On a grip: the column back to its own width. |
 
 ## On paper
@@ -1011,6 +1095,10 @@ load them first (or print a report page of the app's own).
   `aria-live`.
 - With `resizable`, each grip is a focusable `separator`, vertical, named
   by `resize(label)` ("Resize Customer"), with the width as its value.
+- Edited ([editing in the table](#editing-in-the-table)), the table is a
+  `grid` with one cell in the tab order. A cell that isn't editable has
+  `aria-readonly`. The editor is named by `editCell(column, row)` ("Amount
+  of Ada"); a message is its `aria-errormessage`, `role="alert"`.
 - The pager is a `<nav>` named by `label`. Each page is named by
   `pageLabel(n)`, and the current one has `aria-current="page"`.
 
@@ -1048,6 +1136,8 @@ load them first (or print a report page of the app's own).
 | `everyLimit` | `number` | `10000` | Above this many rows, the user confirms the fetch first. |
 | `group` | `string` | — | A column's key: the rows in groups of its value, each under a header with its subtotals ([grouped rows](#grouped-rows)). `query.group` (the user's) wins. |
 | `pinActions` | `boolean` | `true` | The actions pinned at the end while the table overflows ([pinned columns](#pinned-columns)). |
+| `onedit` | `(row, key, value) => Promise` | — | Writes a cell a column's `edit` changed ([editing in the table](#editing-in-the-table)). |
+| `editable` | `(row) => boolean` | — | With `onedit`, whether a row's cells may be changed. |
 | `groupable` | `boolean \| string[]` | `false` | Every column, or these keys: a header's menu has *Group by* and *Don't group*. A column's own `groupable` too. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
