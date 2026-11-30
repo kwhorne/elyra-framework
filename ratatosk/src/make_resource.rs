@@ -1548,7 +1548,13 @@ pub async fn {p}_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<e
 {update}
 pub async fn {p}_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>) -> Result<elyra::db::history::PutBack> {{
     let db = ctx.get::<Database>();
-    Ok({ty}::query().put_back(&db, id, line, &fields).await?)
+    let done = {ty}::query().put_back(&db, id, line, &fields).await?;
+    if !done.put_back.is_empty() {{
+        if let Some({var}) = {ty}::find(&db, id).await? {{
+            ctx.dispatch({ty}Updated {{ {var} }}).await?;
+        }}
+    }}
+    Ok(done)
 }}
 
 /// Put a batch from the history back (RFC 0091): each of its {human}
@@ -1557,7 +1563,19 @@ pub async fn {p}_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>) -> 
 {update}
 pub async fn {p}_put_back_batch(ctx: Ctx, batch: String) -> Result<elyra::db::history::PutBackMany> {{
     let db = ctx.get::<Database>();
-    Ok({ty}::query().put_back_batch(&db, &batch).await?)
+    let done = {ty}::query().put_back_batch(&db, &batch).await?;
+    // Each row put back, as its update tells it.
+    for line in elyra::db::history::batch(&db, &batch, None, 10_000).await? {{
+        if line.model != <{ty} as elyra::Model>::TABLE || done.failed.contains_key(&line.record) {{
+            continue;
+        }}
+        if let Ok(id) = line.record.parse::<i64>() {{
+            if let Some({var}) = {ty}::find(&db, id).await? {{
+                ctx.dispatch({ty}Updated {{ {var} }}).await?;
+            }}
+        }}
+    }}
+    Ok(done)
 }}
 "#,
                 can = attr("view", true, None),
@@ -3184,6 +3202,11 @@ pub struct Customer {
         assert!(src.contains("#[command(can = \"customers.update\")]\npub async fn customers_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>)"), "{src}");
         assert!(
             src.contains("Customer::query().put_back(&db, id, line, &fields)"),
+            "{src}"
+        );
+        // Each row put back is told as its update is.
+        assert!(
+            src.contains("ctx.dispatch(CustomerUpdated { customer }).await?;\n        }\n    }\n    Ok(done)"),
             "{src}"
         );
         assert!(
