@@ -276,7 +276,7 @@ pub async fn {p}_update(ctx: Ctx, id: i64, input: {ty}Input{file_params}) -> Res
 /// Set the same fields of many {human}s (RFC 0084): `PATCH {{PATH}}` with
 /// their ids and the fields given. The server validates each row and checks
 /// its ability, and answers how many it set and the ones it didn't.
-{can_update}
+{can_update_many}
 pub async fn {p}_update_many(ctx: Ctx, ids: Vec<i64>, patch: {ty}Patch) -> Result<{ty}UpdateMany> {{
     #[derive(Serialize)]
     struct Body<'a> {{
@@ -353,6 +353,7 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
         can_create = attr("create", false, Some(format!("/{p}/{{result.id}}"))),
         can_update = attr("update", false, Some(format!("/{p}/{{id}}"))),
         patch_types = crate::make_resource::patch_types(m, n),
+        can_update_many = attr("update", false, None),
         can_delete = can("delete", false),
     )
 }

@@ -2765,6 +2765,20 @@ pub struct Customer {
         let patch = &patch[..patch.find("}\n").unwrap()];
         assert!(!patch.contains("tags"), "{patch}");
         assert!(!src.contains("is unique"), "{src}");
+        // Over a backend: PATCH with the ids and the values, and no `{id}` link.
+        let backend = crate::resource_backend::render_commands(
+            &customer(),
+            &names("Customer"),
+            true,
+            "/api/customers",
+        );
+        for needle in [
+            "#[command(can = \"customers.update\")]\npub async fn customers_update_many(ctx: Ctx, ids: Vec<i64>, patch: CustomerPatch) -> Result<CustomerUpdateMany> {",
+            "        .patch(PATH)\n        .body(&Body { ids: &ids, values: &patch })\n",
+            "pub struct CustomerPatch {\n",
+        ] {
+            assert!(backend.contains(needle), "missing {needle:?} in:\n{backend}");
+        }
         // A unique field: refused for more than one row, and each row's own skipped.
         let specs: Vec<String> = ["email:string:unique", "name:string?"]
             .iter()
