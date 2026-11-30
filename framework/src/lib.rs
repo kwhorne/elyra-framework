@@ -377,6 +377,26 @@ pub mod composite_keys {}
 ///     roles: Vec<(Role, RoleUser)>,
 /// }
 /// ```
+///
+/// A history's `title` (RFC 0090) names a field of the model:
+///
+/// ```compile_fail
+/// use elyra::Model;
+///
+/// #[derive(Model, serde::Serialize)]
+/// #[model(table = "notes", history, title = "headline")]
+/// struct Note { id: i64, heading: String }
+/// ```
+///
+/// And is the history's:
+///
+/// ```compile_fail
+/// use elyra::Model;
+///
+/// #[derive(Model, serde::Serialize)]
+/// #[model(table = "notes", title = "heading")]
+/// struct Note { id: i64, heading: String }
+/// ```
 #[cfg(all(feature = "database", doc))]
 pub mod pivot_columns {}
 

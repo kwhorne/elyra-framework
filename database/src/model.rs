@@ -50,6 +50,8 @@ pub trait Model: Sized + Send + Unpin {
     const HISTORY: bool = false;
     /// The fields the history leaves out (`#[model(no_history)]`).
     const NO_HISTORY: &'static [&'static str] = &[];
+    /// The field a history line names its record by (RFC 0090).
+    const HISTORY_TITLE: Option<&'static str> = None;
 
     /// The row as JSON, for its history: generated with `#[model(history)]`.
     fn history_json(&self) -> Option<serde_json::Value> {
@@ -2062,13 +2064,16 @@ impl<M: Model> Query<M> {
         let size = rows.len();
         for before in rows {
             let key = crate::history::key_of(&before, M::KEY);
-            let changes = if action == "updated" {
-                let mut after = before.clone();
+            // The row as the write leaves it: an update's values over it.
+            let mut after = before.clone();
+            if action == "updated" {
                 if let Some(object) = after.as_object_mut() {
                     for (column, value) in values {
                         object.insert((*column).to_owned(), value_json(value));
                     }
                 }
+            }
+            let changes = if action == "updated" {
                 crate::history::changes(Some(&before), Some(&after), M::NO_HISTORY)
             } else {
                 serde_json::Map::new()
@@ -2080,6 +2085,7 @@ impl<M: Model> Query<M> {
                 db,
                 M::TABLE,
                 &key,
+                crate::history::title_of(Some(&after), M::HISTORY_TITLE),
                 action,
                 changes,
                 batch.as_deref().map(|b| (b, size)),
