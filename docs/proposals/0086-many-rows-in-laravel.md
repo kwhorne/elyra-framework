@@ -1,6 +1,6 @@
 # RFC 0086 — Many rows in Laravel: `elyraUpdateMany`, a set answered by the package
 
-**Status:** proposed (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0071](0071-lists-over-laravel.md) and [RFC 0084](0084-one-write-for-many-rows.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0071](0071-lists-over-laravel.md) and [RFC 0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -134,6 +134,15 @@ filtered and totalled", with the request, the answer and the options.
 3. **The policy per row, or `viewAny`-style once?** *Recommendation:*
    per row, as `update` checks one model: a policy that depends on the
    record (its owner, its state) is the common one.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **`fill()->save()` per row in one transaction** by default;
+   `'quietly' => true` for one `update()`.
+2. **A column not allowed refuses the request**, a 422 for the field.
+3. **The policy per row.**
 
 ## Not in this RFC
 
