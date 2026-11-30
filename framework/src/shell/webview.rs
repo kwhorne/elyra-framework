@@ -404,6 +404,12 @@ pub(crate) fn run(
                     if let Some((_, webview)) = front.and_then(|id| windows.get(&id)) {
                         let _ = webview.evaluate_script(crate::menu::PRINT_SCRIPT);
                     }
+                } else if id == crate::menu::SHORTCUTS_ID {
+                    // Help → Keyboard Shortcuts (RFC 0085): the window in front's sheet.
+                    let front = focused.or_else(|| windows.keys().next().copied());
+                    if let Some((_, webview)) = front.and_then(|id| windows.get(&id)) {
+                        let _ = webview.evaluate_script(crate::menu::SHORTCUTS_SCRIPT);
+                    }
                 } else if id == ABOUT_MENU_ID {
                     // Open the built-in About dialog (the runtime listens here).
                     let _ = runner.bus.emit("elyra:about", &runner.about);
@@ -1014,6 +1020,11 @@ fn native_submenu(
                 let item = MenuItem::with_id(crate::menu::PRINT_ID, label, true, accel);
                 let _ = submenu.append(&labelled(word, item, Labelled::Item));
             }
+            // Keyboard Shortcuts is the framework's too (RFC 0085). No
+            // accelerator: the page's ⌘/ opens it, and a second would close it.
+            MenuEntry::System(crate::menu::SystemItem::Shortcuts) => {
+                let _ = submenu.append(&shortcuts_item());
+            }
             MenuEntry::System(item) => {
                 if let Some(native) = system_item(*item) {
                     let _ = submenu.append(&native);
@@ -1151,29 +1162,47 @@ fn macos_app_menu(
 
     append_custom_submenus(&menu, custom, state);
 
-    // Help → Save Diagnostics… (RFC 0033). macOS adds its own search field.
-    if diagnostics {
+    // Help → Keyboard Shortcuts (RFC 0085), and Save Diagnostics… (RFC
+    // 0033). macOS adds its own search field.
+    {
         let help = labelled(
             MenuWord::Help,
             Submenu::new(menu_label(MenuWord::Help, app_name), true),
             Labelled::Submenu,
         );
-        let _ = help.append(&labelled(
-            MenuWord::Diagnostics,
-            MenuItem::with_id(
-                crate::diagnostics::MENU_ID,
-                menu_label(MenuWord::Diagnostics, app_name),
-                true,
-                None,
-            ),
-            Labelled::Item,
-        ));
+        let _ = help.append(&shortcuts_item());
+        if diagnostics {
+            let _ = help.append(&labelled(
+                MenuWord::Diagnostics,
+                MenuItem::with_id(
+                    crate::diagnostics::MENU_ID,
+                    menu_label(MenuWord::Diagnostics, app_name),
+                    true,
+                    None,
+                ),
+                Labelled::Item,
+            ));
+        }
         let _ = menu.append(&help);
         help.set_as_help_menu_for_nsapp();
     }
 
     menu.init_for_nsapp();
     menu
+}
+
+/// Help → Keyboard Shortcuts (RFC 0085): the framework's item, in the app's
+/// language, that asks the window in front for its sheet.
+fn shortcuts_item() -> muda::MenuItem {
+    use crate::menu::{MenuWord, SystemItem};
+    let word = MenuWord::System(SystemItem::Shortcuts);
+    let app = MENU_WORDS.with(|w| w.borrow().as_ref().map(|(_, app)| app.clone()));
+    let label = menu_label(word, app.as_deref().unwrap_or_default());
+    labelled(
+        word,
+        muda::MenuItem::with_id(crate::menu::SHORTCUTS_ID, label, true, None),
+        Labelled::Item,
+    )
 }
 
 /// Build a per-window menu bar for Windows/Linux, where menus belong to a window
@@ -1220,6 +1249,8 @@ fn window_menu(
         Labelled::Item,
     );
     let _ = help.append(&about);
+    // Keyboard Shortcuts (RFC 0085).
+    let _ = help.append(&shortcuts_item());
     if diagnostics {
         let _ = help.append_items(&[
             &PredefinedMenuItem::separator(),

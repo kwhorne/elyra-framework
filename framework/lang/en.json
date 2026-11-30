@@ -212,7 +212,8 @@
       "showAll": "Show All",
       "services": "Services",
       "quit": "Quit :app",
-      "print": "Print…"
+      "print": "Print…",
+      "shortcuts": "Keyboard Shortcuts"
     },
     "microphone": {
       "button": "Dictate",
@@ -290,6 +291,16 @@
     },
     "report": {
       "page": "Page :page of :pages"
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "filter": "Find a shortcut",
+      "here": "Here",
+      "app": "This app",
+      "window": "Everywhere",
+      "sheet": "Show the keyboard shortcuts",
+      "palette": "Open the command palette",
+      "nothing": "No shortcut for “:term”"
     },
     "shell": {
       "main": "Main"
@@ -446,6 +457,35 @@
       "addFilterValue": "Find :column",
       "removeFilterValue": "Remove :name",
       "chipMore": "{1} :first and 1 more|[2,*] :first and :count more",
+      "thisTable": "This table",
+      "keyCells": "Move between cells",
+      "keyRowEnds": "The row's first or last cell",
+      "keyEdit": "Edit the cell",
+      "keySaveDown": "Save, and go down",
+      "keySaveNext": "Save, and go to the next or previous cell",
+      "keyLeave": "Leave it as it was",
+      "keyEmpty": "Empty the cell, or the range",
+      "keyToggle": "Check or uncheck",
+      "keyRange": "Mark a range of cells",
+      "keyPaste": "Paste a block from a spreadsheet",
+      "keyFill": "Fill down",
+      "keyUndo": "Undo",
+      "keyRedo": "Redo",
+      "keySetSelected": "The value for every selected row",
+      "keyAddRow": "Add the new row",
+      "keyClearRow": "Clear the new row",
+      "keyRows": "The next or previous row",
+      "keyOpen": "Open the row",
+      "keySelect": "Select the row",
+      "keySelectAll": "Select the page; again, every match",
+      "keyClearSelection": "Clear the selection",
+      "keyQuickLook": "Quick Look",
+      "keyCopy": "Copy the row, the selected rows or the range",
+      "keyMenu": "The row's menu",
+      "whileEditing": "While editing",
+      "whileEditingSelected": "While editing a selected row",
+      "onACheckbox": "On a checkbox",
+      "inNewRow": "In the new row",
       "cancel": "Cancel",
       "groupBy": "Group by :column",
       "ungroup": "Don't group",

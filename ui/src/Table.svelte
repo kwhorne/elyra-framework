@@ -118,7 +118,7 @@
 -->
 <script>
   import { tick, untrack } from "svelte";
-  import { assistant, clipboard, confirm, contextMenu, files, paths, prompt, quickLook, store, toast, views as savedViews } from "@elyra/runtime";
+  import { assistant, clipboard, confirm, contextMenu, files, paths, prompt, quickLook, registerShortcuts, store, toast, views as savedViews } from "@elyra/runtime";
   import { keptViews, matches, queryOf, viewOf } from "./internal/views.js";
   import Callout from "./Callout.svelte";
   import Checkbox from "./Checkbox.svelte";
@@ -1716,6 +1716,54 @@
       void commit("down");
     }
   }
+
+  // --- The keys, shown (RFC 0085) ---
+
+  /** The keys that work in this table, by what it does: the sheet (⌘/) lists them while the focus is in it. */
+  const tableKeys = $derived.by(() => {
+    const out = [];
+    const add = (keys, label, when) => out.push(when ? { keys, label, when } : { keys, label });
+    if (gridMode) {
+      add(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], words.keyCells);
+      add(["Home", "End"], words.keyRowEnds);
+      if (writes || adding) {
+        add(["Enter", "F2"], words.keyEdit);
+        add("Enter", words.keySaveDown, words.whileEditing);
+        add(["Tab", "Shift+Tab"], words.keySaveNext, words.whileEditing);
+        add("Esc", words.keyLeave, words.whileEditing);
+        add(["Delete", "Backspace"], words.keyEmpty);
+        add("Space", words.keyToggle, words.onACheckbox);
+        add(["Shift+ArrowUp", "Shift+ArrowDown"], words.keyRange);
+        add("Mod+V", words.keyPaste);
+        add("Mod+D", words.keyFill);
+        add("Mod+Z", words.keyUndo);
+        add(apple ? "Mod+Shift+Z" : ["Mod+Shift+Z", "Ctrl+Y"], words.keyRedo);
+      }
+      if (selecting && writes) add("Mod+Enter", words.keySetSelected, words.whileEditingSelected);
+      if (adding) {
+        add("Mod+Enter", words.keyAddRow, words.inNewRow);
+        add("Esc", words.keyClearRow, words.inNewRow);
+      }
+    } else if (onrowclick || selecting || preview) {
+      add(["ArrowUp", "ArrowDown"], words.keyRows);
+      if (onrowclick) add("Enter", words.keyOpen);
+    }
+    if (selecting) {
+      add("Space", words.keySelect);
+      add("Mod+A", words.keySelectAll);
+      add("Esc", words.keyClearSelection);
+    }
+    if (preview) add(selecting ? "Mod+Y" : "Space", words.keyQuickLook);
+    if (exportable) {
+      add("Mod+C", words.keyCopy);
+      add("Shift+F10", words.keyMenu);
+    }
+    return out;
+  });
+  $effect(() => {
+    if (!root || tableKeys.length === 0) return;
+    return registerShortcuts(`${uid}-keys`, tableKeys, { title: label ?? words.thisTable, element: root });
+  });
 
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
   const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");

@@ -130,11 +130,22 @@ pub enum SystemItem {
     /// print. Its page decides what (`onPrint` in `@elyra/runtime`); without
     /// a say, the window prints.
     Print,
+    /// "Keyboard Shortcuts" (RFC 0085): the window in front shows the sheet
+    /// of the keys that work where its focus is. In the default Help menu.
+    Shortcuts,
 }
 
 /// The menu id [`SystemItem::Print`] is clicked as.
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) const PRINT_ID: &str = "elyra.print";
+
+/// The menu id [`SystemItem::Shortcuts`] is clicked as.
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) const SHORTCUTS_ID: &str = "elyra.shortcuts";
+
+/// What Keyboard Shortcuts runs in the window in front: the runtime's sheet.
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) const SHORTCUTS_SCRIPT: &str = "globalThis.__ELYRA_SHORTCUTS__?.()";
 
 /// What Print… runs in the window in front: the runtime's handler, which
 /// asks the page's `onPrint`, else prints the window.
@@ -189,6 +200,7 @@ impl MenuWord {
                 SystemItem::Services => ("services", "Services"),
                 SystemItem::Quit => ("quit", "Quit :app"),
                 SystemItem::Print => ("print", "Print…"),
+                SystemItem::Shortcuts => ("shortcuts", "Keyboard Shortcuts"),
             },
         }
     }
@@ -484,7 +496,7 @@ impl AppMenu {
 mod tests {
     use super::*;
 
-    const ALL_WORDS: [MenuWord; 19] = [
+    const ALL_WORDS: [MenuWord; 20] = [
         MenuWord::Edit,
         MenuWord::Help,
         MenuWord::About,
@@ -504,6 +516,7 @@ mod tests {
         MenuWord::System(SystemItem::Services),
         MenuWord::System(SystemItem::Quit),
         MenuWord::System(SystemItem::Print),
+        MenuWord::System(SystemItem::Shortcuts),
     ];
 
     #[test]
