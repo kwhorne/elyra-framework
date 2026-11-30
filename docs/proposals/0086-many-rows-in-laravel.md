@@ -110,13 +110,13 @@ filtered and totalled", with the request, the answer and the options.
 1. `laravel/src/Lists/ElyraUpdateMany.php`: the request's checks, the
    values' validation, the rows, the policy per row, the transaction, the
    answer; the `Builder` macro in the service provider.
-2. Tests in the package (`laravel/tests`): only the given fields and the
-   allowed columns, a refused column, a unique rule for many, `max`, a key
-   not found, a policy that refuses one row, the events by default and
-   `quietly`, a scope on the query respected, the answer's shape.
+2. The test app the Laravel CI job builds: a route and a policy that
+   use it, and `framework/tests/laravel_update_many.rs` against it: only
+   the given fields and the allowed columns, a refused column, a unique
+   rule for many, `max`, a key not found, a policy that refuses one row,
+   the events by default and `quietly`, a scope on the query respected,
+   the answer's shape, and a desktop `{p}_update_many` through it.
 3. `ratatosk`: the hint's method with `elyraUpdateMany`.
-4. The Laravel backend's end-to-end test (`framework/tests/laravel_*`)
-   against the test app: a set from the desktop, a refused row.
 5. Docs: `backend.md`, `laravel/README.md`, `resources.md`, the Laravel
    backend skill, CHANGELOG.
 
