@@ -41,6 +41,13 @@
   the pending dot; a `ValidationError` for the field opens the editor again
   with its message. `editable(row)` says per row.
 
+  Many cells at once (RFC 0079): Shift with the arrows (or a Shift-click)
+  marks a range, ⌘C copies it, Delete empties it; ⌘V pastes a block from a
+  spreadsheet, ⌘D fills down, ⌘Z / ⇧⌘Z undo and redo the table's own
+  changes (`undo()`, `redo()`, `canUndo()`, `canRedo()`). `oneditrow(row,
+  values)` writes a row's changes in one call; without it, `onedit` a cell
+  at a time. Four rows at once, with progress and Cancel past 20.
+
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
   `csv()`, `copy(rows?)`, `save()`. Numbers go plain, in the locale's
@@ -108,7 +115,8 @@
   import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
   import { arrange, canHide, keptOf, moved, pinToggled, toggled } from "./internal/columns.js";
-  import { cellKey, editKind, editOptions, failureOf, same, textOf, typesOver, valueOf } from "./internal/edit.js";
+  import { blockOf, cellKey, editKind, editOptions, failureOf, pastedValue, placed, same, textOf, typesOver, valueOf } from "./internal/edit.js";
+  import { undoing, withStep } from "./internal/history.js";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
   import { focusables, onOutside } from "./internal/focus.js";
   import { place } from "./internal/place.js";
@@ -143,6 +151,7 @@
     group = undefined,
     pinActions = true,
     onedit = undefined,
+    oneditrow = undefined,
     editable = undefined,
     groupable = false,
     choosable = false,
@@ -576,7 +585,7 @@
   });
 
   /** The table is a grid: a column with `edit`, and `onedit` to write it. */
-  const gridMode = $derived(typeof onedit === "function" && appCols.some((c) => editKind(c)));
+  const gridMode = $derived((typeof onedit === "function" || typeof oneditrow === "function") && appCols.some((c) => editKind(c)));
   /** Whether this cell is edited here: its column's `edit`, and the row's `editable`. */
   const canEdit = (row, col) => gridMode && !!editKind(col) && (typeof editable !== "function" || !!editable(row));
   /** The cell the grid's focus is on, `{ row, col }` (the row's key as text). */
@@ -635,6 +644,7 @@
     const typed = text !== undefined;
     editing = { row: String(keyOf(row)), col: col.key, text: typed ? text : textOf(kind, row[col.key]), error: null, typed };
     cursor = { row: editing.row, col: col.key };
+    corner = null;
     return true;
   }
 
@@ -675,32 +685,84 @@
   }
 
   /**
-   * Write a cell through `onedit`: shown at once with the pending dot; a
-   * failure takes it back, and a `ValidationError` for the column opens
-   * the editor again with the message.
+   * Write a cell: shown at once with the pending dot, and a step to undo
+   * (RFC 0079). A failure takes it back, and a `ValidationError` for the
+   * column opens the editor again with the message.
    */
   async function write(row, col, value, text = textOf(editKind(col), value)) {
+    const step = await change([{ row, col, value }]);
+    const failure = step.failures[0];
+    if (!failure) return;
+    // One cell's failure is said on its editor or in a toast, not marked.
+    const next = new Map(failed);
+    next.delete(cellKey(String(keyOf(row)), col.key));
+    failed = next;
+    const why = failureOf(failure.error, col.key);
+    if (why.field) {
+      editing = { row: String(keyOf(row)), col: col.key, text, error: why.field, typed: true };
+      cursor = { row: editing.row, col: col.key };
+    } else {
+      toast(words.saveFailed(col.label, why.other), { variant: "danger" });
+    }
+  }
+
+  // --- Many cells at once (RFC 0079) ---
+
+  /** Rows written at the same time, and how many rows before a write shows its progress. */
+  const AT_ONCE = 4;
+  const SHOWN_FROM = 20;
+  /** The cells whose write failed, by `cellKey`: the message, until they're written again. */
+  let failed = $state.raw(new Map());
+  /** A write of many rows under way, with progress: `{ done, total, stop }`. */
+  let writingMany = $state.raw(null);
+  /** The steps to undo, and to redo: `{ cells: [{ row, col, before, after }] }`. */
+  let undos = $state.raw([]);
+  let redos = $state.raw([]);
+
+  /**
+   * One row's changes (`values`, by column) written: in one call with
+   * `oneditrow`, else through `onedit` a cell at a time, each given the row
+   * with the values written before it. Shown at once with the pending dot;
+   * what isn't written is taken back. `{ written, error }`.
+   */
+  async function writeRow(row, values) {
     const rowKey = String(keyOf(row));
-    const at = cellKey(rowKey, col.key);
-    const mark = { row: rowKey, col: col.key, value, saved: false, at: null };
-    overlay = new Map(overlay).set(at, mark);
+    const keys = Object.keys(values);
+    const marks = new Map(keys.map((k) => [cellKey(rowKey, k), { row: rowKey, col: k, value: values[k], saved: false, at: null }]));
+    overlay = new Map([...overlay, ...marks]);
+    if (keys.some((k) => failed.has(cellKey(rowKey, k)))) {
+      const next = new Map(failed);
+      for (const k of keys) next.delete(cellKey(rowKey, k));
+      failed = next;
+    }
     writing = new Map(writing).set(rowKey, (writing.get(rowKey) ?? 0) + 1);
+    const written = [];
+    const settle = (k, ok) => {
+      const at = cellKey(rowKey, k);
+      if (overlay.get(at) !== marks.get(at)) return;
+      const next = new Map(overlay);
+      if (ok) next.set(at, { ...marks.get(at), saved: true, at: local ? rows : live.value?.data });
+      else next.delete(at);
+      overlay = next;
+    };
     try {
-      await onedit(row, col.key, value);
-      if (overlay.get(at) === mark) overlay = new Map(overlay).set(at, { ...mark, saved: true, at: local ? rows : live.value?.data });
-    } catch (error) {
-      if (overlay.get(at) === mark) {
-        const next = new Map(overlay);
-        next.delete(at);
-        overlay = next;
-      }
-      const why = failureOf(error, col.key);
-      if (why.field) {
-        editing = { row: rowKey, col: col.key, text, error: why.field, typed: true };
-        cursor = { row: rowKey, col: col.key };
+      if (typeof oneditrow === "function") {
+        await oneditrow(row, { ...values });
+        written.push(...keys);
       } else {
-        toast(words.saveFailed(col.label, why.other), { variant: "danger" });
+        let now = row;
+        for (const k of keys) {
+          await onedit(now, k, values[k]);
+          written.push(k);
+          settle(k, true);
+          now = { ...now, [k]: values[k] };
+        }
       }
+      for (const k of keys) settle(k, true);
+      return { written, error: null };
+    } catch (error) {
+      for (const k of keys) if (!written.includes(k)) settle(k, false);
+      return { written, error };
     } finally {
       const next = new Map(writing);
       const n = (next.get(rowKey) ?? 1) - 1;
@@ -708,6 +770,348 @@
       else next.delete(rowKey);
       writing = next;
     }
+  }
+
+  /**
+   * Changes (`{ row, col, value }`) written: grouped by row, one write a
+   * row, four rows at once, with progress and Cancel past 20 rows. An
+   * unchanged value isn't written. The step it made: the cells written,
+   * each with its value before and after, and the rows that failed.
+   */
+  async function writeMany(changes) {
+    const byRow = new Map();
+    for (const { row, col, value } of changes) {
+      if (same(value, row[col.key])) continue;
+      const k = String(keyOf(row));
+      if (!byRow.has(k)) byRow.set(k, { row, values: {} });
+      byRow.get(k).values[col.key] = value;
+    }
+    const list = [...byRow.values()];
+    const step = { cells: [], failures: [], total: list.length, cancelled: false };
+    if (list.length === 0) return step;
+    const stop = { stopped: false };
+    const shown = list.length > SHOWN_FROM;
+    if (shown) {
+      writingMany = { done: 0, total: list.length, stop };
+      announced = words.saving(0, list.length);
+    }
+    let next = 0;
+    let done = 0;
+    const worker = async () => {
+      while (next < list.length && !stop.stopped) {
+        const { row, values } = list[next++];
+        const { written, error } = await writeRow(row, values);
+        const rowKey = String(keyOf(row));
+        for (const k of written) step.cells.push({ row: rowKey, col: k, before: row[k] ?? null, after: values[k] });
+        if (error) step.failures.push({ row: rowKey, keys: Object.keys(values).filter((k) => !written.includes(k)), error });
+        done++;
+        if (shown && writingMany?.stop === stop) writingMany = { ...writingMany, done };
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, worker));
+    } finally {
+      step.cancelled = stop.stopped;
+      if (writingMany?.stop === stop) writingMany = null;
+    }
+    return step;
+  }
+
+  /** Stop the write of many under way: the rows not yet sent aren't. */
+  function cancelSave() {
+    if (writingMany) writingMany.stop.stopped = true;
+  }
+
+  /** The user's change, written: a step to undo, and its failures marked on their cells. */
+  async function change(changes) {
+    const step = await writeMany(changes);
+    if (step.cells.length) {
+      undos = withStep(undos, step);
+      redos = [];
+    }
+    if (step.failures.length) markFailures(step);
+    return step;
+  }
+
+  /** A failed row's cells marked with the message; the cursor on the first; one toast. */
+  function markFailures(step) {
+    const next = new Map(failed);
+    for (const f of step.failures) {
+      for (const k of f.keys) {
+        const why = failureOf(f.error, k);
+        next.set(cellKey(f.row, k), why.field ?? why.other);
+      }
+    }
+    failed = next;
+    if (step.total > 1) {
+      const first = step.failures[0];
+      void focusCell(first.row, first.keys[0]);
+      toast(words.savedSome(step.failures.length, step.total), { variant: "danger" });
+    }
+  }
+
+  /** A row's key as text, as the grid's cells have it. */
+  const keyText = (row) => String(keyOf(row));
+  /** The rows as the grid shows them: a folded group's aren't. */
+  const shownRows = $derived(
+    grouping && pageGroups ? pageGroups.flatMap((g) => (onPaper || printing || !foldedSet.has(g.key) ? g.rows : [])) : data,
+  );
+  /** A range's fixed corner, where it started; the cursor is the one that moves. */
+  let corner = $state(null);
+  /** The range, while there is one: its rows and columns, and their indices in the grid (`box`). */
+  const range = $derived.by(() => {
+    if (!gridMode || !corner || !cursorAt) return null;
+    const keys = shownRows.map(keyText);
+    const r0 = keys.indexOf(corner.row);
+    const r1 = keys.indexOf(cursorAt.row);
+    const c0 = cols.findIndex((c) => c.key === corner.col);
+    const c1 = cols.findIndex((c) => c.key === cursorAt.col);
+    if (r0 < 0 || r1 < 0 || c0 < 0 || c1 < 0 || (r0 === r1 && c0 === c1)) return null;
+    const box = { r0: Math.min(r0, r1), r1: Math.max(r0, r1), c0: Math.min(c0, c1), c1: Math.max(c0, c1) };
+    return { box, rows: shownRows.slice(box.r0, box.r1 + 1), cols: cols.slice(box.c0, box.c1 + 1) };
+  });
+  const inRange = $derived(range ? new Set(range.rows.flatMap((r) => range.cols.map((c) => cellKey(String(keyOf(r)), c.key)))) : null);
+  // A new page, sort, search or filters ends the range.
+  $effect(() => {
+    void query;
+    untrack(() => (corner = null));
+  });
+
+  /** The range's size, said once it's moved. */
+  async function sayRange() {
+    await tick();
+    if (range) announced = words.rangeSize(range.rows.length, range.cols.length);
+  }
+
+  /** Words joined as one message, the empty ones left out. */
+  const sentence = (...parts) => parts.filter(Boolean).join(" ");
+
+  /** ⌘C on a range: its cells, as the table copies rows. */
+  function copyRange() {
+    const text = tsvText(linesOf(range.rows, false, range.cols));
+    void attempt(async () => {
+      if (await hasSystem()) await clipboard.writeText(text);
+      else await navigator.clipboard.writeText(text);
+    }, words.copied);
+  }
+
+  /** Delete on a range: its editable cells emptied; a boolean can't be. */
+  async function emptyRange() {
+    const changes = [];
+    let skipped = 0;
+    for (const row of range.rows) {
+      for (const col of range.cols) {
+        if (!canEdit(row, col) || editKind(col) === "boolean") skipped++;
+        else changes.push({ row, col, value: null });
+      }
+    }
+    announced = sentence(words.emptiedCells(changes.length), skipped ? words.cantChange(skipped) : "");
+    await change(changes);
+  }
+
+  /** ⌘D: the range's top row down its other rows; on one cell, the cell above. */
+  async function fillDown() {
+    if (!cursorAt) return;
+    const changes = [];
+    let skipped = 0;
+    const take = (row, col, value) => {
+      if (canEdit(row, col)) changes.push({ row, col, value: value ?? null });
+      else skipped++;
+    };
+    if (range && range.rows.length > 1) {
+      const [top, ...below] = range.rows;
+      for (const row of below) for (const col of range.cols) take(row, col, top[col.key]);
+    } else if (!range) {
+      const at = shownRows.map(keyText).indexOf(cursorAt.row);
+      const col = cols.find((c) => c.key === cursorAt.col);
+      if (at < 1 || !col) return;
+      take(shownRows[at], col, shownRows[at - 1][col.key]);
+    } else return;
+    announced = sentence(words.filled(changes.length), skipped ? words.cantChange(skipped) : "");
+    await change(changes);
+  }
+
+  /**
+   * A block pasted (the clipboard's text): from the cursor, or the range's
+   * first cell, right and down. All of it or none: a value that doesn't
+   * read writes nothing, and the cursor goes to it.
+   */
+  async function pasteText(text) {
+    const block = blockOf(text);
+    if (block.length === 0 || !cursorAt) return;
+    const keys = shownRows.map(keyText);
+    const at = range ? { r: range.box.r0, c: range.box.c0 } : { r: keys.indexOf(cursorAt.row), c: cols.findIndex((c) => c.key === cursorAt.col) };
+    if (at.r < 0 || at.c < 0) return;
+    const { cells, overflow } = placed(block, at, range?.box ?? null, keys.length, cols.length);
+    const yesNo = { yes: [words.yes], no: [words.no] };
+    const changes = [];
+    let skipped = 0;
+    for (const { r, c, text: value } of cells) {
+      const row = shownRows[r];
+      const col = cols[c];
+      if (!canEdit(row, col)) {
+        skipped++;
+        continue;
+      }
+      const kind = editKind(col);
+      const read = pastedValue(kind, value, col, yesNo);
+      if (read === undefined) {
+        corner = null;
+        await focusCell(keys[r], col.key);
+        const why = { number: words.notANumber, date: words.notADate, boolean: words.notYesNo }[kind] ?? words.notAnOption;
+        const message = words.pasteRefused(rowName(row), col.label, why);
+        announced = message;
+        toast(message, { variant: "danger" });
+        return;
+      }
+      changes.push({ row, col, value: read });
+    }
+    if (cells.length > 1) {
+      const first = cells[0];
+      const last = cells.at(-1);
+      corner = { row: keys[last.r], col: cols[last.c].key };
+      await focusCell(keys[first.r], cols[first.c].key);
+    }
+    const left = sentence(skipped ? words.cantChange(skipped) : "", overflow ? words.didntFit(overflow) : "");
+    announced = sentence(words.pasted(changes.length), left);
+    if (left) toast(sentence(words.pasted(changes.length), left));
+    await change(changes);
+  }
+
+  /** ⌘V on a cell waits for the `paste` event; where the webview sends none, the shell's clipboard. */
+  let pasteWait = null;
+  function expectPaste() {
+    clearTimeout(pasteWait);
+    pasteWait = setTimeout(async () => {
+      pasteWait = null;
+      try {
+        const text = (await hasSystem()) ? await clipboard.readText() : await navigator.clipboard.readText();
+        if (text) await pasteText(text);
+      } catch {
+        // No clipboard to read: nothing is pasted.
+      }
+    }, 100);
+  }
+  function onCellPaste(event) {
+    // In the editor, the input's own.
+    if (event.target !== event.currentTarget) return;
+    clearTimeout(pasteWait);
+    pasteWait = null;
+    event.preventDefault();
+    void pasteText(event.clipboardData?.getData("text/plain") ?? "");
+  }
+
+  /** Undo the table's last change (⌘Z): the cells still as it left them. False when there was none. */
+  export function undo() {
+    return travel(true);
+  }
+  /** Do the last undone change again (⇧⌘Z, Ctrl+Y). */
+  export function redo() {
+    return travel(false);
+  }
+  /** Whether there's a change to undo, or to redo: for an app's own menu items. */
+  export function canUndo() {
+    return undos.length > 0;
+  }
+  export function canRedo() {
+    return redos.length > 0;
+  }
+
+  /**
+   * A step taken back (`back`) or done again: its values before written
+   * where the table still shows its values after. The step that writes is
+   * the other way's. The cursor goes to its first cell, and its cells are
+   * the range.
+   */
+  async function travel(back) {
+    const from = back ? undos : redos;
+    const step = from.at(-1);
+    if (!step) {
+      announced = back ? words.nothingToUndo : words.nothingToRedo;
+      return false;
+    }
+    if (back) undos = undos.slice(0, -1);
+    else redos = redos.slice(0, -1);
+    const byKey = new Map(data.map((r) => [keyText(r), r]));
+    const shownOf = (rowKey, colKey) => (byKey.has(rowKey) ? { value: byKey.get(rowKey)[colKey] } : null);
+    const { back: cells, left } = undoing(step, shownOf, same);
+    const changes = cells.flatMap(({ row: rowKey, col: colKey, value }) => {
+      const row = byKey.get(rowKey);
+      const col = appCols.find((c) => c.key === colKey);
+      return row && col ? [{ row, col, value }] : [];
+    });
+    if (changes.length) await showStep(changes);
+    const wrote = await writeMany(changes);
+    if (wrote.cells.length) {
+      if (back) redos = withStep(redos, wrote);
+      else undos = withStep(undos, wrote);
+    }
+    if (wrote.failures.length) markFailures(wrote);
+    const said = sentence((back ? words.undid : words.redid)(wrote.cells.length), left ? words.changedSince(left) : "");
+    announced = said;
+    if (left) toast(said);
+    return true;
+  }
+
+  /** The cells of a step undone or redone: the range, the cursor on the first. */
+  async function showStep(changes) {
+    const keys = shownRows.map(keyText);
+    const spots = changes
+      .map(({ row, col }) => ({ r: keys.indexOf(String(keyOf(row))), c: cols.findIndex((c) => c.key === col.key) }))
+      .filter(({ r, c }) => r >= 0 && c >= 0);
+    if (spots.length === 0) return;
+    const r0 = Math.min(...spots.map((p) => p.r));
+    const r1 = Math.max(...spots.map((p) => p.r));
+    const c0 = Math.min(...spots.map((p) => p.c));
+    const c1 = Math.max(...spots.map((p) => p.c));
+    corner = r0 === r1 && c0 === c1 ? null : { row: keys[r1], col: cols[c1].key };
+    await focusCell(keys[r0], cols[c0].key);
+  }
+
+  /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
+  const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+
+  /** The keys of many cells (RFC 0079): true if it was one of them. */
+  function manyKeys(event) {
+    const k = event.key.toLowerCase();
+    const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+    if (mod && k === "z") {
+      event.preventDefault();
+      void (event.shiftKey ? redo() : undo());
+      return true;
+    }
+    // Ctrl+Y redoes on Windows and Linux, where it isn't Quick Look (`preview` with `select`).
+    if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && k === "y" && !apple && !(preview && selecting)) {
+      event.preventDefault();
+      void redo();
+      return true;
+    }
+    if (mod && !event.shiftKey && k === "d") {
+      event.preventDefault();
+      void fillDown();
+      return true;
+    }
+    if (mod && !event.shiftKey && k === "v") {
+      // The paste event brings the text; not prevented, so it comes.
+      expectPaste();
+      return true;
+    }
+    if (range && mod && k === "c" && exportable && !textSelected()) {
+      event.preventDefault();
+      copyRange();
+      return true;
+    }
+    if (range && (event.key === "Delete" || event.key === "Backspace")) {
+      event.preventDefault();
+      void emptyRange();
+      return true;
+    }
+    if (corner && event.key === "Escape") {
+      event.preventDefault();
+      corner = null;
+      return true;
+    }
+    return false;
   }
 
   /** The keys of a cell in the grid; the rest are the row's. */
@@ -718,9 +1122,14 @@
     const k = event.key;
     const kind = editKind(col);
     const here = canEdit(row, col);
+    if (manyKeys(event)) return;
+    // With Shift, the moves mark a range from where they started (RFC 0079).
     const go = (target) => {
       event.preventDefault();
-      if (target) void focusCell(...target);
+      if (!target) return;
+      if (event.shiftKey) corner ??= { row: String(keyOf(row)), col: col.key };
+      else corner = null;
+      void focusCell(...target).then(sayRange);
     };
     if (k === "ArrowDown" || k === "ArrowUp") return go(stepCell(td, k === "ArrowDown" ? 1 : -1, true));
     if ((k === "ArrowLeft" || k === "ArrowRight") && !event.altKey) return go(stepCell(td, k === "ArrowRight" ? 1 : -1, false));
@@ -790,11 +1199,22 @@
     }
   }
 
-  /** A click on an editable cell is its own: it doesn't open or select the row. */
+  /**
+   * A click on an editable cell is its own: it doesn't open or select the
+   * row. A Shift-click marks a range from the cursor (RFC 0079).
+   */
   function onCellClick(event, row, col) {
+    const at = { row: String(keyOf(row)), col: col.key };
+    if (event.shiftKey) {
+      event.stopPropagation();
+      corner ??= cursorAt ?? at;
+      void focusCell(at.row, at.col).then(sayRange);
+      return;
+    }
+    corner = null;
     if (!canEdit(row, col)) return;
     event.stopPropagation();
-    cursor = { row: String(keyOf(row)), col: col.key };
+    cursor = at;
   }
 
   function sortBy(col) {
@@ -829,6 +1249,12 @@
     if (fetching && event.key === "Escape" && !event.defaultPrevented && root?.contains(document.activeElement)) {
       event.preventDefault();
       cancelFetch();
+      return;
+    }
+    // And a write of many (RFC 0079).
+    if (writingMany && event.key === "Escape" && !event.defaultPrevented && root?.contains(document.activeElement)) {
+      event.preventDefault();
+      cancelSave();
       return;
     }
     if (!looking || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -1732,15 +2158,23 @@
           class:pin-edge={col.key === pinEdge}
           class:editable={here}
           class:editing={now}
+          class:in-range={inRange?.has(cellKey(String(keyOf(row)), col.key))}
+          class:failed={failed.has(cellKey(String(keyOf(row)), col.key))}
           style:inset-inline-start={pinOf(col.key)}
           data-col={gridMode ? col.key : undefined}
           data-editable={here || undefined}
           aria-readonly={gridMode && !here ? "true" : undefined}
+          aria-selected={inRange?.has(cellKey(String(keyOf(row)), col.key)) ? "true" : undefined}
+          aria-invalid={failed.has(cellKey(String(keyOf(row)), col.key)) ? "true" : undefined}
+          aria-description={failed.get(cellKey(String(keyOf(row)), col.key))}
+          title={failed.get(cellKey(String(keyOf(row)), col.key))}
           tabindex={gridMode ? (cursorAt?.row === String(keyOf(row)) && cursorAt?.col === col.key ? 0 : -1) : undefined}
           onkeydown={gridMode ? (event) => onCellKey(event, row, index, col) : undefined}
           onclick={gridMode ? (event) => onCellClick(event, row, col) : undefined}
           ondblclick={here ? () => startEdit(row, col) : undefined}
           onfocus={gridMode ? () => (cursor = { row: String(keyOf(row)), col: col.key }) : undefined}
+          onpaste={gridMode ? onCellPaste : undefined}
+          onmousedown={gridMode ? (event) => event.shiftKey && event.preventDefault() : undefined}
         >
           {#if at === 0 && unsent(row)}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
           {#if now}
@@ -1888,6 +2322,15 @@
       />
       <span class="fetch-count">{(fetching.selecting ? words.selecting : words.fetching)(fetching.taken, fetching.total)}</span>
       <Button size="sm" variant="ghost" onclick={cancelFetch}>{words.cancel}</Button>
+    </div>
+  {/if}
+
+  {#if writingMany}
+    <!-- A write of many rows (RFC 0079): how far, and a way out. -->
+    <div class="fetching" role="group" aria-label={words.savingLabel}>
+      <Progress value={writingMany.done} max={Math.max(writingMany.total, 1)} label={words.savingLabel} size="sm" />
+      <span class="fetch-count">{words.saving(writingMany.done, writingMany.total)}</span>
+      <Button size="sm" variant="ghost" onclick={cancelSave}>{words.cancel}</Button>
     </div>
   {/if}
 
@@ -2279,6 +2722,9 @@
     font-size: 0.85em;
     white-space: nowrap;
   }
+  /* Many cells at once (RFC 0079): a range's cells, and a cell whose write failed. */
+  td.in-range, tr td.in-range.pin { background: var(--elyra-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--elyra-accent) 35%, transparent); }
+  td.failed { box-shadow: inset 0 0 0 2px var(--elyra-danger); }
   .pick { width: 1%; padding-right: 0; }
   .pending {
     display: inline-block;
