@@ -14,6 +14,7 @@
   import { onOutside } from "./internal/focus.js";
   import { place } from "./internal/place.js";
   import { useWords } from "./internal/words.js";
+  import { useKeys } from "./internal/keys.svelte.js";
 
   let {
     value = $bindable(null),
@@ -34,6 +35,17 @@
   } = $props();
 
   const words = useWords("combobox", () => labels);
+  // Its keys, for the ⌘/ sheet (RFC 0085).
+  useKeys(
+    () => root,
+    () => words.keysTitle,
+    () => [
+      { keys: "ArrowDown", label: words.keyNext },
+      { keys: "ArrowUp", label: words.keyPrevious },
+      { keys: "Enter", label: words.keyPick },
+      { keys: "Esc", label: words.keyClose },
+    ],
+  );
   const field = getContext(FIELD);
 
   // Told when the user makes a choice: a `<Form>`'s `dirty`.

@@ -7,10 +7,23 @@
 -->
 <script>
   import { can as canStore } from "@elyra/runtime";
+  import { useWords } from "./internal/words.js";
+  import { useKeys } from "./internal/keys.svelte.js";
 
   let { tabs = [], value = $bindable(undefined), label = undefined, class: className = "", panel } = $props();
 
   const own = $props.id();
+  const words = useWords("tabs");
+  // Its keys, for the ⌘/ sheet (RFC 0085).
+  let tabsRoot = $state();
+  useKeys(
+    () => tabsRoot,
+    () => label ?? words.keysTitle,
+    () => [
+      { keys: ["ArrowLeft", "ArrowRight"], label: words.keyNext },
+      { keys: ["Home", "End"], label: words.keyEnds },
+    ],
+  );
   const shown = $derived(tabs.filter((t) => !t.can || $canStore(t.can)));
   // A value whose tab is hidden or disabled shows the first usable tab: a
   // tab that turns disabled while shown (its thing went away) doesn't leave
@@ -62,7 +75,7 @@
   }
 </script>
 
-<div class="elyra-tabs {className}">
+<div class="elyra-tabs {className}" bind:this={tabsRoot}>
   <div bind:this={list} role="tablist" aria-label={label} tabindex="-1" onkeydown={onKey}>
     {#each shown as tab (tab.id)}
       <button

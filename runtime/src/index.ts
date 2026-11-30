@@ -1210,6 +1210,14 @@ function injectUiStyle(): void {
 .elyra-cmdk-item.active{background:var(--elyra-bg,var(--bg,#16161e))}
 .elyra-cmdk-item .sub{font-size:12px;color:var(--elyra-muted,var(--muted,var(--text-dim,#8387a2)))}
 .elyra-cmdk-heading{padding:8px 12px 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--elyra-muted,var(--muted,var(--text-dim,#8387a2)))}
+.elyra-keys-list{max-height:min(70vh,520px);overflow:auto;padding:6px 6px 10px}
+.elyra-keys dl{margin:0;padding:0 6px}
+.elyra-keys-row{display:flex;gap:16px;align-items:baseline;padding:5px 6px;border-radius:6px}
+.elyra-keys-row dt{flex:0 0 38%;text-align:end;margin:0}
+.elyra-keys-row dd{margin:0}
+.elyra-keys-row .sub{font-size:12px;color:var(--elyra-muted,var(--muted,var(--text-dim,#8387a2)))}
+.elyra-keys kbd,.elyra-cmdk-keys kbd{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 6px;border-radius:5px;border:1px solid var(--elyra-border,var(--border,rgba(255,255,255,.14)));background:var(--elyra-bg,var(--bg,transparent))}
+.elyra-cmdk-keys{float:right;margin-inline-start:12px;color:var(--elyra-muted,var(--muted,var(--text-dim,#8387a2)))}
 .elyra-cmdk-empty{padding:16px;color:var(--elyra-muted,var(--muted,var(--text-dim,#8387a2)));text-align:center}
 .elyra-ctx{position:fixed;z-index:2147483400;min-width:180px;padding:6px;border-radius:10px;background:var(--elyra-raised,var(--surface,var(--panel,#1e2030)));color:var(--elyra-text,var(--text,#c0caf5));border:1px solid var(--elyra-border,var(--border,rgba(255,255,255,.1)));box-shadow:var(--elyra-shadow,0 16px 40px rgba(0,0,0,.5));font:13px/1.4 system-ui,-apple-system,sans-serif}
 .elyra-ctx-item{padding:7px 10px;border-radius:6px;cursor:pointer}
@@ -1415,6 +1423,8 @@ export interface Command {
   title: string;
   subtitle?: string;
   keywords?: string;
+  /** Its keys (RFC 0085): shown beside it, and in the keyboard shortcuts' sheet. */
+  keys?: string | string[];
   action: () => void | Promise<void>;
 }
 
@@ -1528,6 +1538,8 @@ const SEARCH_DELAY = 150;
  */
 export function openCommandPalette(commands: Command[] = registeredCommands): void {
   if (typeof document === "undefined" || cmdkOverlay) return;
+  // The keys, shown (RFC 0085): always there to find.
+  commands = [...commands, { id: "elyra.shortcuts", title: say("shortcuts", "title"), keys: "Mod+/", action: () => showShortcuts() }];
   injectUiStyle();
   const overlay = document.createElement("div");
   overlay.className = "elyra-cmdk-overlay";
@@ -1560,7 +1572,7 @@ export function openCommandPalette(commands: Command[] = registeredCommands): vo
   const option = (item: SearchResult, i: number): string =>
     `<div class="elyra-cmdk-item${item === active ? " active" : ""}" role="option" id="elyra-cmdk-${i}" ` +
     `aria-selected="${item === active}" data-i="${i}">` +
-    `<span>${escapeHtml(item.title)}</span>` +
+    `<span>${escapeHtml(item.title)}${keysHtml((item as Command).keys, "elyra-cmdk-keys")}</span>` +
     (item.subtitle ? `<span class="sub">${escapeHtml(item.subtitle)}</span>` : "") +
     `</div>`;
 
@@ -1720,6 +1732,205 @@ if (typeof document !== "undefined") {
       else openCommandPalette();
     }
   });
+}
+
+// --- The keys, shown (RFC 0085) ---------------------------------------------
+
+/** A key and what it does, for the keyboard shortcuts' sheet. */
+export interface Shortcut {
+  /** `"Mod+D"`, `["Mod+Shift+Z", "Ctrl+Y"]`, `"F2"`: `Mod` is ⌘ on a Mac, Ctrl elsewhere. */
+  keys: string | string[];
+  /** What it does. */
+  label: string;
+  /** Where it works, when that isn't everywhere: "On a selected row". */
+  when?: string;
+}
+
+interface ShortcutGroup {
+  title: string;
+  items: Shortcut[];
+  element: Element | null;
+}
+
+const shortcutGroups = new Map<string, ShortcutGroup>();
+let shortcutsOverlay: HTMLElement | null = null;
+
+/**
+ * Register a group of keys for the sheet (⌘/): `"app"` for the app's own,
+ * or a component's, with the `element` it works in. The sheet shows the
+ * focused element's nearest group first, then the app's, then the window's.
+ * Registering a group again replaces it; the function returned removes it.
+ */
+export function registerShortcuts(
+  group: string,
+  items: Shortcut[],
+  options: { title?: string; element?: Element | null } = {},
+): () => void {
+  const entry: ShortcutGroup = { title: options.title ?? "", items, element: options.element ?? null };
+  shortcutGroups.set(group, entry);
+  return () => {
+    if (shortcutGroups.get(group) === entry) shortcutGroups.delete(group);
+  };
+}
+
+const onApple = (): boolean =>
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+
+const KEY_NAMES: Record<string, [string, string]> = {
+  mod: ["⌘", "Ctrl"],
+  cmd: ["⌘", "Cmd"],
+  ctrl: ["⌃", "Ctrl"],
+  alt: ["⌥", "Alt"],
+  shift: ["⇧", "Shift"],
+  enter: ["↩", "Enter"],
+  esc: ["Esc", "Esc"],
+  escape: ["Esc", "Esc"],
+  space: ["Space", "Space"],
+  tab: ["⇥", "Tab"],
+  delete: ["⌫", "Delete"],
+  backspace: ["⌫", "Backspace"],
+  arrowup: ["↑", "↑"],
+  arrowdown: ["↓", "↓"],
+  arrowleft: ["←", "←"],
+  arrowright: ["→", "→"],
+};
+
+/** A key combination as this platform writes it: `"Mod+Shift+Z"` is ⇧⌘Z on a Mac, Ctrl+Shift+Z elsewhere. */
+export function keyText(combo: string, apple: boolean = onApple()): string {
+  const parts = combo.split("+").map((part) => {
+    const named = KEY_NAMES[part.trim().toLowerCase()];
+    if (named) return apple ? named[0] : named[1];
+    const key = part.trim();
+    return key.length === 1 ? key.toUpperCase() : key;
+  });
+  if (!apple) return parts.join("+");
+  // A Mac's order: ⌃⌥⇧⌘, then the key.
+  const order = ["⌃", "⌥", "⇧", "⌘"];
+  const mods = parts.filter((p) => order.includes(p)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return [...mods, ...parts.filter((p) => !order.includes(p))].join("");
+}
+
+function keysHtml(keys: string | string[] | undefined, className: string): string {
+  if (!keys) return "";
+  const list = Array.isArray(keys) ? keys : [keys];
+  return ` <span class="${className}">${list.map((k) => `<kbd>${escapeHtml(keyText(k))}</kbd>`).join(" ")}</span>`;
+}
+
+/** The window's own keys: the sheet's, the palette's when it's there. */
+function windowShortcuts(): Shortcut[] {
+  const out: Shortcut[] = [{ keys: ["Mod+/", "?"], label: say("shortcuts", "sheet") }];
+  if (registeredCommands.length > 0 || searchSources.size > 0 || assistantAvailable === true) {
+    out.push({ keys: "Mod+K", label: say("shortcuts", "palette") });
+  }
+  return out;
+}
+
+/** The groups the sheet shows, in order: the focused element's, the app's, the window's. */
+export function shortcutsHere(focused: Element | null = typeof document === "undefined" ? null : document.activeElement): Array<{ title: string; items: Shortcut[] }> {
+  let nearest: ShortcutGroup | null = null;
+  for (const g of shortcutGroups.values()) {
+    if (!g.element || !focused || !g.element.contains(focused)) continue;
+    if (!nearest || nearest.element!.contains(g.element)) nearest = g;
+  }
+  const app = shortcutGroups.get("app");
+  const commands = registeredCommands.filter((c) => c.keys).map((c) => ({ keys: c.keys!, label: c.title }));
+  const appItems = [...(app?.items ?? []), ...commands];
+  const out: Array<{ title: string; items: Shortcut[] }> = [];
+  if (nearest && nearest.items.length) out.push({ title: nearest.title || say("shortcuts", "here"), items: nearest.items });
+  if (appItems.length) out.push({ title: app?.title || say("shortcuts", "app"), items: appItems });
+  out.push({ title: say("shortcuts", "window"), items: windowShortcuts() });
+  return out;
+}
+
+/** Close the keyboard shortcuts' sheet, if it's open. */
+export function closeShortcuts(): void {
+  shortcutsOverlay?.dispatchEvent(new Event("elyra:close"));
+}
+
+/** Show the keys that work where the focus is (RFC 0085): ⌘/, ?, the palette, the Help menu. */
+export function showShortcuts(): void {
+  if (typeof document === "undefined" || shortcutsOverlay) return;
+  injectUiStyle();
+  const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const groups = shortcutsHere(back);
+  const overlay = document.createElement("div");
+  overlay.className = "elyra-cmdk-overlay";
+  const box = document.createElement("div");
+  box.className = "elyra-cmdk elyra-keys";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", say("shortcuts", "title"));
+  box.innerHTML =
+    `<input type="search" placeholder="${escapeHtml(say("shortcuts", "filter"))}" aria-label="${escapeHtml(say("shortcuts", "filter"))}" autocomplete="off" spellcheck="false" />` +
+    `<div class="elyra-keys-list"></div>`;
+  overlay.appendChild(box);
+  const input = box.querySelector("input") as HTMLInputElement;
+  const list = box.querySelector(".elyra-keys-list") as HTMLElement;
+  const render = (): void => {
+    const term = input.value.trim().toLowerCase();
+    const shown = groups
+      .map((g) => ({ ...g, items: g.items.filter((i) => !term || `${i.label} ${i.when ?? ""} ${[i.keys].flat().join(" ")}`.toLowerCase().includes(term)) }))
+      .filter((g) => g.items.length);
+    list.innerHTML = shown.length
+      ? shown
+          .map(
+            (g, gi) =>
+              `<section aria-labelledby="elyra-keys-${gi}"><h2 class="elyra-cmdk-heading" id="elyra-keys-${gi}">${escapeHtml(g.title)}</h2><dl>` +
+              g.items
+                .map(
+                  (i) =>
+                    `<div class="elyra-keys-row"><dt>${keysHtml(i.keys, "elyra-keys-combo").trim()}</dt>` +
+                    `<dd>${escapeHtml(i.label)}${i.when ? ` <span class="sub">${escapeHtml(i.when)}</span>` : ""}</dd></div>`,
+                )
+                .join("") +
+              `</dl></section>`,
+          )
+          .join("")
+      : `<div class="elyra-cmdk-empty">${escapeHtml(say("shortcuts", "nothing", { term: input.value.trim() }))}</div>`;
+  };
+  const close = (): void => {
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    shortcutsOverlay = null;
+    back?.focus();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === "Escape" || ((e.metaKey || e.ctrlKey) && e.key === "/")) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  input.addEventListener("input", render);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+  });
+  overlay.addEventListener("elyra:close", close);
+  document.addEventListener("keydown", onKey, true);
+  document.body.appendChild(overlay);
+  shortcutsOverlay = overlay;
+  render();
+  input.focus();
+}
+
+/** Whether the focus is where `?` is a character: a field, an editor. */
+function typingIn(target: EventTarget | null): boolean {
+  const el = target instanceof Element ? target : null;
+  return !!el?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+}
+
+if (typeof document !== "undefined") {
+  // ⌘/ (Ctrl+/) anywhere, ? outside a field: the sheet (RFC 0085).
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || shortcutsOverlay) return;
+    const slash = (e.metaKey || e.ctrlKey) && !e.altKey && e.key === "/";
+    const question = e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target);
+    if (!slash && !question) return;
+    e.preventDefault();
+    showShortcuts();
+  });
+  // The menu's Keyboard Shortcuts (`SystemItem::Shortcuts`) asks the window in front.
+  (globalThis as { __ELYRA_SHORTCUTS__?: () => void }).__ELYRA_SHORTCUTS__ = () => showShortcuts();
 }
 
 // --- Context menu -----------------------------------------------------------
@@ -5430,6 +5641,16 @@ export const RUNTIME_WORDS = {
   dialog: {
     ok: "OK",
     cancel: "Cancel",
+  },
+  shortcuts: {
+    title: "Keyboard shortcuts",
+    filter: "Find a shortcut",
+    here: "Here",
+    app: "This app",
+    window: "Everywhere",
+    sheet: "Show the keyboard shortcuts",
+    palette: "Open the command palette",
+    nothing: "No shortcut for “:term”",
   },
   palette: {
     label: "Command palette",

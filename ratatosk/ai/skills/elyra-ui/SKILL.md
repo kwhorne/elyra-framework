@@ -84,7 +84,10 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   selection bar's *Set* gives every selected row a column's value (every
   match included); don't write a `bulk` action that sets one field. Give
   it `onsetmany={(ids, values) => api.x_update_many(ids, values)}` and a
-  set of thousands is a call for 500 at a time.
+  set of thousands is a call for 500 at a time. A `Table` lists its own
+  keys in the ⌘/ sheet; register the app's with `registerShortcuts("app",
+  [{ keys: "Mod+N", label: "New invoice" }])` (or a command's `keys`)
+  rather than writing a help page of keys.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't
