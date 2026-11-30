@@ -53,6 +53,13 @@
   row, asked first when some aren't on the page; ⌘Enter in a selected
   row's editor does it from the cell. One step for ⌘Z, off the page too.
 
+  A new row (RFC 0081): `oncreate(values)` gives an edited table an empty
+  row at its end (a column's `create` is its editor there only), made
+  when the focus leaves it or on ⌘Enter, Esc drops it. It starts from a
+  one-value options filter, the group and `newRow`; a row made stays at
+  the end, marked, until the page changes. A paste on it is a row a line.
+  `ondelete(row)` lets ⌘Z take rows made back; `creatable`, `newLabel`.
+
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
   `csv()`, `copy(rows?)`, `save()`. Numbers go plain, in the locale's
@@ -120,7 +127,7 @@
   import Progress from "./Progress.svelte";
   import { hasTotal, totalText, totalsOf } from "./internal/totals.js";
   import { arrange, canHide, keptOf, moved, pinToggled, toggled } from "./internal/columns.js";
-  import { blockOf, cellKey, editKind, editOptions, failureOf, pastedValue, placed, same, textOf, typesOver, valueOf } from "./internal/edit.js";
+  import { blockOf, cellKey, createKind, editKind, editOptions, failureOf, newDefaults, pastedValue, placed, same, textOf, typesOver, valueOf } from "./internal/edit.js";
   import { undoing, withStep } from "./internal/history.js";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
   import { focusables, onOutside } from "./internal/focus.js";
@@ -158,6 +165,11 @@
     onedit = undefined,
     oneditrow = undefined,
     editable = undefined,
+    oncreate = undefined,
+    ondelete = undefined,
+    creatable = true,
+    newRow = undefined,
+    newLabel = undefined,
     groupable = false,
     choosable = false,
     views = undefined,
@@ -589,10 +601,23 @@
     });
   });
 
-  /** The table is a grid: a column with `edit`, and `onedit` to write it. */
-  const gridMode = $derived((typeof onedit === "function" || typeof oneditrow === "function") && appCols.some((c) => editKind(c)));
-  /** Whether this cell is edited here: its column's `edit`, and the row's `editable`. */
-  const canEdit = (row, col) => gridMode && !!editKind(col) && (typeof editable !== "function" || !!editable(row));
+  /** The rows are written: `onedit` or `oneditrow`. */
+  const writes = $derived(typeof onedit === "function" || typeof oneditrow === "function");
+  /** A new row at the end (RFC 0081): `oncreate`, `creatable`, and a column it fills. */
+  const adding = $derived(typeof oncreate === "function" && creatable !== false && appCols.some((c) => createKind(c)));
+  /** The table is a grid: a column with `edit` and a write, or a new row to fill. */
+  const gridMode = $derived((writes && appCols.some((c) => editKind(c))) || adding);
+  /** The new row's key in the grid. */
+  const NEW = "__elyra-new-row";
+  const isNew = (row) => row?.[key] === NEW;
+  /** A cell's editor: in the new row, its column's `create` or `edit`; else its `edit`. */
+  const kindIn = (row, col) => (isNew(row) ? createKind(col) : editKind(col));
+  /** Whether this cell is edited here: its column's `edit`, and the row's `editable`; the new row's while it isn't being made. */
+  const canEdit = (row, col) => {
+    if (!gridMode) return false;
+    if (isNew(row)) return adding && !creatingNew && !!createKind(col);
+    return writes && !!editKind(col) && (typeof editable !== "function" || !!editable(row));
+  };
   /** The cell the grid's focus is on, `{ row, col }` (the row's key as text). */
   let cursor = $state(null);
   /** The cell being edited: `{ row, col, text, error, typed }`. */
@@ -600,10 +625,12 @@
   /** The cell that takes Tab into the grid: the cursor while it's on the page, else the first. */
   const cursorAt = $derived.by(() => {
     if (!gridMode) return null;
-    if (cursor && cols.some((c) => c.key === cursor.col) && data.some((r) => String(keyOf(r)) === cursor.row)) return cursor;
-    return data.length && cols.length ? { row: String(keyOf(data[0])), col: cols[0].key } : null;
+    const there = (k) => data.some((r) => String(keyOf(r)) === k) || (adding && k === NEW);
+    if (cursor && cols.some((c) => c.key === cursor.col) && there(cursor.row)) return cursor;
+    if (!cols.length) return null;
+    return data.length ? { row: String(keyOf(data[0])), col: cols[0].key } : adding ? { row: NEW, col: cols[0].key } : null;
   });
-  const rowName = (row) => row[cols[0]?.key] ?? keyOf(row);
+  const rowName = (row) => (isNew(row) ? (newLabel ?? words.newRow) : (row[cols[0]?.key] ?? keyOf(row)));
   /** This table's own, for its cells' error messages' ids. */
   const uid = `elyra-table-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -644,7 +671,7 @@
 
   /** Edit a cell: from its value, or (`text`) over it with what was typed. */
   function startEdit(row, col, text) {
-    const kind = editKind(col);
+    const kind = kindIn(row, col);
     if (!canEdit(row, col) || kind === "boolean") return false;
     const typed = text !== undefined;
     editing = { row: String(keyOf(row)), col: col.key, text: typed ? text : textOf(kind, row[col.key]), error: null, typed };
@@ -661,18 +688,20 @@
   async function commit(move = null, refocus = true) {
     const e = editing;
     if (!e) return;
-    const row = data.find((r) => String(keyOf(r)) === e.row);
+    const row = e.row === NEW ? newRowObj : data.find((r) => String(keyOf(r)) === e.row);
     const col = appCols.find((c) => c.key === e.col);
     if (!row || !col) {
       editing = null;
       return;
     }
-    const kind = editKind(col);
+    const kind = kindIn(row, col);
     const value = valueOf(kind, e.text, col);
     if (value === undefined) {
-      editing = { ...e, error: kind === "number" ? words.notANumber : kind === "date" ? words.notADate : words.notAnOption };
+      editing = { ...e, error: whyNot(kind) };
       return;
     }
+    // In the new row there's no row below: Enter goes on, as Tab does (RFC 0081).
+    if (e.row === NEW && move === "down") move = "next";
     const td = cellOf(e.row, e.col);
     const target =
       move === "down" ? stepCell(td, 1, true) : move === "next" ? stepEditable(e.row, e.col, 1) : move === "prev" ? stepEditable(e.row, e.col, -1) : null;
@@ -695,6 +724,8 @@
    * column opens the editor again with the message.
    */
   async function write(row, col, value, text = textOf(editKind(col), value)) {
+    // The new row's values are its draft, written when it's made (RFC 0081).
+    if (isNew(row)) return setDraft(col.key, value);
     const step = await change([{ row, col, value }]);
     const failure = step.failures[0];
     if (!failure) return;
@@ -887,7 +918,11 @@
   // A new page, sort, search or filters ends the range.
   $effect(() => {
     void query;
-    untrack(() => (corner = null));
+    untrack(() => {
+      corner = null;
+      // The rows just added go into their places with the next page (RFC 0081).
+      added = [];
+    });
   });
 
   /** The range's size, said once it's moved. */
@@ -950,6 +985,8 @@
    * read writes nothing, and the cursor goes to it.
    */
   async function pasteText(text) {
+    // On the new row, a line is a row (RFC 0081).
+    if (cursorAt?.row === NEW) return pasteNewRows(text);
     const block = blockOf(text);
     if (block.length === 0 || !cursorAt) return;
     const keys = shownRows.map(keyText);
@@ -1044,6 +1081,7 @@
     }
     if (back) undos = undos.slice(0, -1);
     else redos = redos.slice(0, -1);
+    if (step.kind === "create") return travelCreate(step, back);
     const byKey = new Map(data.map((r) => [keyText(r), r]));
     // A set of the selection (RFC 0080) reaches past the page: a plain
     // array's rows as they are now, else as the set wrote them, with
@@ -1207,6 +1245,219 @@
     await setSelected(col, value);
   }
 
+  // --- A new row (RFC 0081) ---
+
+  /** What's been typed in the new row, by column. */
+  let newDraft = $state.raw({});
+  /** The new row being made: its cells wait. */
+  let creatingNew = $state(false);
+  /** The rows made here, kept at the end of the page until it changes: `{ key, row }`. */
+  let added = $state.raw([]);
+  /** The group the focus was last in, for a new row's default. */
+  let lastGroup = $state(undefined);
+  /** The new row's defaults: a one-value options filter, the group, the app's `newRow`. */
+  const defaults = $derived(adding ? newDefaults(appCols, query, { group: grouping, groupValue: lastGroup, newRow }) : {});
+  /** The new row as it's shown: the defaults, what's typed, and its key. */
+  const newRowObj = $derived({ ...defaults, ...newDraft, [key]: NEW });
+  /** The rows just added that the page doesn't have (a plain array's go where the app puts them). */
+  const addedShown = $derived.by(() => {
+    if (added.length === 0) return [];
+    const there = new Set((local ? (rows ?? []) : data).map(keyText));
+    return added.filter((a) => !there.has(a.key));
+  });
+
+  /** A body cell takes the focus: the cursor, and its group for a new row. */
+  function onCellFocus(row, col) {
+    cursor = { row: keyText(row), col: col.key };
+    if (grouping) lastGroup = row[grouping];
+  }
+
+  /** A value typed in the new row: kept in its draft, its mark gone. */
+  function setDraft(colKey, value) {
+    newDraft = { ...newDraft, [colKey]: value };
+    const at = cellKey(NEW, colKey);
+    if (failed.has(at)) {
+      const next = new Map(failed);
+      next.delete(at);
+      failed = next;
+    }
+  }
+
+  /** The new row's marks gone. */
+  function clearNewMarks() {
+    if (![...failed.keys()].some((k) => k.startsWith(`${NEW}\u0000`))) return;
+    failed = new Map([...failed].filter(([k]) => !k.startsWith(`${NEW}\u0000`)));
+  }
+
+  /** Esc in the new row: what was typed is dropped. */
+  function dropDraft() {
+    newDraft = {};
+    clearNewMarks();
+    announced = words.draftDropped;
+  }
+
+  /** Focus leaving the new row makes it, once the focus has settled elsewhere (not a window switch). */
+  function onNewRowOut() {
+    setTimeout(() => {
+      const tr = root?.querySelector("tr.new-row");
+      if (!tr || tr.contains(document.activeElement) || editing?.row === NEW) return;
+      void createDraft();
+    }, 0);
+  }
+
+  /** The new row made through `oncreate`, its draft and the defaults; a failure keeps it, said on its cells. */
+  async function createDraft() {
+    if (creatingNew || !adding || editing?.row === NEW || Object.keys(newDraft).length === 0) return;
+    const values = { ...defaults, ...newDraft };
+    creatingNew = true;
+    let result;
+    try {
+      result = await makeRows([values]);
+    } finally {
+      creatingNew = false;
+    }
+    if (result.failures.length) {
+      failedDraft(result.failures[0]);
+      return;
+    }
+    newDraft = {};
+    clearNewMarks();
+    announced = words.addedRows(1);
+  }
+
+  /**
+   * Rows made, one `oncreate` each, in order: with progress and Cancel past
+   * 20. The rows made are kept at the end; with `ondelete`, they're a step
+   * to undo.
+   */
+  async function makeRows(list, { history = true } = {}) {
+    const made = [];
+    const failures = [];
+    const stop = { stopped: false };
+    const shown = list.length > SHOWN_FROM;
+    if (shown) {
+      writingMany = { done: 0, total: list.length, stop, adding: true };
+      announced = words.adding(0, list.length);
+    }
+    try {
+      for (let i = 0; i < list.length && !stop.stopped; i++) {
+        const values = list[i];
+        try {
+          const row = await oncreate({ ...values });
+          const real = row && typeof row === "object" && keyOf(row) !== undefined && keyOf(row) !== null ? row : null;
+          made.push({ row: real, values });
+          if (real) added = [...added, { key: keyText(real), row: real }];
+        } catch (error) {
+          failures.push({ values, error });
+        }
+        if (shown && writingMany?.stop === stop) writingMany = { ...writingMany, done: i + 1 };
+      }
+    } finally {
+      if (writingMany?.stop === stop) writingMany = null;
+    }
+    if (history && made.length && typeof ondelete === "function" && made.every((m) => m.row)) {
+      undos = withStep(undos, { kind: "create", made });
+      redos = [];
+    }
+    return { made, failures };
+  }
+
+  /** A row that wasn't made: its values back in the new row, the messages on its cells, the first one edited. */
+  function failedDraft({ values, error }) {
+    newDraft = { ...values };
+    const bag = error && typeof error.errors === "object" && error.errors ? error.errors : null;
+    if (!bag) {
+      toast(words.notAdded(failureOf(error, "").other), { variant: "danger" });
+      return;
+    }
+    const here = new Set(cols.filter((c) => createKind(c)).map((c) => c.key));
+    const next = new Map(failed);
+    let first = null;
+    let elsewhere = null;
+    for (const [k, list] of Object.entries(bag)) {
+      const message = Array.isArray(list) ? list[0] : String(list);
+      if (here.has(k)) {
+        first ??= { k, message };
+        next.set(cellKey(NEW, k), message);
+      } else elsewhere ??= message;
+    }
+    failed = next;
+    if (first) {
+      const col = appCols.find((c) => c.key === first.k);
+      const kind = createKind(col);
+      if (kind === "boolean") void focusCell(NEW, first.k);
+      else {
+        cursor = { row: NEW, col: first.k };
+        editing = { row: NEW, col: first.k, text: textOf(kind, values[first.k]), error: first.message, typed: true };
+      }
+    }
+    if (elsewhere) toast(words.notAdded(elsewhere), { variant: "danger" });
+  }
+
+  /** A paste on the new row: a row a line, read all or none, asked first past 20. */
+  async function pasteNewRows(text) {
+    const block = blockOf(text);
+    if (block.length === 0) return;
+    const start = cols.findIndex((c) => c.key === cursorAt.col);
+    const yesNo = { yes: [words.yes], no: [words.no] };
+    const lines = [];
+    for (const [i, line] of block.entries()) {
+      const values = {};
+      for (const [j, value] of line.entries()) {
+        const col = cols[start + j];
+        if (!col) break;
+        const kind = createKind(col);
+        if (!kind) continue;
+        const read = pastedValue(kind, value, col, yesNo);
+        if (read === undefined) {
+          await focusCell(NEW, col.key);
+          const message = words.pasteRefused(words.line(i + 1), col.label, whyNot(kind));
+          announced = message;
+          toast(message, { variant: "danger" });
+          return;
+        }
+        values[col.key] = read;
+      }
+      lines.push({ ...defaults, ...values });
+    }
+    if (lines.length > SHOWN_FROM && !(await confirm(words.addRows(lines.length), { confirmLabel: words.add, cancelLabel: words.cancel }))) return;
+    const { made, failures } = await makeRows(lines);
+    announced = words.addedRows(made.length);
+    if (failures.length) {
+      toast(words.addedSome(made.length, failures.length), { variant: "danger" });
+      failedDraft(failures[0]);
+    }
+  }
+
+  /** Undo of rows made: removed through `ondelete`, asked first past one; redo makes them again. */
+  async function travelCreate(step, back) {
+    if (!back) {
+      const { made } = await makeRows(step.values, { history: false });
+      if (made.length && made.every((m) => m.row)) undos = withStep(undos, { kind: "create", made });
+      announced = words.addedRows(made.length);
+      return true;
+    }
+    const n = step.made.length;
+    if (n > 1 && !(await confirm(words.removeAdded(n), { confirmLabel: words.remove, cancelLabel: words.cancel }))) {
+      undos = withStep(undos, step);
+      return false;
+    }
+    let removed = 0;
+    for (const m of step.made) {
+      try {
+        await ondelete(m.row);
+        removed++;
+      } catch (error) {
+        toast(words.notRemoved(failureOf(error, "").other), { variant: "danger" });
+      }
+    }
+    const gone = new Set(step.made.map((m) => keyText(m.row)));
+    added = added.filter((a) => !gone.has(a.key));
+    redos = withStep(redos, { kind: "create", values: step.made.map((m) => m.values) });
+    announced = words.removed(removed);
+    return true;
+  }
+
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
   const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
@@ -1259,9 +1510,15 @@
     if (event.target !== event.currentTarget) return;
     const td = event.currentTarget;
     const k = event.key;
-    const kind = editKind(col);
+    const kind = kindIn(row, col);
     const here = canEdit(row, col);
     if (manyKeys(event)) return;
+    // ⌘Enter in the new row makes it at once (RFC 0081).
+    if (isNew(row) && k === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void createDraft();
+      return;
+    }
     // With Shift, the moves mark a range from where they started (RFC 0079).
     const go = (target) => {
       event.preventDefault();
@@ -1306,6 +1563,14 @@
       void write(row, col, !row[col.key]);
       return;
     }
+    if (isNew(row)) {
+      // Esc drops what was typed in it; the row's other keys aren't the new row's.
+      if (k === "Escape" && Object.keys(newDraft).length) {
+        event.preventDefault();
+        dropDraft();
+      }
+      return;
+    }
     rowKeys(event, row, index);
   }
 
@@ -1313,6 +1578,12 @@
   function onEditorKey(event) {
     if (event.isComposing) return;
     // ⌘Enter on a selected row: the value for every selected row (RFC 0080).
+    // ⌘Enter in the new row's editor: saved, and the row made (RFC 0081).
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && editing?.row === NEW) {
+      event.preventDefault();
+      void commit(null).then(() => (editing ? undefined : createDraft()));
+      return;
+    }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && editing) {
       const row = data.find((r) => keyText(r) === editing.row);
       if (row && isSelected(row) && selected.length > 1) {
@@ -2280,6 +2551,65 @@
   {#if editing.error}<span class="cell-error" id={errorId} role="alert">{editing.error}</span>{/if}
 {/snippet}
 
+{#snippet newRowLine()}
+  {@const row = newRowObj}
+  <!-- The new row (RFC 0081): its cells take the grid's keys; leaving it makes it. -->
+  <tr class="new-row" data-key={NEW} aria-label={newLabel ?? words.newRow} onfocusout={onNewRowOut}>
+    {#if selecting}<td class="pick"></td>{/if}
+    {#each cols as col, at (col.key)}
+      {@const kind = createKind(col)}
+      {@const here = canEdit(row, col)}
+      {@const now = editing && editing.row === NEW && editing.col === col.key}
+      {@const mark = failed.get(cellKey(NEW, col.key))}
+      {@const blank = row[col.key] === null || row[col.key] === undefined || row[col.key] === ""}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+      <td
+        class:end={col.align === "end"}
+        class:pin={col.key in pinAt}
+        class:pin-edge={col.key === pinEdge}
+        class:editable={here}
+        class:editing={now}
+        class:failed={!!mark}
+        style:inset-inline-start={pinOf(col.key)}
+        data-col={col.key}
+        data-editable={here || undefined}
+        aria-readonly={here ? undefined : "true"}
+        aria-invalid={mark ? "true" : undefined}
+        aria-description={mark}
+        title={mark}
+        tabindex={cursorAt?.row === NEW && cursorAt?.col === col.key ? 0 : -1}
+        onkeydown={(event) => onCellKey(event, row, -1, col)}
+        onclick={(event) => onCellClick(event, row, col)}
+        ondblclick={here ? () => startEdit(row, col) : undefined}
+        onfocus={() => (cursor = { row: NEW, col: col.key })}
+        onpaste={onCellPaste}
+      >
+        {#if at === 0 && creatingNew}<span class="pending" role="img" aria-label={words.pending} title={words.pending}></span>{/if}
+        {#if now}
+          {@render editor(row, col, kind)}
+        {:else if kind === "boolean"}
+          <Checkbox
+            checked={!!row[col.key]}
+            disabled={!here}
+            tabindex="-1"
+            aria-label={words.editCell(col.label, rowName(row))}
+            onclick={(event) => {
+              event.stopPropagation();
+              if (here) setDraft(col.key, !row[col.key]);
+              event.currentTarget.checked = !!row[col.key];
+            }}
+          />
+        {:else if at === 0 && blank}
+          <span class="new-hint">{newLabel ?? words.newRow}</span>
+        {:else if !blank}
+          {display(row, col)}
+        {/if}
+      </td>
+    {/each}
+    {#if actions}<td class="actions" class:pin-end={actionsPinned}></td>{/if}
+  </tr>
+{/snippet}
+
 {#snippet bodyRow(row, index)}
     {@const on = selecting && chosen.has(keyOf(row))}
     <!-- In the grid (RFC 0078) the cells take the focus, not the row. -->
@@ -2331,7 +2661,7 @@
           onkeydown={gridMode ? (event) => onCellKey(event, row, index, col) : undefined}
           onclick={gridMode ? (event) => onCellClick(event, row, col) : undefined}
           ondblclick={here ? () => startEdit(row, col) : undefined}
-          onfocus={gridMode ? () => (cursor = { row: String(keyOf(row)), col: col.key }) : undefined}
+          onfocus={gridMode ? () => onCellFocus(row, col) : undefined}
           onpaste={gridMode ? onCellPaste : undefined}
           onmousedown={gridMode ? (event) => event.shiftKey && event.preventDefault() : undefined}
         >
@@ -2486,9 +2816,9 @@
 
   {#if writingMany}
     <!-- A write of many rows (RFC 0079): how far, and a way out. -->
-    <div class="fetching" role="group" aria-label={words.savingLabel}>
-      <Progress value={writingMany.done} max={Math.max(writingMany.total, 1)} label={words.savingLabel} size="sm" />
-      <span class="fetch-count">{words.saving(writingMany.done, writingMany.total)}</span>
+    <div class="fetching" role="group" aria-label={writingMany.adding ? words.addingLabel : words.savingLabel}>
+      <Progress value={writingMany.done} max={Math.max(writingMany.total, 1)} label={writingMany.adding ? words.addingLabel : words.savingLabel} size="sm" />
+      <span class="fetch-count">{(writingMany.adding ? words.adding : words.saving)(writingMany.done, writingMany.total)}</span>
       <Button size="sm" variant="ghost" onclick={cancelSave}>{words.cancel}</Button>
     </div>
   {/if}
@@ -2756,6 +3086,24 @@
           </tbody>
         {/each}
       {/if}
+      {#if adding && !loading && !onPaper}
+        <!-- A new row (RFC 0081): the rows just added, then the one typed into. -->
+        <tbody class="new-rows">
+          {#each addedShown as a (a.key)}
+            <tr class="added">
+              {#if selecting}<td class="pick"></td>{/if}
+              {#each cols as col, at (col.key)}
+                <td class:end={col.align === "end"} class:pin={col.key in pinAt} style:inset-inline-start={pinOf(col.key)}>
+                  {#if at === 0}<span class="added-mark">{words.addedMark}</span>{/if}
+                  {#if cell}{@render cell(a.row, col)}{:else}{display(a.row, col)}{/if}
+                </td>
+              {/each}
+              {#if actions}<td class="actions" class:pin-end={actionsPinned}>{@render actions(a.row)}</td>{/if}
+            </tr>
+          {/each}
+          {@render newRowLine()}
+        </tbody>
+      {/if}
       {#if footLines.length}
         <tfoot>
           {#each footLines as line (line.name)}
@@ -2777,7 +3125,7 @@
     </table>
   </div>
 
-  {#if !loading && data.length === 0 && !(live.error && !local)}
+  {#if !loading && data.length === 0 && !(live.error && !local) && !adding}
     {#if empty}{@render empty()}{:else}<Empty title={query.search ? words.noMatch(query.search) : words.empty} />{/if}
   {/if}
 
@@ -2931,6 +3279,18 @@
   /* Many cells at once (RFC 0079): a range's cells, and a cell whose write failed. */
   td.in-range, tr td.in-range.pin { background: var(--elyra-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--elyra-accent) 35%, transparent); }
   td.failed { box-shadow: inset 0 0 0 2px var(--elyra-danger); }
+  /* A new row (RFC 0081): the one typed into, and the rows just added. */
+  tr.new-row td { border-top: 1px dashed var(--elyra-border); }
+  .new-hint { color: var(--elyra-muted); }
+  tr.added td { background: color-mix(in srgb, var(--elyra-accent-soft) 50%, transparent); }
+  .added-mark {
+    margin-inline-end: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--elyra-accent-soft);
+    color: var(--elyra-accent);
+    font-size: 0.8em;
+  }
   /* A value for the selected rows (RFC 0080): the panel under the bar. */
   .set-panel {
     display: flex;

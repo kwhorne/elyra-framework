@@ -2,6 +2,8 @@
 // text means, and whether a value changed. Plain functions, so a test runs
 // them without a table.
 
+import { kindOf } from "./filters.js";
+
 /** A column's editor: "text", "number", "date", "boolean", "options", or null. */
 export function editKind(col) {
   const edit = col?.edit;
@@ -202,4 +204,28 @@ export function pastedValue(kind, text, col, { yes = [], no = [] } = {}) {
   }
   if (kind === "date" && /^\d{4}-\d{2}-\d{2}[T ]/.test(raw)) return raw.slice(0, 10);
   return valueOf(kind, raw, col);
+}
+
+// --- A new row (RFC 0081) ---
+
+/** A column's editor in the new row: its `create`, else its `edit`. */
+export function createKind(col) {
+  return col?.create ? editKind({ edit: col.create }) : editKind(col);
+}
+
+/**
+ * A new row's first values, the last winning: an options filter with one
+ * value, the group's value, then the app's `newRow` (an object, or
+ * `(query) => values`).
+ */
+export function newDefaults(cols, query = {}, { group = null, groupValue, newRow } = {}) {
+  const out = {};
+  const filters = query?.filters ?? {};
+  for (const col of cols) {
+    const value = filters[col.key];
+    if (kindOf(col) === "options" && Array.isArray(value) && value.length === 1) out[col.key] = value[0];
+  }
+  if (group && groupValue !== undefined) out[group] = groupValue;
+  const own = typeof newRow === "function" ? newRow(query) : newRow;
+  return { ...out, ...(own ?? {}) };
 }

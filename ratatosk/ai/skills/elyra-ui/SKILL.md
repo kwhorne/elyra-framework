@@ -83,6 +83,10 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   write your own paste or undo for a table. With `select` too, the
   selection bar's *Set* gives every selected row a column's value (every
   match included); don't write a `bulk` action that sets one field.
+  `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
+  (with `ondelete` for undo, and a column's `create` for the name) gives
+  the table a new row at its end, and a paste there makes many; don't
+  write a CSV import for what a paste does.
   `group="customer"` (or the user's, from a `groupable` column's header
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each

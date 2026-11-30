@@ -106,6 +106,20 @@ called out under **Changed** with a migration note.
   confirms first. It's RFC 0079's write of many, one step for
   <kbd>⌘Z</kbd>, the rows off the page included; rows that can't change
   are left and said, and the selection stays.
+
+- **A new row** (`@elyra/ui`, `rata make:resource`, RFC 0081). With
+  `oncreate(values)`, an edited table has an empty row at its end, typed
+  into with the grid's keys and made when the focus leaves it (or
+  <kbd>⌘Enter</kbd>); <kbd>Esc</kbd> drops it. A column's `create` is its
+  editor in the new row only. It starts from a one-value options filter,
+  the group the focus was in and the app's `newRow`. A row made over a
+  live page stays at the end, marked *Added*, until the page changes; a
+  `ValidationError` keeps what was typed, with the messages on its cells.
+  A paste on the new row makes a row a line (all or none, confirmed past
+  20, with progress). With `ondelete(row)`, <kbd>⌘Z</kbd> removes rows
+  just made. `creatable`, `newRow`, `newLabel`. `make:resource --inline`
+  types the first column in the new row and writes `oncreate` and
+  `ondelete` through `{plural}_store` and `{plural}_destroy`.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC

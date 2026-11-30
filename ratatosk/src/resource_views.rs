@@ -347,9 +347,13 @@ pub(crate) fn render_index(
                 // `--inline`: the rest are edited where they are (RFC 0078);
                 // the first opens the record. A column named other than its
                 // field isn't, as the row and the input disagree on its key.
+                // The first is typed in a new row's cell (RFC 0081).
                 let edit = match f.edit() {
                     Some(kind) if inline && i > 0 && f.column == f.name => {
                         format!(", edit: \"{kind}\"")
+                    }
+                    Some(kind) if inline && i == 0 && f.column == f.name => {
+                        format!(", create: \"{kind}\"")
                     }
                     _ => String::new(),
                 };
@@ -492,16 +496,19 @@ pub(crate) fn render_index(
         inline_script = if inline { inline_script(m, n, backend.is_some()) } else { String::new() },
         inline_props = match (inline, gate) {
             (false, _) => String::new(),
-            (true, false) => "    oneditrow={edit}\n".to_string(),
+            (true, false) => {
+                "    oneditrow={edit}\n    oncreate={create}\n    ondelete={remove}\n".to_string()
+            }
             (true, true) => format!(
-                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n"
+                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n    oncreate={{create}}\n    creatable={{$can(\"{p}.create\")}}\n    ondelete={{$can(\"{p}.delete\") ? remove : undefined}}\n"
             ),
         },
     )
 }
 
 /// `--inline` (RFC 0078): a cell's change is the update command, with the
-/// rest of the record's input as the row has it.
+/// rest of the record's input as the row has it; a new row is the store
+/// command (RFC 0081).
 fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
     let p = &n.plural;
     let pk = &m.pk;
@@ -519,6 +526,29 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
         .map(|_| ", null")
         .collect();
     let call = format!("api.{p}_update(row.{pk}, {{ ...inputOf(row), ...values }}{files})");
+    // A new row's input: the form's blank, as the command takes it.
+    let blanks: String = m
+        .editable
+        .iter()
+        .filter(|f| !f.is_file())
+        .map(|f| {
+            let v = match f.kind {
+                Kind::Other => "null".to_string(),
+                Kind::Text if f.nullable && f.default.is_none() => "null".to_string(),
+                _ => blank(f),
+            };
+            format!("    {}: {v},\n", f.name)
+        })
+        .collect();
+    let store = format!("api.{p}_store({{ ...blankInput(), ...values }}{files})");
+    let create_body = if backend {
+        // Offline, it waits in the outbox: no row yet to show or take back.
+        format!(
+            "    try {{\n      return await {store};\n    }} catch (e) {{\n      if (e?.kind !== \"queued\") throw e;\n    }}\n"
+        )
+    } else {
+        format!("    return await {store};\n")
+    };
     let body = if backend {
         // Offline, the write waits in the outbox: done, as far as the list goes.
         format!(
@@ -536,6 +566,16 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
 {input}  }});
   async function edit(row, values) {{
 {body}  }}
+
+  // A new row (RFC 0081): typed at the end of the list, or pasted as many,
+  // made by the store command; ⌘Z takes it back through destroy.
+  const blankInput = () => ({{
+{blanks}  }});
+  async function create(values) {{
+{create_body}  }}
+  async function remove(row) {{
+    await api.{p}_destroy(row.{pk});
+  }}
 "#
     )
 }
@@ -1429,7 +1469,6 @@ mod tests {
         let list = index(None, false, true);
         for needle in [
             // The first opens the record; the rest by their kind.
-            "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true },",
             "{ key: \"phone\", label: \"Phone\", filter: \"text\", groupable: true, edit: \"text\" },",
             "{ key: \"credit\", label: \"Credit\", filter: \"range\", groupable: true, edit: \"number\" },",
             "{ key: \"visits\", label: \"Visits\", filter: \"range\", groupable: true, edit: \"number\" },",
@@ -1438,6 +1477,12 @@ mod tests {
             "    await api.customers_update(row.id, { ...inputOf(row), ...values });\n",
             "  async function edit(row, values) {\n",
             "    oneditrow={edit}\n",
+            // A new row (RFC 0081): the first column typed in it, the store and destroy commands.
+            "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true, create: \"text\" },",
+            "    return await api.customers_store({ ...blankInput(), ...values });\n",
+            "    await api.customers_destroy(row.id);\n",
+            "    oncreate={create}\n",
+            "    ondelete={remove}\n",
         ] {
             assert!(list.contains(needle), "{needle}\n---\n{list}");
         }
@@ -1462,6 +1507,9 @@ mod tests {
         for needle in [
             "    editable={(row) => row.can?.update ?? $can(\"customers.update\")}\n",
             "      if (e?.kind !== \"queued\") throw e;\n",
+            "    creatable={$can(\"customers.create\")}\n",
+            "    ondelete={$can(\"customers.delete\") ? remove : undefined}\n",
+            "      return await api.customers_store({ ...blankInput(), ...values });\n",
         ] {
             assert!(gated.contains(needle), "{needle}\n---\n{gated}");
         }
