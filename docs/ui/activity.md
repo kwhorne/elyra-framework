@@ -83,3 +83,5 @@ the app's models with history ([Resources](../resources.md#the-apps-activity)).
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
+
+Other attributes go to the `<section>`.
