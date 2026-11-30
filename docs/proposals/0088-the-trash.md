@@ -1,6 +1,6 @@
 # RFC 0088 — The trash: soft-deleted rows seen, restored, and a delete undone
 
-**Status:** proposed (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0087](0087-many-rows-deleted.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0087](0087-many-rows-deleted.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -115,6 +115,15 @@ delete says "Deleted 338 invoices. ⌘Z to undo."
 4. **Emptying the trash (deleting for good)?** *Recommendation:* not in
    this RFC. It's a different, destructive command (`forceDelete`), worth
    its own question and ability.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **The trash is a view** in the Views menu.
+2. **Restore isn't asked first.**
+3. **No undo of a delete without soft deletes.**
+4. **No emptying the trash** (`forceDelete`) in this RFC.
 
 ## Not in this RFC
 
