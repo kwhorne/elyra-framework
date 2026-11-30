@@ -666,6 +666,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_update_many -- --nocapture
+      # RFC 0087: many rows deleted, answered by the package's
+      # `elyraDestroyMany`: each row's policy, one transaction.
+      - name: Many rows deleted over Laravel (elyraDestroyMany)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_destroy_many -- --nocapture
       # RFC 0076: a list's saved views on the server, the package's
       # `Route::elyraViews()`: the user's own, shared by one who may, seen
       # and not changed by one who may not, a machine's moved there once.

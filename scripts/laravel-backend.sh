@@ -115,6 +115,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::get('/user', fn (Request $request) => $request->user());
     // RFC 0086: a set of many customers, before the resource's own PATCH.
     Route::patch('customers', [CustomerController::class, 'updateMany']);
+    // RFC 0087: many customers deleted.
+    Route::delete('customers', [CustomerController::class, 'destroyMany']);
     Route::apiResource('customers', CustomerController::class);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
@@ -311,6 +313,12 @@ class CustomerController extends Controller
         ]);
     }
 
+    /** RFC 0087: many customers deleted, answered by the package's `elyraDestroyMany`. */
+    public function destroyMany(Request $request)
+    {
+        return Customer::query()->elyraDestroyMany($request);
+    }
+
     /** RFC 0009: the contract arrives as an upload beside the fields. */
     private function contract(Request $request, Customer $customer): void
     {
@@ -489,6 +497,18 @@ class CustomerPolicy
     public function view(User $user, Customer $customer): bool
     {
         return $user->can('customers.view');
+    }
+
+    /** RFC 0087: a delete of many asks each row, as the set does. */
+    public function delete(User $user, Customer $customer): \Illuminate\Auth\Access\Response
+    {
+        if (! $user->can('customers.delete')) {
+            return \Illuminate\Auth\Access\Response::deny('You may not delete customers.');
+        }
+
+        return str_starts_with($customer->name, 'Locked')
+            ? \Illuminate\Auth\Access\Response::deny('This customer is locked.')
+            : \Illuminate\Auth\Access\Response::allow();
     }
 
     /** RFC 0086: a set of many asks each row; a locked one says why not. */

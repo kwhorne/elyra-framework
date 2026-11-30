@@ -313,6 +313,35 @@ pub async fn {p}_destroy(ctx: Ctx, id: i64) -> Result<()> {{
     Ok(())
 }}
 
+/// What [`{p}_destroy_many`] did: how many rows it deleted, and the ones it
+/// didn't, with why, by `id`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, specta::Type)]
+pub struct {ty}DestroyMany {{
+    pub deleted: u64,
+    pub failed: std::collections::BTreeMap<i64, String>,
+}}
+
+/// Delete many {human}s at once (RFC 0087): `DELETE {{PATH}}` with their
+/// ids. The server checks each row's policy and answers how many it deleted
+/// and the ones it didn't.
+{can_delete}
+pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany> {{
+    #[derive(Serialize)]
+    struct Body<'a> {{
+        ids: &'a [i64],
+    }}
+    let done: {ty}DestroyMany = ctx
+        .get::<Backend>()
+        .delete(PATH)
+        .body(&Body {{ ids: &ids }})
+        .json()
+        .await?;
+    for id in ids.iter().filter(|id| !done.failed.contains_key(id)) {{
+        ctx.dispatch({ty}Deleted {{ id: *id }}).await?;
+    }}
+    Ok(done)
+}}
+
 /// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{

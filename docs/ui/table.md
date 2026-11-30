@@ -827,6 +827,27 @@ more for the app to write: the columns' `edit`, `editable(row)` and its
   row, or says why and stops. Its undo is a call for each value before.
   A paste, a fill and an edit are still a row at a time.
 
+## Many rows deleted
+
+With `ondeletemany(ids)`, the selection bar has *Delete*
+([RFC 0087](../proposals/0087-many-rows-deleted.md)): asked once ("Delete
+340 rows? This can't be undone." — with `softDeletes`, "They can be
+restored."), then sent 500 keys a call, with the progress and *Cancel*
+past 20 rows.
+
+```svelte
+<Table page={list} bind:query select every={(q) => api.invoices_index(q)}
+  ondeletemany={(ids) => api.invoices_destroy_many(ids)} deletable={(row) => row.status === "draft"} />
+```
+
+- **`deletable(row)`:** a row it says no to isn't sent, and is counted in
+  the question ("1 can't be deleted.").
+- **After:** the deleted rows leave the view and the selection at once; a
+  key in the answer's `failed` (`{ failed: { [id]: message } }`) stays
+  selected, and a toast says how many and why. A call that throws stops
+  the rest.
+- **No undo:** a delete isn't a step for ⌘Z.
+
 ## A new row
 
 With `oncreate`, an edited table has an empty row at its end, typed into

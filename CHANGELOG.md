@@ -11,6 +11,17 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Many rows deleted** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0087). A table's `ondeletemany(ids)` gives the selection bar
+  *Delete*: asked once with the count (and `softDeletes`' "They can be
+  restored."), `deletable(row)` counted, then 500 keys a call with progress
+  and *Cancel*; the deleted leave the view and the selection at once, the
+  `failed` stay selected and are said. `make:resource` writes
+  `{plural}_destroy_many(ids)` (each found, one statement, soft with
+  `soft_deletes`), over a backend `DELETE /api/{plural}` with `{ ids }`,
+  and the package's `->elyraDestroyMany($request)` answers it with each
+  row's `delete` policy in one transaction.
+
 - **The keys, shown** (`@elyra/runtime`, `@elyra/ui`, `elyra`, RFC 0085).
   ⌘/ (Ctrl+/), ? outside a text field, the ⌘K palette's *Keyboard
   shortcuts* and the Help menu's *Keyboard Shortcuts*
