@@ -731,7 +731,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[tokio::test]
+    // On tokio's paused clock: the sleeps and the timeout are virtual, so a
+    // busy runner (Windows' timers, a parallel test) can't stretch a 30 ms
+    // step past the 250 ms limit.
+    #[tokio::test(start_paused = true)]
     async fn the_timeout_counts_time_without_progress() {
         let meter = Meter::new(None, None);
         let busy = {
