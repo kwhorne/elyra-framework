@@ -466,7 +466,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
   (done in v0.65.0: a list's saved views on the server, the user's on
   every machine and the team's shared, `Route::elyraViews()`). Next:
-  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (accepted: a set of
+  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (done for v0.66.0: a set of
   many rows answered by the package, `elyraUpdateMany`, each row's policy
   checked).
 
@@ -509,6 +509,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   500 ([RFC 0084](proposals/0084-one-write-for-many-rows.md), done for v0.66.0).
   Next: the keys shown, a sheet of the shortcuts that work where the
   user is, on ⌘/ ([RFC 0085](proposals/0085-the-keys-shown.md), done for v0.66.0).
+  Next: many rows deleted, the selection's Delete asked once and sent
+  in chunks ([RFC 0087](proposals/0087-many-rows-deleted.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
