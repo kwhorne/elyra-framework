@@ -5,14 +5,28 @@
   ("status" → "Status"), and `refs` gives a related field its `ref`
   (RFC 0082), so its keys read as names. *Show more* fetches the next page.
   `watch` (the record, say) reads the newest again whenever it changes.
+  `onputback(line, fields)` puts a change back (RFC 0091), `onputbackbatch(line)`
+  a batch's rows; without them the history is read-only.
 -->
 <script>
+  import { confirm } from "@elyra/runtime";
   import { useAppLocale, useWords } from "./internal/words.js";
   import { findNames, refOf } from "./internal/refs.js";
   import Button from "./Button.svelte";
   import Spinner from "./Spinner.svelte";
 
-  let { of, fields = {}, refs = {}, pageSize = 25, watch, labels = {}, class: className = "", ...rest } = $props();
+  let {
+    of,
+    fields = {},
+    refs = {},
+    pageSize = 25,
+    watch,
+    onputback = undefined,
+    onputbackbatch = undefined,
+    labels = {},
+    class: className = "",
+    ...rest
+  } = $props();
 
   const words = useWords("history", () => labels);
   const appLocale = useAppLocale();
@@ -103,9 +117,63 @@
   }
   const exact = (at) => new Date(at * 1000).toLocaleString(appLocale());
   const who = (line) => line.user?.name ?? words.theApp;
+
+  /** What the last putting back said: what was skipped, or how a batch went. */
+  let said = $state(null);
+  let putting = $state(false);
+  const empty = (v) => v === null || v === undefined || v === "";
+
+  /** Put `line`'s `changes` (`[field, [before, after]]`) back, asked first. */
+  async function putBack(line, changes) {
+    const ask =
+      changes.length === 1
+        ? words.putBackAsk(label(changes[0][0]), text(changes[0][0], changes[0][1][0]))
+        : words.putBackAllAsk(changes.length);
+    if (!(await confirm(ask, { confirmLabel: words.putBack, cancelLabel: words.cancel }))) return;
+    putting = true;
+    said = null;
+    try {
+      const done = await onputback(line, changes.map(([field]) => field));
+      const skipped = Object.entries(done?.skipped ?? {});
+      said = skipped.length
+        ? { notes: skipped.map(([field, s]) => words.skippedSince(label(field), s.by?.name ?? words.theApp, when(s.at))) }
+        : { notes: [words.putBackDone] };
+      await fetchPage(null);
+    } catch (error) {
+      said = { failed: error?.message ?? String(error) };
+    } finally {
+      putting = false;
+    }
+  }
+
+  /** Put a batch's rows back, each to its own value, asked first. */
+  async function putBackBatch(line) {
+    if (!(await confirm(words.putBackBatchAsk(line.batch_size), { confirmLabel: words.putBack, cancelLabel: words.cancel }))) return;
+    putting = true;
+    said = null;
+    try {
+      const done = await onputbackbatch(line);
+      const failed = Object.entries(done?.failed ?? {});
+      said = { notes: [words.putBackRows(done?.put_back ?? 0)], failed: failed.length ? words.notPutBack(failed.length) : null, rows: failed };
+      await fetchPage(null);
+    } catch (error) {
+      said = { failed: error?.message ?? String(error) };
+    } finally {
+      putting = false;
+    }
+  }
 </script>
 
 <section class="elyra-history {className}" aria-label={words.history} {...rest}>
+  {#if said}
+    <div class="said" role="status">
+      {#each said.notes ?? [] as note, i (i)}<p>{note}</p>{/each}
+      {#if said.failed}<p class="failed">{said.failed}</p>{/if}
+      {#if said.rows?.length}
+        <ul>{#each said.rows as [id, why] (id)}<li>#{id}: {why}</li>{/each}</ul>
+      {/if}
+    </div>
+  {/if}
   {#if failed}
     <p class="failed" role="alert">{failed}</p>
   {:else if !loading && lines.length === 0}
@@ -119,17 +187,33 @@
           {#if line.action === "created"}{words.created(who(line))}
           {:else if line.action === "deleted"}{words.deleted(who(line))}
           {:else if line.action === "restored"}{words.restored(who(line))}
+          {:else if line.put_back}{words.putBackLine(who(line))}
           {:else}{words.updated(who(line))}{/if}
           {#if line.batch && line.batch_size > 1}<span class="batch">{words.batch(line.batch_size - 1)}</span>{/if}
           <time datetime={new Date(line.at * 1000).toISOString()} title={exact(line.at)}>{when(line.at)}</time>
+          {#if line.action === "updated" && line.batch && line.batch_size > 1 && onputbackbatch}
+            <Button size="sm" variant="ghost" disabled={putting} onclick={() => putBackBatch(line)}>{words.putBackOnAll(line.batch_size)}</Button>
+          {:else if line.action === "updated" && onputback && changes.length > 1}
+            <Button size="sm" variant="ghost" disabled={putting} onclick={() => putBack(line, changes)}>{words.putBackAll}</Button>
+          {/if}
         </p>
         {#if line.action !== "created" && changes.length}
           <ul>
             {#each changes as [field, [before, after]] (field)}
               <li title={`${whole(before)} → ${whole(after)}`}>
-                {#if before === null || before === undefined || before === ""}{words.set(label(field), text(field, after))}
-                {:else if after === null || after === undefined || after === ""}{words.emptied(label(field))}
+                {#if empty(before)}{words.set(label(field), text(field, after))}
+                {:else if empty(after)}{words.emptied(label(field))}
                 {:else}{words.changedFrom(label(field), text(field, before), text(field, after))}{/if}
+                {#if line.action === "updated" && onputback && !(line.batch && line.batch_size > 1 && onputbackbatch)}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="put-back"
+                    disabled={putting}
+                    aria-label={words.putBackField(label(field), text(field, before))}
+                    onclick={() => putBack(line, [[field, [before, after]]])}>{words.putBack}</Button
+                  >
+                {/if}
               </li>
             {/each}
           </ul>
@@ -150,4 +234,9 @@
   .elyra-history time, .elyra-history .batch, .elyra-history .none { color: var(--elyra-muted); font-size: 0.9em; }
   .elyra-history ul { margin: 4px 0 0; padding-inline-start: 18px; color: var(--elyra-text); }
   .elyra-history .failed { color: var(--elyra-danger); }
+  .elyra-history .said { margin: 0 0 8px; color: var(--elyra-muted); }
+  .elyra-history .said p { margin: 0; }
+  .elyra-history :global(.put-back) { margin-inline-start: 6px; opacity: 0; }
+  .elyra-history li:hover > :global(.put-back),
+  .elyra-history li:focus-within > :global(.put-back) { opacity: 1; }
 </style>

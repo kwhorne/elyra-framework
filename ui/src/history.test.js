@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { tick } from "svelte";
 import History from "./History.svelte";
+import { confirm } from "./test/runtime.js";
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
@@ -62,6 +63,54 @@ describe("History", () => {
     expect(of).toHaveBeenCalledTimes(2);
     expect(of).toHaveBeenLastCalledWith(null);
     expect(items()).toHaveLength(2);
+  });
+
+  it("puts a change back, asked first, and says what was skipped", async () => {
+    let newest = [line(3, { changes: { status: ["open", "paid"], due: ["2026-12-01", "2026-12-05"] } })];
+    const of = vi.fn(async () => newest);
+    const onputback = vi.fn(async () => ({ put_back: ["status"], skipped: { due: { by: { id: "9", name: "Grace" }, at: now - 60 } } }));
+    render(History, { of, onputback, fields: { status: "Status", due: "Due" } });
+    await settle();
+
+    // One field: its own button.
+    confirm.mockResolvedValueOnce(false);
+    await userEvent.click(screen.getByRole("button", { name: "Put Status back to open" }));
+    await settle();
+    expect(confirm).toHaveBeenLastCalledWith("Put Status back to open?", expect.objectContaining({ confirmLabel: "Put back" }));
+    expect(onputback).not.toHaveBeenCalled();
+
+    // All of a line's: asked, put back, what was skipped said, read again.
+    newest = [line(4, { put_back: 3, changes: { status: ["paid", "open"] } }), ...newest];
+    await userEvent.click(screen.getByRole("button", { name: "Put back all" }));
+    await settle();
+    expect(confirm).toHaveBeenLastCalledWith("Put these 2 fields back to what they were?", expect.anything());
+    expect(onputback).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }), ["status", "due"]);
+    expect(screen.getByRole("status").textContent).toContain("Due wasn't put back: Grace changed it since");
+    expect(items()[0]).toMatch(/^Ada put it back/);
+    expect(of).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts a batch back on all its rows, and says which weren't", async () => {
+    const onputbackbatch = vi.fn(async () => ({ put_back: 338, failed: { 812: "Grace changed it since.", 813: "Not found." } }));
+    const onputback = vi.fn();
+    render(History, { of: async () => [line(5, { changes: { status: ["open", "paid"] }, batch: "b", batch_size: 340 })], onputback, onputbackbatch });
+    await settle();
+    // A batch's line is put back as a batch, not one row.
+    expect(screen.queryByRole("button", { name: /^Put Status back/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Put back on all 340" }));
+    await settle();
+    expect(confirm).toHaveBeenLastCalledWith("Put 340 rows back? Each goes back to what it was before this change.", expect.anything());
+    expect(onputbackbatch).toHaveBeenCalledWith(expect.objectContaining({ batch: "b" }));
+    const said = screen.getByRole("status").textContent;
+    expect(said).toContain("Put back on 338 rows.");
+    expect(said).toContain("2 weren't put back:");
+    expect(said).toContain("#812: Grace changed it since.");
+  });
+
+  it("is read-only without onputback", async () => {
+    render(History, { of: async () => [line(3, { changes: { status: ["open", "paid"] } })] });
+    await settle();
+    expect(screen.queryByRole("button", { name: /Put/ })).toBeNull();
   });
 
   it("says when there's nothing, and when it fails", async () => {

@@ -275,7 +275,20 @@
       "empty": "(tom)",
       "yes": "Ja",
       "no": "Nei",
-      "loading": "Laster historikken"
+      "loading": "Laster historikken",
+      "putBackLine": ":name satte den tilbake",
+      "putBack": "Sett tilbake",
+      "putBackAll": "Sett alle tilbake",
+      "putBackOnAll": "Sett tilbake på alle :count",
+      "putBackField": "Sett :field tilbake til :value",
+      "putBackAsk": "Sette :field tilbake til :value?",
+      "putBackAllAsk": "Sette disse :count feltene tilbake til det de var?",
+      "putBackBatchAsk": "Sette :count rader tilbake? Hver får tilbake det den hadde før denne endringen.",
+      "putBackDone": "Satt tilbake.",
+      "putBackRows": "{0} Ingenting ble satt tilbake.|{1} Satt tilbake på 1 rad.|[2,*] Satt tilbake på :count rader.",
+      "notPutBack": "{1} 1 ble ikke satt tilbake:|[2,*] :count ble ikke satt tilbake:",
+      "skippedSince": ":field ble ikke satt tilbake: :name har endret det siden, :when.",
+      "cancel": "Avbryt"
     },
     "microphone": {
       "button": "Dikter",
