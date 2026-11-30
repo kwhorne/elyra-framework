@@ -104,6 +104,11 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   debug builds): every request to Laravel answers as if there were no
   server, so the copy, the outbox and the StatusBar behave as they would
   for real. Don't stop Laravel or fake it in app code.
+- A set of many rows (a `Table`'s *Set* with `onsetmany`, RFC 0084) is
+  `PATCH /api/{plural}` with `{ ids, values }`: answer it with
+  `Model::query()->elyraUpdateMany($request, ['rules' => [...], 'columns'
+  => [...]])` (RFC 0086), which checks each row's `update` policy; don't
+  loop over the ids in the controller.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a
