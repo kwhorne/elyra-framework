@@ -492,9 +492,9 @@ pub(crate) fn render_index(
         inline_script = if inline { inline_script(m, n, backend.is_some()) } else { String::new() },
         inline_props = match (inline, gate) {
             (false, _) => String::new(),
-            (true, false) => "    onedit={edit}\n".to_string(),
+            (true, false) => "    oneditrow={edit}\n".to_string(),
             (true, true) => format!(
-                "    onedit={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n"
+                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n"
             ),
         },
     )
@@ -518,7 +518,7 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
         .filter(|f| f.is_file())
         .map(|_| ", null")
         .collect();
-    let call = format!("api.{p}_update(row.{pk}, {{ ...inputOf(row), [key]: value }}{files})");
+    let call = format!("api.{p}_update(row.{pk}, {{ ...inputOf(row), ...values }}{files})");
     let body = if backend {
         // Offline, the write waits in the outbox: done, as far as the list goes.
         format!(
@@ -529,12 +529,12 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
     };
     format!(
         r#"
-  // Editing in the table (RFC 0078): a cell's change is the update command,
-  // with the rest of the input as the row has it. A field's 422 shows on
-  // its cell.
+  // Editing in the table (RFC 0078): a row's changes are the update
+  // command, once, with the rest of the input as the row has it (a block
+  // pasted, RFC 0079). A field's 422 shows on its cell.
   const inputOf = (row) => ({{
 {input}  }});
-  async function edit(row, key, value) {{
+  async function edit(row, values) {{
 {body}  }}
 "#
     )
@@ -1435,8 +1435,9 @@ mod tests {
             "{ key: \"visits\", label: \"Visits\", filter: \"range\", groupable: true, edit: \"number\" },",
             "  const inputOf = (row) => ({\n    name: row.name,\n    email: row.email,\n",
             "    tags: row.tags,\n",
-            "    await api.customers_update(row.id, { ...inputOf(row), [key]: value });\n",
-            "    onedit={edit}\n",
+            "    await api.customers_update(row.id, { ...inputOf(row), ...values });\n",
+            "  async function edit(row, values) {\n",
+            "    oneditrow={edit}\n",
         ] {
             assert!(list.contains(needle), "{needle}\n---\n{list}");
         }

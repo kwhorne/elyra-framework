@@ -198,7 +198,7 @@ export const paths = vi.fn(async () => {
   if (!system.here) throw new Error("no system feature");
   return { temp: "/tmp" };
 });
-export const clipboard = { writeText: vi.fn(async () => {}) };
+export const clipboard = { writeText: vi.fn(async () => {}), readText: vi.fn(async () => "") };
 export const files = { save: vi.fn(async () => "/tmp/table.csv") };
 /** The menu last shown: its items, and where. */
 export const menus = [];
@@ -270,6 +270,8 @@ export function resetStores() {
   paths.mockClear();
   clipboard.writeText.mockReset();
   clipboard.writeText.mockResolvedValue(undefined);
+  clipboard.readText.mockReset();
+  clipboard.readText.mockResolvedValue("");
   files.save.mockReset();
   files.save.mockResolvedValue("/tmp/table.csv");
   contextMenu.mockClear();

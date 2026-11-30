@@ -81,6 +81,21 @@ called out under **Changed** with a migration note.
   `ValidationError` for the field opens the editor again with its
   message. `editable(row)` says per row. `rata make:resource --inline`
   writes lists with it, through `{plural}_update`.
+
+- **Many cells at once** (`@elyra/ui`, `rata make:resource`, RFC 0079).
+  In a table that's edited, <kbd>Shift</kbd> with the arrows (or a
+  <kbd>Shift</kbd>-click) marks a range of cells: <kbd>⌘C</kbd> copies
+  it, <kbd>Delete</kbd> empties it. <kbd>⌘V</kbd> pastes a block from a
+  spreadsheet from the cursor, right and down, each value read by its
+  column (an option by its label, a boolean from yes/no); one value on a
+  range fills it, and a value that doesn't read writes nothing.
+  <kbd>⌘D</kbd> fills down. <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> undo and redo
+  the table's own changes, leaving a cell someone else changed since;
+  `undo()`, `redo()`, `canUndo()`, `canRedo()` for an app's menu. The
+  new `oneditrow(row, values)` writes a row's changes in one call
+  (`onedit` is called a cell at a time without it); four rows at once,
+  progress with *Cancel* past 20, and a row that fails is taken back and
+  its cells marked. `make:resource --inline` writes `oneditrow`.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC

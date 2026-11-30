@@ -137,7 +137,7 @@ grep -q 'FileField, Form' app/src/resources/invoices/Form.svelte || fail "the fo
 grep -q 'Route::elyraAbilities()' out.txt || fail "no abilities hint: $(cat out.txt)"
 grep -q '\$can("invoices.delete")' app/src/resources/invoices/Index.svelte || fail "the list doesn't hide what the user can't do"
 # --inline (RFC 0078): the list's cells edited through the update command, as the user may.
-grep -qF 'onedit={edit}' app/src/resources/invoices/Index.svelte || fail "the list isn't edited in place"
+grep -qF 'oneditrow={edit}' app/src/resources/invoices/Index.svelte || fail "the list isn't edited in place"
 grep -qF 'editable={(row) => row.can?.update ?? $can("invoices.update")}' app/src/resources/invoices/Index.svelte || fail "the list's editing doesn't ask the ability"
 grep -Eq 'key: "total", label: .*, edit: "number" \}' app/src/resources/invoices/Index.svelte || fail "the total isn't edited in the list"
 grep -qF '.presence(["invoices.*"])' out.txt || fail "no presence wiring hint: $(cat out.txt)"

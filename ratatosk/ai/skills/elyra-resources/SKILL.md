@@ -25,7 +25,8 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   its `index.js`). With `--backend`, `--presence` adds `<Presence>` to the
   detail and edit views; the edit form's says it's being edited once it's
   changed. `--inline` (with `--view`) makes the list's cells edited where
-  they are, through the update command. `--dry-run` shows the files, `--force` regenerates (do
+  they are, through the update command (`oneditrow`, once a row, so a
+  pasted block, a fill and an undo work too). `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata
   prints missing lines and never edits `Cargo.toml` or `main.rs`.

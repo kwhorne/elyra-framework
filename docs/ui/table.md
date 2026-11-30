@@ -648,6 +648,90 @@ where it is, with a spreadsheet's keys ([RFC 0078](../proposals/0078-editing-in-
   Look, and <kbd>Enter</kbd> on a cell that isn't editable opens the row.
 - `rata make:resource --inline` writes a list with it.
 
+## Many cells at once
+
+A range of cells, a block pasted from a spreadsheet, a fill down, and
+<kbd>⌘Z</kbd> ([RFC 0079](../proposals/0079-many-cells-at-once.md)), in
+any table that's [edited](#editing-in-the-table).
+`oneditrow(row, values)` writes a row's changes in one call; without it,
+`onedit` is called a cell at a time.
+
+<!-- example: table/cells -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  let products = $state([
+    { id: 1, name: "Oak table", group: "furniture", price: 12400, stock: 4, sold: true },
+    { id: 2, name: "Pine chair", group: "furniture", price: 860, stock: 26, sold: true },
+    { id: 3, name: "Wool rug", group: "textiles", price: 3150, stock: 9, sold: false },
+    { id: 4, name: "Linen cushion", group: "textiles", price: 420, stock: 40, sold: true },
+    { id: 5, name: "Brass lamp", group: "lighting", price: 2200, stock: 0, sold: false },
+  ]);
+  const euros = (n) => new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n ?? 0);
+
+  // In an app, the update command, once a row: `api.products_update(row.id, { ...inputOf(row), ...values })`.
+  async function oneditrow(row, values) {
+    await new Promise((r) => setTimeout(r, 300));
+    products = products.map((p) => (p.id === row.id ? { ...p, ...values } : p));
+  }
+</script>
+
+<!-- Shift+↓ marks a range, ⌘V pastes a column of prices, ⌘D fills down, ⌘Z takes it back. -->
+<Table
+  rows={products}
+  {oneditrow}
+  label="Products"
+  columns={[
+    "name",
+    { key: "group", edit: { options: [["furniture", "Furniture"], ["textiles", "Textiles"], ["lighting", "Lighting"]] } },
+    { key: "price", align: "end", edit: "number", format: euros, total: "sum" },
+    { key: "stock", align: "end", edit: "number" },
+    { key: "sold", label: "On sale", edit: "boolean" },
+  ]}
+/>
+```
+
+- **A range:** <kbd>Shift</kbd> with the arrows, <kbd>Home</kbd> or
+  <kbd>End</kbd>, or a <kbd>Shift</kbd>-click, marks a block of cells from
+  the cursor. <kbd>⌘C</kbd> copies its cells, <kbd>Delete</kbd> empties
+  the ones that may be empty, and a move without <kbd>Shift</kbd>,
+  <kbd>Esc</kbd>, or a new page, sort or filter ends it. It isn't the
+  rows' selection: the checkboxes are as they were.
+- **Paste:** <kbd>⌘V</kbd> on a cell puts the clipboard's block (from a
+  spreadsheet, or this table) into the cells from there, right and down;
+  on a range, from its first cell. One value on a range fills the range,
+  and a block the range holds a whole number of times is repeated. Each
+  value is read by its column's kind, as a typed one is, and also an
+  option by its label, a boolean from *yes*/*no*, *true*/*false*, *1*/*0*
+  or *x*, and the app's own words for yes and no. Cells that can't be
+  changed are left, and lines past the page's last row aren't made; the
+  table says how many.
+- **All of it or none:** a value that doesn't read (text in a number
+  column) writes nothing. The cursor goes to it, and the message says
+  which.
+- **Fill down:** <kbd>⌘D</kbd> gives a range's cells the values of its top
+  row; on one cell, the value of the cell above.
+- **Undo:** <kbd>⌘Z</kbd> takes back the table's last change (an edit, a
+  paste, a fill, an emptied range), and <kbd>⇧⌘Z</kbd> (<kbd>Ctrl+Y</kbd>
+  on Windows and Linux) does it again. A cell that isn't what the change
+  left (someone else changed it, or the live query brought a new value),
+  or a row that isn't in the table now, is left as it is, and said. The
+  table keeps its last 50 changes while it's there. In a cell's editor,
+  <kbd>⌘Z</kbd> is the input's own.
+- **The write:** a row's changes are one write. Up to four rows are
+  written at once, every cell shows its new value as it starts, and past
+  20 rows the table shows its progress with *Cancel* (and <kbd>Esc</kbd>):
+  the rows not yet sent aren't, and those written stay. A row that fails
+  has its values taken back and its cells marked with the message; the
+  cursor goes to the first, and a toast says how many.
+- **An app's own menu:** `undo()`, `redo()`, `canUndo()` and `canRedo()`,
+  for *Undo* and *Redo* items the app enables from them
+  ([menus that change](../menu.md)). An Edit menu with the system's
+  *Undo* keeps it: the grid takes <kbd>⌘Z</kbd> while it has the focus.
+- `rata make:resource --inline` writes `oneditrow`, so a pasted row is one
+  update.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -998,6 +1082,24 @@ a command of the app's.
     notADate: "Ikke en dato",
     notAnOption: "Ikke et av valgene",
     emptied: (column) => `${column} tømt`,
+    rangeSize: (rows, columns) => `${rows * columns} celler valgt (${rows} × ${columns})`,
+    pasted: (n) => (n === 1 ? "Limte inn 1 celle." : `Limte inn ${n} celler.`),
+    cantChange: (n) => `${n} kan ikke endres.`,
+    didntFit: (n) => (n === 1 ? "1 rad fikk ikke plass." : `${n} rader fikk ikke plass.`),
+    pasteRefused: (row, column, why) => `Ingenting limt inn. ${row}, ${column}: ${why}.`,
+    notYesNo: "Ikke ja eller nei",
+    yes: "Ja",
+    no: "Nei",
+    filled: (n) => (n === 1 ? "Fylte 1 celle." : `Fylte ${n} celler.`),
+    emptiedCells: (n) => (n === 1 ? "Tømte 1 celle." : `Tømte ${n} celler.`),
+    saving: (done, total) => `Lagrer rader… ${done} av ${total}`,
+    savingLabel: "Lagrer endringene",
+    savedSome: (failed, total) => `Kunne ikke lagre ${failed} av ${total} rader.`,
+    undid: (n) => (n === 1 ? "Angret 1 celle." : `Angret ${n} celler.`),
+    redid: (n) => (n === 1 ? "Gjorde om 1 celle." : `Gjorde om ${n} celler.`),
+    changedSince: (n) => (n === 1 ? "1 er endret siden, og står som den er." : `${n} er endret siden, og står som de er.`),
+    nothingToUndo: "Ingenting å angre",
+    nothingToRedo: "Ingenting å gjøre om",
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -1068,7 +1170,12 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>Home</kbd> | On a grip: the column as narrow as it goes (48 px). |
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | In a table that's edited: the next cell, the row's first or last ([editing in the table](#editing-in-the-table)). |
 | <kbd>Enter</kbd>, <kbd>F2</kbd>, a character | On an editable cell: edits it. While editing, <kbd>Enter</kbd> saves and goes down, <kbd>Tab</kbd> saves and goes across, <kbd>Esc</kbd> leaves it. |
-| <kbd>Delete</kbd>, <kbd>Backspace</kbd> | On an editable cell: empties it. |
+| <kbd>Delete</kbd>, <kbd>Backspace</kbd> | On an editable cell: empties it. On a range: empties its cells. |
+| <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | In a table that's edited: marks a range of cells ([many cells at once](#many-cells-at-once)). <kbd>Esc</kbd> ends it. |
+| <kbd>⌘C</kbd> / <kbd>Ctrl+C</kbd> | On a range: copies its cells. |
+| <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> | On a cell or a range: pastes the clipboard's block. |
+| <kbd>⌘D</kbd> / <kbd>Ctrl+D</kbd> | Fills down: a range's top row, or the cell above. |
+| <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd> | Undoes the table's last change. <kbd>⇧⌘Z</kbd> / <kbd>Ctrl+Y</kbd> does it again. |
 | <kbd>Enter</kbd> | On a grip: the column back to its own width. |
 
 ## On paper
@@ -1099,6 +1206,10 @@ load them first (or print a report page of the app's own).
   `grid` with one cell in the tab order. A cell that isn't editable has
   `aria-readonly`. The editor is named by `editCell(column, row)` ("Amount
   of Ada"); a message is its `aria-errormessage`, `role="alert"`.
+- A range's cells have `aria-selected`, and its size is said ("6 cells
+  selected (3 × 2)"). A cell whose write failed has `aria-invalid`, and
+  the message as its description. A paste, a fill, an undo and how many
+  cells were left are said through the table's live region.
 - The pager is a `<nav>` named by `label`. Each page is named by
   `pageLabel(n)`, and the current one has `aria-current="page"`.
 
@@ -1137,7 +1248,8 @@ load them first (or print a report page of the app's own).
 | `group` | `string` | — | A column's key: the rows in groups of its value, each under a header with its subtotals ([grouped rows](#grouped-rows)). `query.group` (the user's) wins. |
 | `pinActions` | `boolean` | `true` | The actions pinned at the end while the table overflows ([pinned columns](#pinned-columns)). |
 | `onedit` | `(row, key, value) => Promise` | — | Writes a cell a column's `edit` changed ([editing in the table](#editing-in-the-table)). |
-| `editable` | `(row) => boolean` | — | With `onedit`, whether a row's cells may be changed. |
+| `oneditrow` | `(row, values) => Promise` | — | Writes a row's changed cells in one call, `values` by column; used instead of `onedit` when given ([many cells at once](#many-cells-at-once)). |
+| `editable` | `(row) => boolean` | — | With `onedit` or `oneditrow`, whether a row's cells may be changed. |
 | `groupable` | `boolean \| string[]` | `false` | Every column, or these keys: a header's menu has *Group by* and *Don't group*. A column's own `groupable` too. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
