@@ -320,6 +320,14 @@ export const WORDS = {
     changedSince: ["{1} 1 was changed since, and is left as it is.|[2,*] :count were changed since, and are left as they are.", "count"],
     nothingToUndo: "Nothing to undo",
     nothingToRedo: "Nothing to redo",
+    // A value for the selected rows (RFC 0080).
+    set: "Set",
+    setColumn: ["Set :column", "column"],
+    setFor: ["{1} Set for 1 row|[2,*] Set for :count rows", "count"],
+    setConfirm: ["{1} Set :column to :value for 1 row? It isn't on this page.|[2,*] Set :column to :value for :count rows? :off of them aren't on this page.", (column, value, count, off) => ({ column, value, count, off })],
+    setDone: ["{0} Nothing set.|{1} Set :column for 1 row.|[2,*] Set :column for :count rows.", (column, count) => ({ column, count })],
+    notLoaded: ["{1} 1 selected row isn't loaded.|[2,*] :count selected rows aren't loaded.", "count"],
+    emptyValue: "(empty)",
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

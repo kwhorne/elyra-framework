@@ -483,7 +483,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: many cells at once, a block pasted, filled down and undone, a
   row's changes one write ([RFC 0079](proposals/0079-many-cells-at-once.md), done for v0.67.0).
   Next: a value for the selected rows, one column set for every row
-  selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), accepted).
+  selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), done for v0.67.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

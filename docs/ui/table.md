@@ -732,6 +732,80 @@ any table that's [edited](#editing-in-the-table).
 - `rata make:resource --inline` writes `oneditrow`, so a pasted row is one
   update.
 
+## A value for the selected rows
+
+In a table that's [edited](#editing-in-the-table) and has `select`, the
+selection bar has *Set*: a column, its value, and every selected row has
+it ([RFC 0080](../proposals/0080-a-value-for-the-selected.md)). Nothing
+more for the app to write: the columns' `edit`, `editable(row)` and its
+`oneditrow` (or `onedit`) are what it uses.
+
+<!-- example: table/set -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  let invoices = $state(
+    ["Ada Lovelace", "Grace Hopper", "Kristen Nygaard", "Ole-Johan Dahl", "Margaret Hamilton", "Edsger Dijkstra", "Barbara Liskov"].map((customer, i) => ({
+      id: 2041 + i,
+      customer,
+      status: i % 3 === 0 ? "paid" : "overdue",
+      reminded: false,
+      owner: "",
+    })),
+  );
+  let selected = $state([]);
+
+  // In an app, the update command, once a row: `api.invoices_update(row.id, { ...inputOf(row), ...values })`.
+  async function oneditrow(row, values) {
+    await new Promise((r) => setTimeout(r, 200));
+    invoices = invoices.map((i) => (i.id === row.id ? { ...i, ...values } : i));
+  }
+</script>
+
+<!-- Select a few, then Set ▾ in the bar: a column, its value, and every selected row has it. -->
+<Table
+  rows={invoices}
+  {oneditrow}
+  select
+  bind:selected
+  perPage={5}
+  label="Invoices"
+  columns={[
+    "customer",
+    { key: "status", edit: { options: [["overdue", "Overdue"], ["paid", "Paid"]] } },
+    { key: "reminded", edit: "boolean" },
+    { key: "owner", edit: "text" },
+  ]}
+/>
+```
+
+- ***Set*:** its menu has each column with `edit`, shown or hidden, that a
+  selected row may change. Picking one opens a panel under the bar with
+  the column's editor, and *Set for 12 rows* (or <kbd>Enter</kbd>) writes
+  it; <kbd>Esc</kbd> closes it. A value that doesn't read is said under
+  the editor.
+- **From a cell:** in the editor of a selected row, <kbd>⌘Enter</kbd>
+  (<kbd>Ctrl+Enter</kbd>) saves the value into that column for every
+  selected row. On a selected row's boolean, <kbd>⌘Enter</kbd> (or
+  <kbd>Ctrl+Space</kbd>) gives every selected row the cell's new value.
+  On a row that isn't selected, it's <kbd>Enter</kbd>.
+- **Past the page:** when some selected rows aren't on the page (other
+  pages, or [every match](#every-match)), the user confirms first: "Set
+  Status to Paid for 340 rows? 315 of them aren't on this page." A
+  selection on the page is set at once.
+- **The write** is [many cells at once](#many-cells-at-once)'s: a row at a
+  time, four at once, progress with *Cancel* past 20, a failed row taken
+  back and marked. Rows that can't be changed, and over a live page
+  selected keys the table never had a row for, are left and said. The
+  selection stays.
+- **The rows off the page** are written as the table has them (as RFC
+  0077 fetched them), with the column's new value; an update that takes
+  the whole input sends their other fields as fetched. The selection's
+  kept rows follow, so *Copy* and the foot's *Selected* line do.
+- **Undo:** the set is one step for <kbd>⌘Z</kbd>, the rows off the page
+  too. On the page, a cell someone else changed since is left.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -1100,6 +1174,13 @@ a command of the app's.
     changedSince: (n) => (n === 1 ? "1 er endret siden, og står som den er." : `${n} er endret siden, og står som de er.`),
     nothingToUndo: "Ingenting å angre",
     nothingToRedo: "Ingenting å gjøre om",
+    set: "Sett",
+    setColumn: (column) => `Sett ${column}`,
+    setFor: (n) => (n === 1 ? "Sett for 1 rad" : `Sett for ${n} rader`),
+    setConfirm: (column, value, n, off) => `Sette ${column} til ${value} for ${n} rader? ${off} av dem er ikke på denne siden.`,
+    setDone: (column, n) => (n === 1 ? `Satte ${column} for 1 rad.` : `Satte ${column} for ${n} rader.`),
+    notLoaded: (n) => (n === 1 ? "1 valgt rad er ikke lastet." : `${n} valgte rader er ikke lastet.`),
+    emptyValue: "(tom)",
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -1175,6 +1256,7 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>⌘C</kbd> / <kbd>Ctrl+C</kbd> | On a range: copies its cells. |
 | <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> | On a cell or a range: pastes the clipboard's block. |
 | <kbd>⌘D</kbd> / <kbd>Ctrl+D</kbd> | Fills down: a range's top row, or the cell above. |
+| <kbd>⌘Enter</kbd> / <kbd>Ctrl+Enter</kbd> | In the editor of a selected row: the value for every selected row ([a value for the selected rows](#a-value-for-the-selected-rows)). On a selected row's boolean, its new value for every one. |
 | <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd> | Undoes the table's last change. <kbd>⇧⌘Z</kbd> / <kbd>Ctrl+Y</kbd> does it again. |
 | <kbd>Enter</kbd> | On a grip: the column back to its own width. |
 
@@ -1210,6 +1292,9 @@ load them first (or print a report page of the app's own).
   selected (3 × 2)"). A cell whose write failed has `aria-invalid`, and
   the message as its description. A paste, a fill, an undo and how many
   cells were left are said through the table's live region.
+- *Set*'s panel is a group named by `setColumn(column)` ("Set Status"),
+  its editor by the column's label, and a value that doesn't read is its
+  `aria-errormessage`, `role="alert"`.
 - The pager is a `<nav>` named by `label`. Each page is named by
   `pageLabel(n)`, and the current one has `aria-current="page"`.
 

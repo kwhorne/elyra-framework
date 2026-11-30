@@ -96,6 +96,16 @@ called out under **Changed** with a migration note.
   (`onedit` is called a cell at a time without it); four rows at once,
   progress with *Cancel* past 20, and a row that fails is taken back and
   its cells marked. `make:resource --inline` writes `oneditrow`.
+
+- **A value for the selected rows** (`@elyra/ui`, RFC 0080). In a table
+  that's edited and has `select`, the selection bar has *Set*: an
+  editable column (shown or hidden), its value in the column's editor,
+  and *Set for 340 rows*. <kbd>⌘Enter</kbd> in a selected row's editor
+  does it from the cell, and on a selected row's boolean too. When some
+  selected rows aren't on the page (every match, RFC 0077), the user
+  confirms first. It's RFC 0079's write of many, one step for
+  <kbd>⌘Z</kbd>, the rows off the page included; rows that can't change
+  are left and said, and the selection stays.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC
