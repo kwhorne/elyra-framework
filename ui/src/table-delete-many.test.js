@@ -71,15 +71,13 @@ describe("the selection's Delete", () => {
     expect(ondeletemany.mock.calls[0][0]).toHaveLength(500);
     const progress = screen.getByRole("group", { name: "Deleting the rows" });
     expect(within(progress).getByText("Deleting… 0 of 600")).toBeTruthy();
+    // Cancel while the first chunk is out: the second isn't sent.
+    await fireEvent.click(within(progress).getByRole("button", { name: "Cancel" }));
     waiting.shift()({});
     await settle();
-    expect(ondeletemany).toHaveBeenCalledTimes(2);
-    await fireEvent.click(within(screen.getByRole("group", { name: "Deleting the rows" })).getByRole("button", { name: "Cancel" }));
-    waiting.shift()({});
-    await settle();
-    expect(ondeletemany).toHaveBeenCalledTimes(2);
+    expect(ondeletemany).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("group", { name: "Deleting the rows" })).toBeNull();
-    expect(toast).toHaveBeenLastCalledWith("Deleted 1000 rows.", { variant: "success" });
+    expect(toast).toHaveBeenLastCalledWith("Deleted 500 rows.", { variant: "success" });
   });
 
   it("a call that fails stops the rest and says why", async () => {
