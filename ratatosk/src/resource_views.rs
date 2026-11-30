@@ -1229,7 +1229,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {can_import}{show_import}{href_import}navigate, toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {presence_import}Spinner }} from "@elyra/ui";
+  import {{ Button, Callout, Card, {history_import}{presence_import}Spinner }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1270,7 +1270,7 @@ pub(crate) fn render_show(
       <Button href="/{p}">{back}</Button>
     {{/snippet}}
   </Card>
-{{:else}}
+{history_card}{{:else}}
   <Spinner label={{{loading}}} />
 {{/if}}
 
@@ -1283,6 +1283,28 @@ pub(crate) fn render_show(
 "#,
         header = header("The detail view", n),
         can_import = if gate { "can, " } else { "" },
+        history_import = if m.history { "History, " } else { "" },
+        // Who changed what, and when (RFC 0089).
+        history_card = if m.history {
+            let fields = m
+                .editable
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{}: {}",
+                        f.name,
+                        l.js(&format!("fields.{}", f.name), &humanize(&f.name))
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "  <Card title={{{}}}>\n    <History of={{(before) => api.{p}_history(id, before)}} watch={{record}} fields={{{{ {fields} }}}} />\n  </Card>\n",
+                l.js("history", "History")
+            )
+        } else {
+            String::new()
+        },
         presence_import = if presence { "Presence, " } else { "" },
         // Who else has it open, on the web or another desktop.
         presence_actions = if presence {

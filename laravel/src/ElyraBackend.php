@@ -22,4 +22,15 @@ final class ElyraBackend
     {
         app('migrator')->path(__DIR__.'/../database/migrations');
     }
+
+    /**
+     * Keep a record's history (RFC 0089): the `elyra_history` table's
+     * migration, for `php artisan migrate`. Call it in a service provider's
+     * `boot`, with `use ElyraHistory;` on the models and
+     * `Route::elyraHistory([...])` in routes/api.php.
+     */
+    public static function history(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/history');
+    }
 }

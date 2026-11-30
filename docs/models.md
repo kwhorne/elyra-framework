@@ -678,6 +678,56 @@ single row through the builder, as above.
 
 Add the column with the [schema builder](migrations.md)'s `t.soft_deletes()`.
 
+## History
+
+`history` keeps who changed what, and when ([RFC 0089](proposals/0089-a-records-history.md)):
+each create, update, delete and restore through the model layer is a line
+in `_elyra_history`, made the first time one is written.
+
+```rust
+#[derive(Model)]
+#[model(table = "invoices", timestamps, soft_deletes, history)]
+struct Invoice {
+    id: i64,
+    number: String,
+    status: String,
+    #[model(no_history)]
+    payment_token: String,
+    created_at: i64,
+    updated_at: i64,
+    deleted_at: Option<i64>,
+}
+```
+
+- **A line:** the record, the action (`created`, `updated`, `deleted`,
+  `restored`), the user, when, and each changed field as `[before,
+  after]`. An update that changes nothing is no line.
+- **Not in a line:** the timestamps, `deleted_at`, and the fields marked
+  `#[model(no_history)]` (a password hash, a token).
+- **The user** is the command's: a write inside a `#[command]` is by the
+  signed-in user ([`Auth`](auth.md)), one outside (a job, a seeder) by the
+  app, `user: null`. `history::acting(actor, fut)` says who for a write of
+  your own.
+- **Many rows at once:** a query's `update`, `delete`, `soft_delete` and
+  `restore` write a line per row, all with one `batch` id and its
+  `batch_size`: each record's history is whole on its own.
+- A model with `history` needs a single key; a write through raw SQL isn't
+  seen.
+
+```rust
+use elyra::db::history;
+
+// A record's lines, newest first; `before` a line's id for the next page.
+let lines = history::lines(&db, Invoice::TABLE, &id.to_string(), None, 25).await?;
+
+// Kept until pruned: take away the lines older than a year.
+history::prune(&db, 365 * 24 * 3600).await?;
+```
+
+[`<History>`](ui/history.md) shows them; `rata make:resource --history`
+writes the attribute, `{plural}_history` and a *History* card on the
+detail view ([Resources](resources.md#a-records-history)).
+
 ## v1 assumptions
 
 - A model with a [composite key](#composite-keys) can't be a relation's

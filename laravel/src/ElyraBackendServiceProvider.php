@@ -3,11 +3,13 @@
 namespace Elyra\Backend;
 
 use Elyra\Backend\Console\ContractCommand;
+use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
 use Elyra\Backend\Events\AbilitiesChanged;
 use Elyra\Backend\Http\Controllers\AbilitiesController;
 use Elyra\Backend\Http\Controllers\AssistantController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
+use Elyra\Backend\Http\Controllers\HistoryController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
@@ -43,7 +45,9 @@ class ElyraBackendServiceProvider extends ServiceProvider
     {
         $this->publishes([__DIR__.'/../config/elyra.php' => config_path('elyra.php')], 'elyra-config');
         // The saved views' table (RFC 0076), for an app that wants to edit it.
-        $this->publishes([__DIR__.'/../database/migrations' => database_path('migrations')], 'elyra-views');
+        $this->publishes([__DIR__.'/../database/migrations/2026_11_29_000000_create_elyra_views_table.php' => database_path('migrations/2026_11_29_000000_create_elyra_views_table.php')], 'elyra-views');
+        // A record's history (RFC 0089).
+        $this->publishes([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'elyra-history');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -88,7 +92,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ContractCommand::class, ReleaseCommand::class]);
+            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class]);
             // `php artisan about`: which Elyra release this is (RFC 0057).
             AboutCommand::add('Elyra', fn () => ['Version' => ElyraBackend::VERSION]);
         }
@@ -149,6 +153,19 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::post('/elyra/views', [ViewsController::class, 'store']);
             Route::put('/elyra/views/{id}', [ViewsController::class, 'update']);
             Route::delete('/elyra/views/{id}', [ViewsController::class, 'destroy']);
+        });
+
+        /*
+         * GET /{resource}/{id}/history for each model named (RFC 0089): a
+         * record's history, kept by `ElyraHistory`, through the model's
+         * `view` policy. Inside `auth:sanctum`:
+         *
+         *     Route::elyraHistory(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraHistory', function (array $models) {
+            foreach ($models as $resource => $model) {
+                Route::get('/'.trim($resource, '/').'/{id}/history', fn (Request $request, string $id) => HistoryController::answer($request, $model, $id));
+            }
         });
 
         Route::macro('elyraAbilities', function () {

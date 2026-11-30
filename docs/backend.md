@@ -232,6 +232,50 @@ policy; the ones that pass are restored in one transaction. A key that
 isn't deleted is in `failed` ("Not deleted."). The answer is `{
 "restored": 2, "failed": {} }` ([RFC 0088](proposals/0088-the-trash.md)).
 
+## A record's history
+
+The package keeps who changed what, and when, for the models that say so
+([RFC 0089](proposals/0089-a-records-history.md)), and the desktop's
+[`<History>`](ui/history.md) shows it:
+
+```php
+use Elyra\Backend\Concerns\ElyraHistory;
+
+class Invoice extends Model
+{
+    use ElyraHistory;
+
+    /** Left out besides `$hidden` and the timestamps. */
+    protected $historyHidden = ['payment_token'];
+}
+
+// app/Providers/AppServiceProvider.php
+public function boot(): void
+{
+    \Elyra\Backend\ElyraBackend::history(); // the elyra_history table, for `php artisan migrate`
+}
+
+// routes/api.php, inside auth:sanctum
+Route::elyraHistory(['invoices' => Invoice::class]);
+```
+
+- **A line** for each `created`, `updated`, `deleted` and `restored`
+  event: the signed-in user, when, and each changed field `[before,
+  after]`. An update that changes nothing, and a write that skips
+  Eloquent's events (`quietly`, a query's `update()`), is no line.
+- **A batch:** `elyraUpdateMany`, `elyraDestroyMany` and
+  `elyraRestoreMany` give their rows' lines one `batch` id and its
+  `batch_size`; `History::batch($size, fn () => ...)` does it for a write
+  of your own.
+- **`GET /invoices/{id}/history`** answers the newest 25, `?before=` a
+  line's id for the next page, after the record's `view` policy (a
+  deleted one's too); a record that isn't there is a 404.
+- **Kept until pruned:** `php artisan elyra:history:prune --days=365`,
+  scheduled, for an app that mustn't keep it forever.
+
+`make:resource --backend --history` writes `{plural}_history` and the
+detail view's card, and prints this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

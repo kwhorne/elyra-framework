@@ -32,6 +32,12 @@ struct Post {
   .order_by_desc("created_at").limit(20).get(&db)`, `.first`, `.count`,
   `.exists`, `.paginate(&db, page, per_page)` (a `Page<Post>` a command can
   return), `.join(..)`, bulk `.update(&db, &[("col", v.into())])` / `.delete`.
+- `history` in `#[model(..)]` keeps who changed what (RFC 0089): each
+  create, update, delete and restore a line in `_elyra_history`, by the
+  command's signed-in user, a bulk write's rows under one batch;
+  `#[model(no_history)]` on a field (a token, a hash) leaves it out, and
+  `elyra::db::history::lines(&db, Post::TABLE, &id.to_string(), None, 25)`
+  reads them. Don't write an `_audit` table or log changes by hand.
 - Relations: `has_many`, `has_one`, `belongs_to`, `belongs_to_many` on the
   struct (lazy accessor + `load_<name>` for a batch) or on a field
   (`with_<field>` hydrates). Avoid N+1: load in batches.

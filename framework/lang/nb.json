@@ -228,6 +228,24 @@
       "print": "Skriv ut…",
       "shortcuts": "Hurtigtaster"
     },
+    "history": {
+      "history": "Historikk",
+      "created": ":name opprettet den",
+      "updated": ":name endret den",
+      "deleted": ":name slettet den",
+      "restored": ":name gjenopprettet den",
+      "changedFrom": ":field fra :before til :after",
+      "set": ":field satt til :value",
+      "emptied": ":field tømt",
+      "batch": "{1} sammen med 1 annen|[2,*] sammen med :count andre",
+      "theApp": "Appen",
+      "showMore": "Vis flere",
+      "noHistory": "Ingen endringer ennå",
+      "empty": "(tom)",
+      "yes": "Ja",
+      "no": "Nei",
+      "loading": "Laster historikken"
+    },
     "microphone": {
       "button": "Dikter",
       "recording": "Tar opp",

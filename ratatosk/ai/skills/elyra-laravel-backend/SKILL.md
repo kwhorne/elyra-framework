@@ -111,6 +111,12 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   loop over the ids in the controller. A delete of many (`ondeletemany`,
   RFC 0087) is `DELETE /api/{plural}` with `{ ids }`:
   `Model::query()->elyraDestroyMany($request)`.
+- A record's history (`<History>`, `{plural}_history`, RFC 0089) is
+  `GET /api/{plural}/{id}/history`: `use ElyraHistory;` on the model,
+  `ElyraBackend::history()` in a provider's `boot`, and
+  `Route::elyraHistory(['invoices' => Invoice::class])` inside
+  `auth:sanctum`. The many-row macros batch their lines; don't write an
+  observer that logs changes.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

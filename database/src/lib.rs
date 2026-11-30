@@ -26,6 +26,7 @@ pub mod cast;
 mod error;
 pub mod factory;
 pub mod filter;
+pub mod history;
 pub mod live;
 mod migrate;
 pub mod model;
@@ -42,6 +43,7 @@ pub use model::{
 pub use schema::{Schema, Table};
 
 // Re-export sqlx so app crates can write queries without a direct dependency.
+pub use serde_json;
 pub use sqlx;
 
 /// Build a `sqlite:` connection URL for a filesystem path, portably.
@@ -103,6 +105,8 @@ pub struct Database {
     changes: std::sync::Arc<live::ChangeHub>,
     /// Change capture (RFC 0043) — shared by every clone.
     capture: std::sync::Arc<capture::Capture>,
+    /// Whether `_elyra_history` is there (RFC 0089) — shared by every clone.
+    pub(crate) history_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Pool tuning. Defaults are explicit rather than sqlx's, because a desktop app
@@ -218,6 +222,7 @@ impl Database {
             driver,
             changes,
             capture,
+            history_ready: Default::default(),
         }
     }
 

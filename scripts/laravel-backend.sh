@@ -120,6 +120,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     // RFC 0088: the deleted customers restored.
     Route::post('customers/restore', [CustomerController::class, 'restoreMany']);
     Route::apiResource('customers', CustomerController::class);
+    // RFC 0089: a customer's history, through its `view` policy.
+    Route::elyraHistory(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
     // RFC 0076: a list's saved views, the user's and the team's.
@@ -224,11 +226,16 @@ class Customer extends Model
     use \Elyra\Backend\Concerns\ChecksUnmodifiedSince;
     // RFC 0088: a deleted customer is kept, in the trash.
     use \Illuminate\Database\Eloquent\SoftDeletes;
+    // RFC 0089: who changed what, and when.
+    use \Elyra\Backend\Concerns\ElyraHistory;
 
     protected $fillable = ['name', 'email', 'credit', 'since'];
 
     /** Where the contract is stored isn't the API's business. */
     protected $hidden = ['contract_path'];
+
+    /** Nor its file's name in the history. */
+    protected $historyHidden = ['contract'];
 
     /** Model broadcasting: every change, on `private-customers`. */
     public function broadcastOn(string $event): array
@@ -586,14 +593,16 @@ p.write_text(p.read_text() + "\nANTHROPIC_API_KEY=sk-ant-server-test\n"
              "ELYRA_TRANSCRIPTION_MAX_KB=64\n")
 PY
 
-# RFC 0076: the saved views' table, turned on where an app turns it on.
+# RFC 0076: the saved views' table, and RFC 0089: the history's, turned on
+# where an app turns them on.
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }
+grep -q 'ElyraBackend::history' app/Providers/AppServiceProvider.php || { echo "laravel-backend: history not turned on"; exit 1; }
 
 php artisan migrate --force --quiet
 # Seeded before Reverb runs: nobody to tell yet.
