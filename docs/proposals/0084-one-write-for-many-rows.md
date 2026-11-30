@@ -1,6 +1,6 @@
 # RFC 0084 — One write for many rows: a column set for thousands in a request
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -149,6 +149,29 @@ Accepted 2026-11-30, with the open questions' recommendations:
 2. **The ability is checked per row**, as `_update` does.
 3. **Chunks of 500 keys**, one call at a time.
 4. **`make:resource` writes it with `--inline`.**
+
+## As built
+
+As designed, with these differences:
+
+- **`make:resource` writes the command for every resource**, not only
+  with `--inline`: it's a command like the others, gated by the update
+  ability. With `--inline`, the list sets through it (`onsetmany`).
+- **The ability is the update ability, checked once.** A generated
+  command's ability is the user's, not the row's (as `_update`'s is);
+  over a backend, the Laravel method checks each model's policy.
+- **Each row is validated as its whole update**, the record with the
+  patch over it, with the update's rules; the rows that pass are written
+  in one `UPDATE … WHERE id IN (…)`, which is one statement, not a
+  transaction around more.
+- **A patch sets the plain fields**: text, numbers and flags. A date
+  kept as another type, JSON, a file and a parent's key aren't in it.
+- **A unique field for more than one row is an error**, not a field's
+  validation message: the table says it in a toast.
+- **No `savingMany` word**: the progress is the write of many's ("Saving
+  rows… 500 of 8000").
+- **Over a backend, the values are the fields given**, sent by their
+  columns; one not given isn't sent, an optional one given as `null` is.
 
 ## Not in this RFC
 
