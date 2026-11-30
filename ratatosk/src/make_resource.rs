@@ -1450,7 +1450,7 @@ pub(crate) fn patch_types(m: &ModelInfo, n: &Names) -> String {
         .map(|f| {
             if f.nullable {
                 format!(
-                    "    #[serde(default, deserialize_with = \"given\")]\n    pub {}: Option<Option<{}>>,\n",
+                    "    #[serde(default, deserialize_with = \"given\")]\n    #[specta(type = Option<{1}>, optional)]\n    pub {0}: Option<Option<{1}>>,\n",
                     f.name, f.ty
                 )
             } else {
@@ -2795,7 +2795,7 @@ pub struct Customer {
         for needle in [
             "    if ids.len() > 1 && (patch.email.is_some()) {\n",
             "        match patch.over(&member).validate(&ctx, &db, Some(id)).await {",
-            "    #[serde(default, deserialize_with = \"given\")]\n    pub name: Option<Option<String>>,\n",
+            "    #[serde(default, deserialize_with = \"given\")]\n    #[specta(type = Option<String>, optional)]\n    pub name: Option<Option<String>>,\n",
             "fn given<'de, D, T>(d: D)",
         ] {
             assert!(src.contains(needle), "missing {needle:?} in:\n{src}");
