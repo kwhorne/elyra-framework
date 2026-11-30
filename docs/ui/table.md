@@ -806,6 +806,15 @@ more for the app to write: the columns' `edit`, `editable(row)` and its
   kept rows follow, so *Copy* and the foot's *Selected* line do.
 - **Undo:** the set is one step for <kbd>⌘Z</kbd>, the rows off the page
   too. On the page, a cell someone else changed since is left.
+- **Thousands at once:** with `onsetmany(ids, values)` (an
+  `_update_many` command), a set of more than one row is one call for
+  500 keys at a time instead of a write a row
+  ([RFC 0084](../proposals/0084-one-write-for-many-rows.md)), with the
+  same progress and *Cancel* between calls. A key in its answer's
+  `failed` (`{ failed: { [id]: message } }`) is taken back and marked;
+  a call that throws fails its chunk, with the column's message on each
+  row, or says why and stops. Its undo is a call for each value before.
+  A paste, a fill and an edit are still a row at a time.
 
 ## A new row
 
@@ -1437,6 +1446,7 @@ load them first (or print a report page of the app's own).
 | `pinActions` | `boolean` | `true` | The actions pinned at the end while the table overflows ([pinned columns](#pinned-columns)). |
 | `onedit` | `(row, key, value) => Promise` | — | Writes a cell a column's `edit` changed ([editing in the table](#editing-in-the-table)). |
 | `oneditrow` | `(row, values) => Promise` | — | Writes a row's changed cells in one call, `values` by column; used instead of `onedit` when given ([many cells at once](#many-cells-at-once)). |
+| `onsetmany` | `(ids, values) => Promise<{ failed? }>` | — | Sets one column for many selected rows in a call, 500 keys at a time ([thousands at once](#a-value-for-the-selected-rows)). |
 | `editable` | `(row) => boolean` | — | With `onedit` or `oneditrow`, whether a row's cells may be changed. |
 | `oncreate` | `(values) => Promise<row>` | — | Makes a row typed in the table's new row, or a line pasted there ([a new row](#a-new-row)). |
 | `ondelete` | `(row) => Promise` | — | Removes a row just made, when the user undoes it. |

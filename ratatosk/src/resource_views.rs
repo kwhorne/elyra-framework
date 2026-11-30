@@ -497,10 +497,10 @@ pub(crate) fn render_index(
         inline_props = match (inline, gate) {
             (false, _) => String::new(),
             (true, false) => {
-                "    oneditrow={edit}\n    oncreate={createRow}\n    ondelete={destroyRow}\n".to_string()
+                "    oneditrow={edit}\n    onsetmany={setMany}\n    oncreate={createRow}\n    ondelete={destroyRow}\n".to_string()
             }
             (true, true) => format!(
-                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n    oncreate={{createRow}}\n    creatable={{$can(\"{p}.create\")}}\n    ondelete={{$can(\"{p}.delete\") ? destroyRow : undefined}}\n"
+                "    oneditrow={{edit}}\n    onsetmany={{setMany}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n    oncreate={{createRow}}\n    creatable={{$can(\"{p}.create\")}}\n    ondelete={{$can(\"{p}.delete\") ? destroyRow : undefined}}\n"
             ),
         },
     )
@@ -566,6 +566,10 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
 {input}  }});
   async function edit(row, values) {{
 {body}  }}
+  // A column set for many selected rows: one command for them (RFC 0084).
+  async function setMany(ids, values) {{
+    return await api.{p}_update_many(ids, values);
+  }}
 
   // A new row (RFC 0081): typed at the end of the list, or pasted as many,
   // made by the store command; ⌘Z takes it back through destroy.
@@ -1478,6 +1482,8 @@ mod tests {
             "    await api.customers_update(row.id, { ...inputOf(row), ...values });\n",
             "  async function edit(row, values) {\n",
             "    oneditrow={edit}\n",
+            "    onsetmany={setMany}\n",
+            "    return await api.customers_update_many(ids, values);\n",
             // A new row (RFC 0081): the first column typed in it, the store and destroy commands.
             "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true, create: \"text\" },",
             "    return await api.customers_store({ ...blankInput(), ...values });\n",

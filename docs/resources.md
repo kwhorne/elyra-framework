@@ -242,6 +242,11 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
 - Over a backend, a write queued offline is done as far as the list goes,
   and with abilities, `editable` asks for `{plural}.update`, the new row
   for `{plural}.create`, and its undo for `{plural}.delete`.
+- A column set for many selected rows is one `{plural}_update_many(ids,
+  patch)` for 500 at a time ([RFC 0084](proposals/0084-one-write-for-many-rows.md)):
+  only the fields given, each row validated as its update, the ones that
+  pass in one `UPDATE`. Over a backend it's `PATCH /api/{plural}` with
+  `{ ids, values }`; rata prints the Laravel method's outline.
 
 ## On a model you already have
 
