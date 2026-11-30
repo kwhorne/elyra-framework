@@ -30,6 +30,9 @@ final class History
     /** @var array{0: string, 1: int}|null The batch the writes now are in. */
     private static ?array $batch = null;
 
+    /** The line the writes now put back (RFC 0091). */
+    private static ?int $puttingBack = null;
+
     /**
      * Run `$write` with its lines under one batch id, saying it touches
      * `$size` rows. A batch inside a batch is the outer one; one row is
@@ -89,6 +92,7 @@ final class History
             'user_name' => $user ? ($user->name ?? $user->email ?? null) : null,
             'batch' => self::$batch[0] ?? null,
             'batch_size' => self::$batch[1] ?? null,
+            'put_back' => self::$puttingBack,
             'at' => time(),
         ]);
     }
@@ -179,8 +183,116 @@ final class History
                 'changes' => json_decode($row->changes) ?: (object) [],
                 'batch' => $row->batch,
                 'batch_size' => $row->batch_size === null ? null : (int) $row->batch_size,
+                'put_back' => $row->put_back === null ? null : (int) $row->put_back,
             ])
             ->all();
+    }
+
+    /**
+     * Put a history line back (RFC 0091): `$model`'s fields the `updated`
+     * line `$line` changed (only `$fields`, when given) get their values
+     * from before it, in one save, a line of its own that says so. A field
+     * changed after the line is left as it is, in `skipped` with who and
+     * when. A line that isn't the record's change is a 404.
+     */
+    public static function putBack(Model $model, int $line, array $fields = []): array
+    {
+        $row = DB::table(self::TABLE)->find($line);
+        abort_if(! $row || $row->model !== $model->getTable() || $row->record !== (string) $model->getKey()
+            || $row->action !== 'updated', 404, __('Not found.'));
+
+        $putBack = [];
+        $skipped = [];
+        $values = [];
+        foreach (json_decode($row->changes, true) ?: [] as $field => [$before, $after]) {
+            if ($fields !== [] && ! in_array($field, $fields, true)) {
+                continue;
+            }
+            if (self::plain($model->getAttribute($field)) != $after) {
+                if ($since = self::since($row, $field)) {
+                    $skipped[$field] = $since;
+                }
+                continue;
+            }
+            $values[$field] = $before;
+            $putBack[] = $field;
+        }
+        if ($values !== []) {
+            self::$puttingBack = $line;
+            try {
+                $model->forceFill($values)->save();
+            } finally {
+                self::$puttingBack = null;
+            }
+        }
+
+        return ['put_back' => $putBack, 'skipped' => (object) $skipped];
+    }
+
+    /**
+     * Put a batch back (RFC 0091): each of its rows of `$query`'s model to
+     * its own line's values from before, the ones `$ability` lets `$user`
+     * change, under one new batch, in one transaction. The answer:
+     * `{ put_back, failed: { id: message } }`.
+     */
+    public static function putBackBatch($query, string $batch, $user, ?string $ability = 'update'): array
+    {
+        $table = $query->getModel()->getTable();
+        $lines = DB::table(self::TABLE)->where('batch', $batch)->where('model', $table)
+            ->where('action', 'updated')->orderBy('id')->get();
+        $failed = [];
+        // A closure, not `fn`: `$failed` is filled by reference.
+        $done = self::batch($lines->count(), function () use ($lines, $query, $user, $ability, &$failed) {
+            return DB::transaction(function () use ($lines, $query, $user, $ability, &$failed) {
+                $done = 0;
+                foreach ($lines as $line) {
+                    $model = (clone $query)->whereKey($line->record)->first();
+                    if (! $model) {
+                        $failed[$line->record] = __('Not found.');
+                        continue;
+                    }
+                    if ($ability !== null) {
+                        $answer = \Illuminate\Support\Facades\Gate::forUser($user)->inspect($ability, $model);
+                        if ($answer->denied()) {
+                            $failed[$line->record] = $answer->message() ?: __('This action is unauthorized.');
+                            continue;
+                        }
+                    }
+                    $one = self::putBack($model, (int) $line->id);
+                    if ($one['put_back'] !== []) {
+                        $done++;
+                        continue;
+                    }
+                    $since = array_values((array) $one['skipped'])[0] ?? null;
+                    $failed[$line->record] = match (true) {
+                        $since !== null && $since['by'] !== null => __(':name changed it since.', ['name' => $since['by']['name']]),
+                        $since !== null => __('It was changed since.'),
+                        default => __('Nothing to put back.'),
+                    };
+                }
+
+                return $done;
+            });
+        });
+
+        return ['put_back' => $done, 'failed' => (object) $failed];
+    }
+
+    /** Who changed `$field` of `$line`'s record after it, and when. */
+    private static function since(object $line, string $field): ?array
+    {
+        $later = DB::table(self::TABLE)->where('model', $line->model)->where('record', $line->record)
+            ->where('id', '>', $line->id)->orderByDesc('id')->get();
+        foreach ($later as $row) {
+            if (array_key_exists($field, json_decode($row->changes, true) ?: [])) {
+                return [
+                    'by' => $row->user_name === null ? null : ['id' => $row->user_id, 'name' => (string) $row->user_name],
+                    'at' => (int) $row->at,
+                ];
+            }
+        }
+
+        return null;
     }
 
     /** Take away the lines older than `$seconds`; how many went. */
