@@ -212,6 +212,19 @@ impl Field {
     pub(crate) fn is_file(&self) -> bool {
         self.format == Format::File
     }
+
+    /// Its editor in a list edited in place (RFC 0078, `--inline`): not a
+    /// file, a parent, long text or JSON.
+    pub(crate) fn edit(&self) -> Option<&'static str> {
+        match (self.kind, self.format) {
+            (_, Format::File | Format::Reference | Format::Long) => None,
+            (Kind::Text, Format::Date) => Some("date"),
+            (Kind::Text, _) => Some("text"),
+            (Kind::Int | Kind::Float, _) => Some("number"),
+            (Kind::Bool, _) => Some("boolean"),
+            (Kind::Other, _) => None,
+        }
+    }
 }
 
 /// The parent a `references:Model` field points at.
@@ -334,10 +347,12 @@ struct Options {
     backend: Option<String>,
     /// `--presence`: the views show who else has a record open (RFC 0015).
     presence: bool,
+    /// `--inline`: the list's cells are edited where they are (RFC 0078).
+    inline: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -349,6 +364,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         fields: Vec::new(),
         backend: None,
         presence: false,
+        inline: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -369,6 +385,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--no-abilities" => opts.abilities = false,
             "--view" => opts.view = true,
             "--presence" => opts.presence = true,
+            "--inline" => opts.inline = true,
             // Everything: the model and its migration, and the views.
             "--generate" => {
                 opts.generate = true;
@@ -387,6 +404,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     if opts.presence && opts.backend.is_none() {
         return Err(format!(
             "--presence joins Laravel's presence channels: it goes with `--backend`\n{usage}"
+        ));
+    }
+    if opts.inline && !opts.view {
+        return Err(format!(
+            "--inline edits the list's cells: it goes with `--view` or `--generate`\n{usage}"
         ));
     }
     if !opts.fields.is_empty() && !opts.generate {
@@ -2044,6 +2066,7 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             opts.backend.as_deref(),
             opts.abilities,
             opts.presence,
+            opts.inline,
         )?)
     } else {
         None
@@ -2241,6 +2264,7 @@ struct Views {
     lang: Option<(PathBuf, Option<String>)>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_views(
     cfg: &Config,
     model: &ModelInfo,
@@ -2249,6 +2273,7 @@ fn prepare_views(
     backend: Option<&str>,
     abilities: bool,
     presence: bool,
+    inline: bool,
 ) -> Result<Views, String> {
     let frontend_src = cfg.root.join(&cfg.frontend_dir).join("src");
     if !frontend_src.is_dir() {
@@ -2267,7 +2292,8 @@ fn prepare_views(
     let i18n = en.is_file();
     // Over the backend, with abilities: hidden what the user may not do.
     let gate = backend.is_some() && abilities;
-    let (files, labels) = views::render_with(model, n, &bindings, i18n, backend, gate, presence);
+    let (files, labels) =
+        views::render_with(model, n, &bindings, i18n, backend, gate, presence, inline);
     let lang = if i18n {
         let text = std::fs::read_to_string(&en).map_err(|e| format!("{}: {e}", en.display()))?;
         let merged = views::merge_labels(&text, &n.plural, &labels)
@@ -2685,6 +2711,14 @@ pub struct Customer {
         // --presence is Laravel's: with --backend only.
         let err = parse_args(&args(&["Customer", "--view", "--presence"])).unwrap_err();
         assert!(err.contains("goes with `--backend`"), "{err}");
+        // --inline edits the list's cells: it writes the views (RFC 0078).
+        assert!(
+            parse_args(&args(&["Customer", "--view", "--inline"]))
+                .unwrap()
+                .inline
+        );
+        let err = parse_args(&args(&["Customer", "--inline"])).unwrap_err();
+        assert!(err.contains("goes with `--view` or `--generate`"), "{err}");
         let o = parse_args(&args(&[
             "Invoice",
             "--generate",

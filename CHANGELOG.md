@@ -68,6 +68,19 @@ called out under **Changed** with a migration note.
   { total })` sends a long selection in part; a table sends at most
   1,000 keys.
 
+- **Editing in the table** (`@elyra/ui`, `rata make:resource`, RFC 0078).
+  A column's `edit` (`"text"`, `"number"`, `"date"`, `"boolean"` or
+  `{ options }`) and the table's `onedit(row, key, value)` let the user
+  change a cell where it is. The table is then a `grid`: the arrows,
+  <kbd>Home</kbd>/<kbd>End</kbd>, <kbd>Enter</kbd> or <kbd>F2</kbd> or a
+  character to edit, <kbd>Enter</kbd> to save and go down,
+  <kbd>Tab</kbd> across, <kbd>Esc</kbd> to leave it, <kbd>Delete</kbd> to
+  empty it, and a boolean is its checkbox. A double click edits; a click
+  on another cell still opens the row. The new value shows at once with
+  the pending dot; a failure takes it back with a toast, and a
+  `ValidationError` for the field opens the editor again with its
+  message. `editable(row)` says per row. `rata make:resource --inline`
+  writes lists with it, through `{plural}_update`.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC

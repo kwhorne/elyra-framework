@@ -479,7 +479,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   totalled ([RFC 0077](proposals/0077-every-match-selected.md), done for v0.66.0).
   Next: editing in the table, a cell changed where it is, with a
   spreadsheet's keys and the app's update command
-  ([RFC 0078](proposals/0078-editing-in-the-table.md), accepted).
+  ([RFC 0078](proposals/0078-editing-in-the-table.md), done for v0.67.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

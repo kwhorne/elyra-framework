@@ -272,6 +272,7 @@ pub(crate) fn render_index(
     l: &mut Labels,
     backend: Option<&str>,
     gate: bool,
+    inline: bool,
 ) -> String {
     let p = &n.plural;
     let pk = &m.pk;
@@ -343,8 +344,17 @@ pub(crate) fn render_index(
                 };
                 // The first, the record's link, is pinned while a wide list scrolls (RFC 0075).
                 let pin = if i == 0 { ", pin: true" } else { "" };
+                // `--inline`: the rest are edited where they are (RFC 0078);
+                // the first opens the record. A column named other than its
+                // field isn't, as the row and the input disagree on its key.
+                let edit = match f.edit() {
+                    Some(kind) if inline && i > 0 && f.column == f.name => {
+                        format!(", edit: \"{kind}\"")
+                    }
+                    _ => String::new(),
+                };
                 format!(
-                    "    {{ key: \"{}\", label: {label}{pin}{filter} }},\n",
+                    "    {{ key: \"{}\", label: {label}{pin}{filter}{edit} }},\n",
                     f.column
                 )
             })
@@ -409,7 +419,7 @@ pub(crate) fn render_index(
   }}
 
   const message = (e) => e?.detail ?? e?.message ?? String(e);
-{offline_script}</script>
+{inline_script}{offline_script}</script>
 
 <div class="resource">
   <div class="head">
@@ -432,7 +442,7 @@ pub(crate) fn render_index(
     label={{{title_js}}}
     onrowclick={{(row) => navigate(`/{p}/${{row.{pk}}}`)}}
     preview={{(row) => `/{p}/${{row.{pk}}}`}}
-    labels={{{{ search: {search_ph}, failed: {failed}, total: {total}, previous: {previous}, next: {next}, page: {page_label}, resize: {resize} }}}}
+{inline_props}    labels={{{{ search: {search_ph}, failed: {failed}, total: {total}, previous: {previous}, next: {next}, page: {page_label}, resize: {resize} }}}}
   >
     {{#snippet cell(row, col)}}
 {cells}    {{/snippet}}
@@ -479,6 +489,54 @@ pub(crate) fn render_index(
         offline_markup = offline.markup,
         offline_css = offline.css,
         remove_catch = offline.remove_catch,
+        inline_script = if inline { inline_script(m, n, backend.is_some()) } else { String::new() },
+        inline_props = match (inline, gate) {
+            (false, _) => String::new(),
+            (true, false) => "    onedit={edit}\n".to_string(),
+            (true, true) => format!(
+                "    onedit={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n"
+            ),
+        },
+    )
+}
+
+/// `--inline` (RFC 0078): a cell's change is the update command, with the
+/// rest of the record's input as the row has it.
+fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
+    let p = &n.plural;
+    let pk = &m.pk;
+    let input: String = m
+        .editable
+        .iter()
+        .filter(|f| !f.is_file())
+        .map(|f| format!("    {0}: row.{0},\n", f.name))
+        .collect();
+    // A file isn't changed from the list: none chosen.
+    let files: String = m
+        .editable
+        .iter()
+        .filter(|f| f.is_file())
+        .map(|_| ", null")
+        .collect();
+    let call = format!("api.{p}_update(row.{pk}, {{ ...inputOf(row), [key]: value }}{files})");
+    let body = if backend {
+        // Offline, the write waits in the outbox: done, as far as the list goes.
+        format!(
+            "    try {{\n      await {call};\n    }} catch (e) {{\n      if (e?.kind !== \"queued\") throw e;\n    }}\n"
+        )
+    } else {
+        format!("    await {call};\n")
+    };
+    format!(
+        r#"
+  // Editing in the table (RFC 0078): a cell's change is the update command,
+  // with the rest of the input as the row has it. A field's 422 shows on
+  // its cell.
+  const inputOf = (row) => ({{
+{input}  }});
+  async function edit(row, key, value) {{
+{body}  }}
+"#
     )
 }
 
@@ -1188,12 +1246,14 @@ pub(crate) fn render(
     i18n: bool,
     backend: Option<&str>,
 ) -> (Vec<(String, String)>, Vec<Label>) {
-    render_with(m, n, bindings, i18n, backend, false, false)
+    render_with(m, n, bindings, i18n, backend, false, false, false)
 }
 
 /// The views; `gate` hides what the signed-in user may not do, by the
 /// backend's abilities (RFC 0010), for a resource with abilities over it;
-/// `presence` shows who else has a record open (RFC 0015).
+/// `presence` shows who else has a record open (RFC 0015); `inline` edits
+/// the list's cells where they are (RFC 0078).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_with(
     m: &ModelInfo,
     n: &Names,
@@ -1202,6 +1262,7 @@ pub(crate) fn render_with(
     backend: Option<&str>,
     gate: bool,
     presence: bool,
+    inline: bool,
 ) -> (Vec<(String, String)>, Vec<Label>) {
     let mut l = Labels::new(&n.plural, i18n);
     let files = vec![
@@ -1211,7 +1272,7 @@ pub(crate) fn render_with(
         ),
         (
             "Index.svelte".to_string(),
-            render_index(m, n, bindings, &mut l, backend, gate),
+            render_index(m, n, bindings, &mut l, backend, gate, inline),
         ),
         (
             "Form.svelte".to_string(),
@@ -1339,6 +1400,73 @@ mod tests {
     }
 
     #[test]
+    fn inline_edits_the_lists_cells_through_the_update_command() {
+        let m = customer();
+        let n = names("Customer");
+        let index = |backend: Option<&str>, gate: bool, inline: bool| {
+            let (files, _) = render_with(
+                &m,
+                &n,
+                "../../bindings",
+                false,
+                backend,
+                gate,
+                false,
+                inline,
+            );
+            files
+                .into_iter()
+                .find(|(f, _)| f == "Index.svelte")
+                .unwrap()
+                .1
+        };
+        let plain = index(None, false, false);
+        assert!(
+            !plain.contains("edit:") && !plain.contains("onedit"),
+            "{plain}"
+        );
+
+        let list = index(None, false, true);
+        for needle in [
+            // The first opens the record; the rest by their kind.
+            "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true },",
+            "{ key: \"phone\", label: \"Phone\", filter: \"text\", groupable: true, edit: \"text\" },",
+            "{ key: \"credit\", label: \"Credit\", filter: \"range\", groupable: true, edit: \"number\" },",
+            "{ key: \"visits\", label: \"Visits\", filter: \"range\", groupable: true, edit: \"number\" },",
+            "  const inputOf = (row) => ({\n    name: row.name,\n    email: row.email,\n",
+            "    tags: row.tags,\n",
+            "    await api.customers_update(row.id, { ...inputOf(row), [key]: value });\n",
+            "    onedit={edit}\n",
+        ] {
+            assert!(list.contains(needle), "{needle}\n---\n{list}");
+        }
+        // Past the list's columns, a field's kind is still its editor's.
+        let kind = |name: &str| m.editable.iter().find(|f| f.name == name).unwrap().edit();
+        assert_eq!((kind("active"), kind("tags")), (Some("boolean"), None));
+        // A column named other than its field, and JSON, aren't edited.
+        assert!(
+            list.contains(
+                "{ key: \"email_address\", label: \"Email\", filter: \"text\", groupable: true },"
+            ),
+            "{list}"
+        );
+        assert!(
+            !list.contains("key: \"tags\", label: \"Tags\", edit"),
+            "{list}"
+        );
+        assert!(!list.contains("editable="), "only a gated list asks");
+
+        // Over the backend, gated: the user's ability, and a queued write is done.
+        let gated = index(Some("/api/customers"), true, true);
+        for needle in [
+            "    editable={(row) => row.can?.update ?? $can(\"customers.update\")}\n",
+            "      if (e?.kind !== \"queued\") throw e;\n",
+        ] {
+            assert!(gated.contains(needle), "{needle}\n---\n{gated}");
+        }
+    }
+
+    #[test]
     fn the_palette_finds_a_record_by_its_name() {
         let m = customer();
         let n = names("Customer");
@@ -1364,6 +1492,7 @@ mod tests {
             false,
             Some("/api/customers"),
             true,
+            false,
             false,
         );
         let index = &files.iter().find(|(f, _)| f == "index.js").unwrap().1;
@@ -1401,6 +1530,7 @@ mod tests {
             Some("/api/customers"),
             false,
             true,
+            false,
         );
         let get = |name: &str| &files.iter().find(|(f, _)| f == name).unwrap().1;
         let show = get("Show.svelte");
@@ -1441,6 +1571,7 @@ mod tests {
             "../../bindings",
             false,
             Some("/api/customers"),
+            false,
             false,
             false,
         );
@@ -1637,6 +1768,7 @@ mod tests {
             Some("/api/customers"),
             true,
             false,
+            false,
         );
         let view = |name: &str| &files.iter().find(|(f, _)| f == name).unwrap().1;
         let index = view("Index.svelte");
@@ -1662,6 +1794,7 @@ mod tests {
             "../../bindings",
             false,
             Some("/api/customers"),
+            false,
             false,
             false,
         );

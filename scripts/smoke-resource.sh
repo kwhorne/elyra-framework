@@ -11,7 +11,8 @@
 # 4. The generated Rust: `cargo test`, `clippy -D warnings`, `cargo fmt --check`.
 # 5. Migrate (`rata migrate`, through the app: the migrations are Rust), seed,
 #    and roll back a real SQLite database.
-# 6. A resource over the Laravel backend (`--backend`, RFC 0005): its
+# 6. A resource over the Laravel backend (`--backend`, RFC 0005; its list
+#    edited in place, `--inline`, RFC 0078): its
 #    generated tests against an `HttpFake` and a `PusherFake` (RFC 0006) and
 #    offline (RFC 0007), main.rs wired to follow its channel and to work
 #    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired.
@@ -119,7 +120,7 @@ if "$rata" make:resource Note --generate 'doc:file' >out.txt 2>&1; then
   fail "a file field was accepted without --backend"
 fi
 grep -q 'use it with `--backend' out.txt || fail "no reason for refusing the file field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --generate number:string total:float \
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --generate number:string total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
@@ -135,6 +136,10 @@ grep -Eq '<Field name="pdf" label=.*><FileField bind:file=\{files\.pdf\}' app/sr
 grep -q 'FileField, Form' app/src/resources/invoices/Form.svelte || fail "the form doesn't import @elyra/ui's FileField"
 grep -q 'Route::elyraAbilities()' out.txt || fail "no abilities hint: $(cat out.txt)"
 grep -q '\$can("invoices.delete")' app/src/resources/invoices/Index.svelte || fail "the list doesn't hide what the user can't do"
+# --inline (RFC 0078): the list's cells edited through the update command, as the user may.
+grep -qF 'onedit={edit}' app/src/resources/invoices/Index.svelte || fail "the list isn't edited in place"
+grep -qF 'editable={(row) => row.can?.update ?? $can("invoices.update")}' app/src/resources/invoices/Index.svelte || fail "the list's editing doesn't ask the ability"
+grep -Eq 'key: "total", label: .*, edit: "number" \}' app/src/resources/invoices/Index.svelte || fail "the total isn't edited in the list"
 grep -qF '.presence(["invoices.*"])' out.txt || fail "no presence wiring hint: $(cat out.txt)"
 grep -qF "Broadcast::channel('invoices.{id}'" out.txt || fail "no presence channel rule: $(cat out.txt)"
 grep -qF '<Presence channel={`invoices.${id}`} />' app/src/resources/invoices/Show.svelte || fail "the detail view doesn't show who else is there"
