@@ -344,6 +344,9 @@ export const WORDS = {
     notRemoved: ["Couldn't remove the row: :message", "message"],
     line: ["Line :n", "n"],
     draftDropped: "The new row is cleared",
+    // A related record in a cell (RFC 0082).
+    refNotFound: ["no :name found", "name"],
+    refMany: ["more than one :name found", "name"],
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

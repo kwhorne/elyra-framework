@@ -126,6 +126,7 @@ had.
 | `pin` | `true`: kept at the table's start while the rest scroll ([pinned columns](#pinned-columns)); with `choosable`, the user's choice wins. |
 | `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }` or `"options"`: a funnel on its header ([filters](#filters)). |
 | `edit` | `"text"`, `"number"`, `"date"`, `"boolean"` or `{ options: [[value, label], …] }`: with the table's `onedit`, the cell is changed where it is ([editing in the table](#editing-in-the-table)). |
+| `ref` | `{ search, find, findMany, value, label }`: the column's value is a related record's key, shown by its name and picked by searching ([a related record](#a-related-record)). |
 | `create` | The same kinds: the cell's editor in the table's [new row](#a-new-row) only, as for the name a row is opened by. A column with `edit` is edited in the new row too. |
 
 `sortable` on the table is `true` for every column, or a list of keys.
@@ -456,8 +457,9 @@ double click or <kbd>Enter</kbd> on a grip takes the column back to its
 
 ## Cells, actions and an empty list
 
-`cell(row, column)` draws a cell your way. `column` is the column object,
-with `key`, `label` and `format`. `actions(row)` adds a last column, and a
+`cell(row, column, text)` draws a cell your way. `column` is the column
+object, with `key`, `label` and `format`, and `text` what the table would
+show in it. `actions(row)` adds a last column, and a
 click there doesn't open the row. `empty()` replaces the empty list's
 message.
 
@@ -889,6 +891,74 @@ the row made.
   rows. `rata make:resource --inline` writes it, through `{plural}_store`
   and `{plural}_destroy`.
 
+## A related record
+
+A column whose value is another record's key (an invoice's customer) has
+a `ref`: how to find that record. The table shows its name, and with
+`edit: "ref"` the cell picks one by searching
+([RFC 0082](../proposals/0082-a-related-record-in-a-cell.md)).
+
+<!-- example: table/ref -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  const customers = [
+    { id: 1, name: "Ada Lovelace" },
+    { id: 2, name: "Grace Hopper" },
+    { id: 3, name: "Kristen Nygaard" },
+    { id: 4, name: "Ole-Johan Dahl" },
+  ];
+  let invoices = $state([
+    { id: 2041, number: "2041", customer_id: 1, amount: 12400 },
+    { id: 2042, number: "2042", customer_id: 2, amount: 860 },
+    { id: 2043, number: "2043", customer_id: 1, amount: 3150 },
+  ]);
+
+  // In an app, the customers' commands: `api.customers_index(...)` and `api.customers_show(id)`.
+  const customer = {
+    search: async (term) => customers.filter((c) => c.name.toLowerCase().includes(term.toLowerCase())),
+    find: async (id) => customers.find((c) => c.id === id),
+  };
+  async function oneditrow(row, values) {
+    invoices = invoices.map((i) => (i.id === row.id ? { ...i, ...values } : i));
+  }
+</script>
+
+<!-- The customer is a key in the row, shown by name: Enter searches, and a name pasted is found. -->
+<Table
+  rows={invoices}
+  {oneditrow}
+  label="Invoices"
+  columns={[
+    "number",
+    { key: "customer_id", label: "Customer", ref: customer, edit: "ref" },
+    { key: "amount", align: "end", edit: "number" },
+  ]}
+/>
+```
+
+- **`ref`:** `search(term)` lists records (an index command, a `Page` or
+  a list), `find(id)` gets one (a show command), `value` is the key's
+  field (`"id"`) and `label` the name's (`"name"`, or `(record) =>
+  name`). With `findMany(ids)`, the names on a page are one call.
+- **Shown by name:** the table finds each key's name once, at most six at
+  a time, and keeps it for every page. Until it's there, and for a key
+  that isn't found, the cell shows the key. *Copy*, the CSV, and a plain
+  array's search and sort use the name; a `format` or a `cell` still
+  wins, and a `cell` gets the name as its third argument.
+- **Edited:** `edit: "ref"` (or `create: "ref"` in the
+  [new row](#a-new-row)) makes the cell's editor a `Combobox` over
+  `search`. A pick writes the key, and the name shows at once;
+  emptying it writes `null`, <kbd>Esc</kbd> leaves it.
+- **Pasted:** a name is looked up by `search`, and the one record with
+  exactly that name is taken (a key, as the table copies it, too). None,
+  or more than one, and nothing is written: "Customer: more than one Acme
+  Ltd found". Each name is looked up once. *Set* on the selection and the
+  new row pick with the same search.
+- `rata make:resource` writes `ref` for a parent that has a resource, and
+  `edit: "ref"` with `--inline`.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -1279,6 +1349,8 @@ a command of the app's.
     notRemoved: (message) => `Kunne ikke fjerne raden: ${message}`,
     line: (n) => `Linje ${n}`,
     draftDropped: "Den nye raden er tømt",
+    refNotFound: (name) => `fant ingen ${name}`,
+    refMany: (name) => `fant flere enn én ${name}`,
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -1417,7 +1489,7 @@ load them first (or print a report page of the app's own).
 | `key` | `string` | `"id"` | The rows' id field. |
 | `label` | `string` | — | The table's name. |
 | `onrowclick` | `(row) => void` | — | Makes the rows open: click, or <kbd>Enter</kbd>. |
-| `cell` | `Snippet<[row, column]>` | — | Draws a cell. |
+| `cell` | `Snippet<[row, column, text]>` | — | Draws a cell. `text` is what the table would show: the `format`ted value, or a related record's name. |
 | `actions` | `Snippet<[row]>` | — | A last column, per row. |
 | `empty` | `Snippet` | — | Instead of the empty list's message. |
 | `select` | `boolean \| string` | `false` | Checkboxes on the rows. A name also tells the assistant what's selected. |

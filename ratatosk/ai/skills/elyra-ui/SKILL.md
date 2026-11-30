@@ -86,7 +86,11 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't
-  write a CSV import for what a paste does.
+  write a CSV import for what a paste does. A column holding another
+  record's key gets `ref: { search: (search) => api.parents_index({ search,
+  per_page: 20 }), find: (id) => api.parents_show(id), label: "name" }`:
+  the table shows the name and, with `edit: "ref"`, picks it by searching;
+  don't write a name lookup in a `format`.
   `group="customer"` (or the user's, from a `groupable` column's header
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each

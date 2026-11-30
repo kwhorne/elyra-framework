@@ -1,6 +1,6 @@
 # RFC 0082 — A related record in a cell: shown by its name, picked by searching
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -192,6 +192,22 @@ Accepted 2026-11-30, with the open questions' recommendations:
 3. **`make:resource` lists show names without `--inline` too**; with it,
    the column is edited.
 4. **No live names** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **A key waiting for its name is shown as it is**, not muted: a cell
+  has no style of its own for it. A key that isn't found stays as it is.
+- **Typing on a related record's cell doesn't start its editor**:
+  <kbd>Enter</kbd>, <kbd>F2</kbd> or a double click opens the search,
+  from the cell's name. A typed character can't be handed to the
+  `Combobox` as its first.
+- **`refLoading`** (the muted key's description) isn't a word: nothing
+  says a key is waiting.
+- **`make:resource`'s lists** render a parent's column with the table's
+  text (`cell(row, col, text)`), so the name shows in the generated
+  `cell` snippet too.
 
 ## Not in this RFC
 

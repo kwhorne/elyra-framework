@@ -10,7 +10,8 @@ export function editKind(col) {
   if (!edit) return null;
   if (edit === true) return "text";
   if (typeof edit === "object" && Array.isArray(edit.options)) return "options";
-  return ["text", "number", "date", "boolean"].includes(edit) ? edit : null;
+  // "ref": a related record, picked by searching (RFC 0082).
+  return ["text", "number", "date", "boolean", "ref"].includes(edit) ? edit : null;
 }
 
 /** A column's options, `[value, label]` (a bare value is its own label). */
