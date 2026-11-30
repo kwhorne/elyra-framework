@@ -497,10 +497,10 @@ pub(crate) fn render_index(
         inline_props = match (inline, gate) {
             (false, _) => String::new(),
             (true, false) => {
-                "    oneditrow={edit}\n    oncreate={create}\n    ondelete={remove}\n".to_string()
+                "    oneditrow={edit}\n    oncreate={createRow}\n    ondelete={destroyRow}\n".to_string()
             }
             (true, true) => format!(
-                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n    oncreate={{create}}\n    creatable={{$can(\"{p}.create\")}}\n    ondelete={{$can(\"{p}.delete\") ? remove : undefined}}\n"
+                "    oneditrow={{edit}}\n    editable={{(row) => row.can?.update ?? $can(\"{p}.update\")}}\n    oncreate={{createRow}}\n    creatable={{$can(\"{p}.create\")}}\n    ondelete={{$can(\"{p}.delete\") ? destroyRow : undefined}}\n"
             ),
         },
     )
@@ -571,9 +571,10 @@ fn inline_script(m: &ModelInfo, n: &Names, backend: bool) -> String {
   // made by the store command; ⌘Z takes it back through destroy.
   const blankInput = () => ({{
 {blanks}  }});
-  async function create(values) {{
+  async function createRow(values) {{
 {create_body}  }}
-  async function remove(row) {{
+  // Not the list's own `remove`: no question, it's the user's undo.
+  async function destroyRow(row) {{
     await api.{p}_destroy(row.{pk});
   }}
 "#
@@ -1481,8 +1482,8 @@ mod tests {
             "{ key: \"name\", label: \"Name\", pin: true, filter: \"text\", groupable: true, create: \"text\" },",
             "    return await api.customers_store({ ...blankInput(), ...values });\n",
             "    await api.customers_destroy(row.id);\n",
-            "    oncreate={create}\n",
-            "    ondelete={remove}\n",
+            "    oncreate={createRow}\n",
+            "    ondelete={destroyRow}\n",
         ] {
             assert!(list.contains(needle), "{needle}\n---\n{list}");
         }
@@ -1501,6 +1502,18 @@ mod tests {
             "{list}"
         );
         assert!(!list.contains("editable="), "only a gated list asks");
+        // Nothing the list declares is declared twice (its own `remove` and the new row's).
+        for listed in [&list, &plain] {
+            let mut names: Vec<&str> = listed
+                .lines()
+                .filter_map(|l| l.trim().strip_prefix("async function "))
+                .filter_map(|l| l.split('(').next())
+                .collect();
+            let all = names.len();
+            names.sort();
+            names.dedup();
+            assert_eq!(names.len(), all, "{listed}");
+        }
 
         // Over the backend, gated: the user's ability, and a queued write is done.
         let gated = index(Some("/api/customers"), true, true);
@@ -1508,7 +1521,7 @@ mod tests {
             "    editable={(row) => row.can?.update ?? $can(\"customers.update\")}\n",
             "      if (e?.kind !== \"queued\") throw e;\n",
             "    creatable={$can(\"customers.create\")}\n",
-            "    ondelete={$can(\"customers.delete\") ? remove : undefined}\n",
+            "    ondelete={$can(\"customers.delete\") ? destroyRow : undefined}\n",
             "      return await api.customers_store({ ...blankInput(), ...values });\n",
         ] {
             assert!(gated.contains(needle), "{needle}\n---\n{gated}");
