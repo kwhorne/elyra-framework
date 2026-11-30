@@ -1,6 +1,6 @@
 # RFC 0083 — A filter by a related record: the customers picked by searching
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -124,6 +124,15 @@ query that comes with keys the table hasn't named yet finds them with
 3. **"Has none" (`customer_id` empty)?** *Recommendation:* not in this
    RFC. It's a different filter (`IS NULL`) for the command and
    `elyraList`, and few lists need it.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **More than one record**, as an options filter has.
+2. **No list of recent picks**: the chosen are listed, each with a way
+   out; recent picks are a saved view's.
+3. **No "has none" filter** in this RFC.
 
 ## Not in this RFC
 
