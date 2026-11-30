@@ -1,6 +1,6 @@
 # RFC 0086 — Many rows in Laravel: `elyraUpdateMany`, a set answered by the package
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0071](0071-lists-over-laravel.md) and [RFC 0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0071](0071-lists-over-laravel.md) and [RFC 0084](0084-one-write-for-many-rows.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -143,6 +143,24 @@ Accepted 2026-11-30, with the open questions' recommendations:
    `'quietly' => true` for one `update()`.
 2. **A column not allowed refuses the request**, a 422 for the field.
 3. **The policy per row.**
+
+## As built
+
+As designed, with these differences:
+
+- **Each row is saved with `forceFill()`**, not `fill()`: the `columns`
+  are the controller's allowlist, so a column that isn't in `$fillable`
+  but is allowed here is set.
+- **The answer's keys are the ids as text** (JSON object keys), as the
+  desktop reads them.
+- **The hint's rules** are the resource's own, each `sometimes|`, since a
+  patch gives only some fields; an app with a `FormRequest` passes its
+  `rules()` instead.
+- **Tested against the test app** the Laravel CI job builds: a
+  `PATCH /api/customers` route, a `CustomerPolicy::update` that refuses
+  a locked customer and a user without `customers.update`, and
+  `framework/tests/laravel_update_many.rs`, a step of its own in the job.
+  `quietly` isn't exercised there.
 
 ## Not in this RFC
 
