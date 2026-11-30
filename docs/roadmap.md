@@ -521,6 +521,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   in chunks ([RFC 0087](proposals/0087-many-rows-deleted.md), done in v0.66.0).
   Next: the trash, soft-deleted rows seen and restored, and a delete
   undone ([RFC 0088](proposals/0088-the-trash.md), done in v0.66.0).
+  Next: a record's history, who changed what and when, a set's rows
+  as one batch ([RFC 0089](proposals/0089-a-records-history.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
