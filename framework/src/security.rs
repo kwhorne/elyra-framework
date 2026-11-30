@@ -990,6 +990,26 @@ pub(crate) fn random_hex_token() -> String {
 /// and an MCP agent's.
 /// What the signed-in user may do, when the app knows it (RFC 0010): a
 /// `can` command needs the app's grant *and* this.
+/// Whether the page's user may use `ability`, as a command that takes it
+/// would be let through (RFC 0090): the app grants it to the frontend, the
+/// inspector hasn't turned it off, and, with a Laravel backend's abilities,
+/// the signed-in user has it. For a command that serves several abilities'
+/// data at once, such as the app's activity over every model it may view.
+pub fn may(ctx: &crate::Ctx, ability: &str) -> bool {
+    if let Some(policy) = ctx.try_get::<Policy>() {
+        if crate::inspector::masked(Some(policy.mask()), ability).is_some()
+            || !policy.grants_ability(ability)
+        {
+            return false;
+        }
+    }
+    #[cfg(feature = "backend")]
+    if let Some(abilities) = ctx.try_get::<crate::abilities::Abilities>() {
+        return abilities.allows(ability);
+    }
+    true
+}
+
 pub(crate) trait UserAbilities: Send + Sync {
     fn user_allows(&self, ability: &str) -> bool;
 }
