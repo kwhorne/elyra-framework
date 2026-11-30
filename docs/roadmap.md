@@ -525,6 +525,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   as one batch ([RFC 0089](proposals/0089-a-records-history.md), accepted).
   Next: the app's activity, every record's history in one place, by
   who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), proposed).
+  Next: a value put back from the history, a line's or a batch's, only
+  where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), proposed).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
