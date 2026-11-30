@@ -13,6 +13,7 @@
   import { onOutside, trapTab } from "./internal/focus.js";
   import { place } from "./internal/place.js";
   import { useAppLocale, useWords } from "./internal/words.js";
+  import { useKeys } from "./internal/keys.svelte.js";
   import {
     addDays,
     addMonths,
@@ -44,6 +45,19 @@
 
   const field = getContext(FIELD);
   const words = useWords("datepicker", () => labels);
+  // Its keys, for the ⌘/ sheet (RFC 0085).
+  useKeys(
+    () => root,
+    () => words.keysTitle,
+    () => [
+      { keys: ["ArrowDown", "Alt+ArrowDown"], label: words.keyOpen },
+      { keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], label: words.keyDay, when: words.inCalendar },
+      { keys: ["Home", "End"], label: words.keyWeekEnds, when: words.inCalendar },
+      { keys: ["PageUp", "PageDown"], label: words.keyMonth, when: words.inCalendar },
+      { keys: "Enter", label: words.keyPick, when: words.inCalendar },
+      { keys: "Esc", label: words.keyClose, when: words.inCalendar },
+    ],
+  );
   const appLocale = useAppLocale();
   // The app's locale when none is given (RFC 0056), else the webview's.
   const locale = $derived(localeProp ?? appLocale());

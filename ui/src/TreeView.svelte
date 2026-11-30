@@ -16,6 +16,7 @@
   import { can as canStore, store } from "@elyra/runtime";
   import Icon from "./internal/Icon.svelte";
   import { useWords } from "./internal/words.js";
+  import { useKeys } from "./internal/keys.svelte.js";
 
   let {
     nodes = [],
@@ -33,6 +34,21 @@
 
   const own = $props.id();
   const words = useWords("treeview", () => labels);
+  // Its keys, for the ⌘/ sheet (RFC 0085).
+  let treeRoot = $state();
+  useKeys(
+    () => treeRoot,
+    () => label ?? words.keysTitle,
+    () => [
+      { keys: ["ArrowDown", "ArrowUp"], label: words.keyRows },
+      { keys: "ArrowRight", label: words.keyOpenBranch },
+      { keys: "ArrowLeft", label: words.keyCloseBranch },
+      { keys: ["Home", "End"], label: words.keyEnds },
+      { keys: ["Enter", "Space"], label: words.keySelect },
+      { keys: "*", label: words.keySiblings },
+      { keys: "a–z", label: words.keyTypeahead },
+    ],
+  );
   const keyOf = (node) => String(node.id);
   const open = $derived(new Set(expanded.map(String)));
 
@@ -293,7 +309,7 @@
   {/each}
 {/snippet}
 
-<ul role="tree" aria-label={label} class="elyra-tree {className}" {...rest}>
+<ul role="tree" aria-label={label} class="elyra-tree {className}" bind:this={treeRoot} {...rest}>
   {@render level(under.get(null) ?? [])}
 </ul>
 

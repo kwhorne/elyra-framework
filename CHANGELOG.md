@@ -11,6 +11,17 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **The keys, shown** (`@elyra/runtime`, `@elyra/ui`, `elyra`, RFC 0085).
+  ⌘/ (Ctrl+/), ? outside a text field, the ⌘K palette's *Keyboard
+  shortcuts* and the Help menu's *Keyboard Shortcuts*
+  (`SystemItem::Shortcuts`, in the default Help menu) show a sheet of the
+  keys that work where the focus is: the focused component's first, then
+  the app's (`registerShortcuts("app", …)`, a command's `keys`), then the
+  window's, each written as the platform does (⇧⌘Z, Ctrl+Shift+Z), with a
+  filter. A `Table` registers the keys that apply to it, and `Combobox`,
+  `DatePicker`, `TreeView`, `Tabs` and `SplitPane` theirs. `keyText`,
+  `showShortcuts`, `closeShortcuts`, `shortcutsHere`.
+
 - **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC
   0082). A column's `ref` (`search`, `find`, optional `findMany`, `value`,
   `label`) shows a key by its record's name: found once each, six at a

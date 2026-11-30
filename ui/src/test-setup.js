@@ -33,6 +33,7 @@ vi.mock("@elyra/runtime", async (importOriginal) => {
     followers: fake.followers,
     notifications: fake.notifications,
     navigate: fake.navigate,
+    registerShortcuts: fake.registerShortcuts,
     quickLook: fake.quickLook,
     toast: fake.toast,
     paths: fake.paths,
