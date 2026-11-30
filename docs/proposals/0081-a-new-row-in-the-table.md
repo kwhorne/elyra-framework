@@ -1,6 +1,6 @@
 # RFC 0081 — A new row in the table: typed at the end, or pasted
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -219,6 +219,29 @@ Accepted 2026-11-30, with the open questions' recommendations:
 4. **Undo deletes the rows made with the app's `ondelete`**, after a
    confirm past one row; without it, a row made isn't a step.
 5. **Only an options filter with one value** fills a new row's default.
+
+## As built
+
+As designed, with these differences:
+
+- **The new row waits while it's made.** Its cells are read-only, with
+  the pending dot, until `oncreate` answers; then it's empty for the
+  next. There's no second new row under it meanwhile: a row that fails
+  comes back into the one new row, with nothing typed after it to lose.
+- **The rows just added are shown, not edited**, at the end of the page
+  with the app's `cell` and `actions`, until the page brings them. They're
+  edited in their place from then on.
+- **The group** is the one of the row the focus was last on.
+- **A paste on the new row** skips the columns it spans that have neither
+  `create` nor `edit`, without counting them: the rows are new, so
+  there's nothing left unchanged to tell of.
+- **`make:resource`'s abilities** are the list's own: `creatable` asks
+  for `{p}.create`, as its *New* button does (not `{p}.store`), and
+  `ondelete` is given only to a user with `{p}.delete`. The new row's
+  input is the form's blank (`null` for an optional text or JSON), with
+  what was typed over it.
+- **A row queued offline** (over a backend) has no row yet: it isn't
+  shown as added, and isn't a step to undo.
 
 ## Not in this RFC
 

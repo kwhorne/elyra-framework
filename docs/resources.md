@@ -235,8 +235,13 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   rest of the input as the row has it (`inputOf(row)`), so a field's 422
   shows on its cell, and a block pasted into the list is one update a row
   ([many cells at once](ui/table.md#many-cells-at-once)).
+- The first column is typed in the list's [new row](ui/table.md#a-new-row)
+  (`create`): a row made there, or pasted there as many, is
+  `{plural}_store` with the form's blank input and what was typed, and
+  ⌘Z takes it back through `{plural}_destroy`.
 - Over a backend, a write queued offline is done as far as the list goes,
-  and with abilities, `editable` asks for `{plural}.update`.
+  and with abilities, `editable` asks for `{plural}.update`, the new row
+  for `{plural}.create`, and its undo for `{plural}.delete`.
 
 ## On a model you already have
 

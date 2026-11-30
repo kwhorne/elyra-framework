@@ -140,6 +140,9 @@ grep -q '\$can("invoices.delete")' app/src/resources/invoices/Index.svelte || fa
 grep -qF 'oneditrow={edit}' app/src/resources/invoices/Index.svelte || fail "the list isn't edited in place"
 grep -qF 'editable={(row) => row.can?.update ?? $can("invoices.update")}' app/src/resources/invoices/Index.svelte || fail "the list's editing doesn't ask the ability"
 grep -Eq 'key: "total", label: .*, edit: "number" \}' app/src/resources/invoices/Index.svelte || fail "the total isn't edited in the list"
+# A new row (RFC 0081): made through the store command, as the user may.
+grep -qF 'creatable={$can("invoices.create")}' app/src/resources/invoices/Index.svelte || fail "the list's new row doesn't ask the ability"
+grep -qF 'api.invoices_store({ ...blankInput(), ...values }' app/src/resources/invoices/Index.svelte || fail "the list's new row isn't the store command"
 grep -qF '.presence(["invoices.*"])' out.txt || fail "no presence wiring hint: $(cat out.txt)"
 grep -qF "Broadcast::channel('invoices.{id}'" out.txt || fail "no presence channel rule: $(cat out.txt)"
 grep -qF '<Presence channel={`invoices.${id}`} />' app/src/resources/invoices/Show.svelte || fail "the detail view doesn't show who else is there"
