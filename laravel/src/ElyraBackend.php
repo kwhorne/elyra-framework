@@ -33,4 +33,14 @@ final class ElyraBackend
     {
         app('migrator')->path(__DIR__.'/../database/migrations/history');
     }
+
+    /**
+     * Keep comments on records (RFC 0092): the `elyra_comments` table's
+     * migration, for `php artisan migrate`. With `use ElyraComments;` on the
+     * models and `Route::elyraComments([...])` in routes/api.php.
+     */
+    public static function comments(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/comments');
+    }
 }
