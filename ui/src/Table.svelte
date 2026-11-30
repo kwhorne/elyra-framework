@@ -178,6 +178,8 @@
     ondeletemany = undefined,
     deletable = undefined,
     softDeletes = false,
+    trash = false,
+    onrestoremany = undefined,
     editable = undefined,
     oncreate = undefined,
     ondelete = undefined,
@@ -239,7 +241,12 @@
   const onPaper = $derived(!!root?.closest?.(".elyra-paper"));
   const arranged = $derived(arrange(appCols, choosable && !onPaper ? choice : null));
   /** The columns shown, in the user's order. */
-  const cols = $derived(arranged.shown);
+  // In the trash (RFC 0088), when each row was deleted, after the rest.
+  const cols = $derived(
+    inTrash && !arranged.shown.some((c) => c.key === "deleted_at")
+      ? [...arranged.shown, { key: "deleted_at", label: words.deletedAt, format: deletedText }]
+      : arranged.shown,
+  );
 
   // --- Grouped rows (RFC 0074) ---
 
@@ -363,7 +370,9 @@
     const term = (query.search ?? "").trim().toLowerCase();
     // The filters first (RFC 0069), then the search.
     // Rows just deleted leave at once (RFC 0087), before the app's array does.
-    const here = gone.size ? rows.filter((r) => !gone.has(String(r?.[key]))) : rows;
+    let here = gone.size ? rows.filter((r) => !gone.has(String(r?.[key]))) : rows;
+    // With a trash (RFC 0088): the deleted in it, the rest out of it.
+    if (hasTrash) here = here.filter((r) => !r?.deleted_at === !inTrash);
     const kept = filterRows(overlay.size ? here.map(withEdits) : here, query.filters, appCols);
     let list = term
       ? kept.filter((r) => appCols.some((c) => searchText(r, c).toLowerCase().includes(term)))
@@ -626,9 +635,10 @@
   /** The rows are written: `onedit` or `oneditrow`. */
   const writes = $derived(typeof onedit === "function" || typeof oneditrow === "function");
   /** A new row at the end (RFC 0081): `oncreate`, `creatable`, and a column it fills. */
-  const adding = $derived(typeof oncreate === "function" && creatable !== false && appCols.some((c) => createKind(c)));
+  const adding = $derived(typeof oncreate === "function" && creatable !== false && !inTrash && appCols.some((c) => createKind(c)));
   /** The table is a grid: a column with `edit` and a write, or a new row to fill. */
-  const gridMode = $derived((writes && appCols.some((c) => editKind(c))) || adding);
+  // The trash is read (RFC 0088): no grid there.
+  const gridMode = $derived(!inTrash && ((writes && appCols.some((c) => editKind(c))) || adding));
   /** The new row's key in the grid. */
   const NEW = "__elyra-new-row";
   const isNew = (row) => row?.[key] === NEW;
@@ -1225,6 +1235,7 @@
     if (back) undos = undos.slice(0, -1);
     else redos = redos.slice(0, -1);
     if (step.kind === "create") return travelCreate(step, back);
+    if (step.kind === "delete") return travelDelete(step, back);
     const byKey = new Map(data.map((r) => [keyText(r), r]));
     // A set of the selection (RFC 0080) reaches past the page: a plain
     // array's rows as they are now, else as the set wrote them, with
@@ -1804,49 +1815,117 @@
     }
     const ask = sentence((softDeletes ? words.deleteAskSoft : words.deleteAsk)(ids.length), kept ? words.cantDelete(kept) : "");
     if (!(await confirm(ask, { confirmLabel: words.deleteSelected, cancelLabel: words.cancel, danger: true }))) return;
+    const { done, failed } = await inChunks(ids, ondeletemany, "deleting");
+    leave(new Set(done.keys()));
+    // With a restore, the delete is a step for ⌘Z (RFC 0088).
+    const undoable = typeof onrestoremany === "function" && done.size > 0;
+    if (undoable) {
+      undos = withStep(undos, { kind: "delete", ids: [...done.values()] });
+      redos = [];
+    }
+    const left = failed.size ? words.notDeleted(failed.size) : "";
+    announced = sentence(words.deletedRows(done.size), left);
+    if (failed.size) toast(sentence(announced, [...failed.values()][0] ?? ""), { variant: "danger" });
+    else toast(sentence(announced, undoable ? words.undoHint(apple ? "⌘Z" : "Ctrl+Z") : ""), { variant: "success" });
+  }
+
+  // --- The trash (RFC 0088) ---
+
+  /** A trash: soft-deleted rows seen, restored, and a delete undone. */
+  const hasTrash = $derived(!!trash || typeof onrestoremany === "function");
+  const inTrash = $derived(hasTrash && query?.trashed === "only");
+  /** When a row was deleted: unix seconds (an Elyra model's), or a date (Laravel's). */
+  const deletedText = (value) => {
+    if (value === null || value === undefined || value === "") return "";
+    const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(appLocale());
+  };
+  /** The Views menu's Trash: the deleted rows, the list read-only. */
+  function enterTrash() {
+    corner = null;
+    applied = null;
+    view = null;
+    query = { ...query, trashed: "only", page: 1 };
+  }
+
+  /**
+   * `ids` sent to `call` 500 at a time, one call at a time, with progress
+   * (`what`: "deleting", "restoring") and Cancel past 20. The keys done and
+   * the ones that failed, with why; a call that throws stops the rest.
+   */
+  async function inChunks(ids, call, what) {
     const stop = { stopped: false };
     const shown = ids.length > SHOWN_FROM;
     if (shown) {
-      writingMany = { done: 0, total: ids.length, stop, deleting: true };
-      announced = words.deleting(0, ids.length);
+      writingMany = { done: 0, total: ids.length, stop, [what]: true };
+      announced = words[what](0, ids.length);
     }
-    const deleted = new Set();
+    const done = new Map();
     const failed = new Map();
-    let done = 0;
+    let count = 0;
     try {
       for (let i = 0; i < ids.length && !stop.stopped; i += CHUNK) {
         const chunk = ids.slice(i, i + CHUNK);
         try {
-          const answer = await ondeletemany(chunk);
+          const answer = await call(chunk);
           const refused = answer?.failed ?? {};
           for (const k of chunk) {
             if (String(k) in refused) failed.set(String(k), refused[String(k)]);
-            else deleted.add(String(k));
+            else done.set(String(k), k);
           }
         } catch (error) {
           const why = failureOf(error, "").other;
           for (const k of chunk) failed.set(String(k), why);
-          // The rest aren't sent: something's wrong beyond a row.
           stop.stopped = true;
         }
-        done += chunk.length;
+        count += chunk.length;
         if (shown && writingMany?.stop === stop) {
-          writingMany = { ...writingMany, done };
-          announced = words.deleting(done, ids.length);
+          writingMany = { ...writingMany, done: count };
+          announced = words[what](count, ids.length);
         }
       }
     } finally {
       if (writingMany?.stop === stop) writingMany = null;
     }
-    if (deleted.size) {
-      gone = new Set([...gone, ...deleted]);
-      selected = selected.filter((k) => !deleted.has(String(k)));
-      if (keptRows.size) keptRows = new Map([...keptRows].filter(([k]) => !deleted.has(String(k))));
+    return { done, failed };
+  }
+
+  /** The keys out of the view and the selection: deleted, or restored out of the trash. */
+  function leave(keys) {
+    if (keys.size === 0) return;
+    gone = new Set([...gone, ...keys]);
+    selected = selected.filter((k) => !keys.has(String(k)));
+    if (keptRows.size) keptRows = new Map([...keptRows].filter(([k]) => !keys.has(String(k))));
+  }
+
+  /** The trash's Restore: the selected back, 500 at a time, without a question. */
+  async function restoreSelected() {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    const { done, failed } = await inChunks(ids, onrestoremany, "restoring");
+    leave(new Set(done.keys()));
+    const said = sentence(words.restoredRows(done.size), failed.size ? words.notRestored(failed.size) : "");
+    announced = said;
+    if (failed.size) toast(sentence(said, [...failed.values()][0] ?? ""), { variant: "danger" });
+    else toast(said, { variant: "success" });
+  }
+
+  /** A delete undone: its rows restored; done again, deleted again. */
+  async function travelDelete(step, back) {
+    const call = back ? onrestoremany : ondeletemany;
+    const { done } = await inChunks(step.ids, call, back ? "restoring" : "deleting");
+    const keys = new Set(done.keys());
+    if (back) {
+      // Back in the list: out of the hidden ones, so they show as soon as they're there.
+      gone = new Set([...gone].filter((k) => !keys.has(k)));
+      redos = withStep(redos, { kind: "delete", ids: [...done.values()] });
+      announced = words.restoredRows(done.size);
+    } else {
+      leave(keys);
+      undos = withStep(undos, { kind: "delete", ids: [...done.values()] });
+      announced = words.deletedRows(done.size);
     }
-    const left = failed.size ? words.notDeleted(failed.size) : "";
-    announced = sentence(words.deletedRows(deleted.size), left);
-    if (failed.size) toast(sentence(announced, [...failed.values()][0] ?? ""), { variant: "danger" });
-    else toast(announced, { variant: "success" });
+    return true;
   }
 
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
@@ -2721,7 +2800,10 @@
   let applied = null;
 
   function applyView(v) {
-    query = queryOf(v, query, base);
+    const next = queryOf(v, query, base);
+    // A view isn't the trash (RFC 0088).
+    delete next.trashed;
+    query = next;
     if (v?.columns && choosable) {
       choice = { hidden: [...(v.columns.hidden ?? [])], order: [...(v.columns.order ?? [])] };
       // A view made before pins (RFC 0075) has none: the app's.
@@ -2807,7 +2889,7 @@
     view = null;
   }
 
-  const viewLabel = $derived(current ? (changed ? words.changed(current.name) : current.name) : words.allRows);
+  const viewLabel = $derived(inTrash ? words.trash : current ? (changed ? words.changed(current.name) : current.name) : words.allRows);
 
   const sortedHidden = $derived(
     query.sort && !cols.some((c) => c.key === query.sort) ? appCols.find((c) => c.key === query.sort) : null,
@@ -3117,15 +3199,19 @@
 <svelte:window onbeforeprint={() => (printing = true)} onafterprint={() => (printing = false)} onkeydown={onWindowKey} onpointermove={onHeadMove} onpointerup={onHeadUp} onpointercancel={onHeadUp} />
 
 <div class="elyra-table {className}" class:resizing={!!resizing} class:moving={dragging?.moving} bind:this={root}>
-  {#if search || (choosable && !onPaper) || (views !== undefined && !onPaper)}
+  {#if search || (choosable && !onPaper) || ((views !== undefined || hasTrash) && !onPaper)}
     <div class="tools">
-      {#if views !== undefined && !onPaper}
+      {#if (views !== undefined || hasTrash) && !onPaper}
         <div class="views">
           <Dropdown label={viewLabel} size="sm" variant="ghost" onopen={readViews}>
             <MenuItem role="menuitemradio" aria-checked={view === null} onclick={() => applyView(null)}>{words.allRows}</MenuItem>
             {#each appViews as v, i (i)}
               <MenuItem role="menuitemradio" aria-checked={view === v.name} onclick={() => applyView(v)}>{v.name}</MenuItem>
             {/each}
+            {#if hasTrash}
+              <!-- The deleted rows (RFC 0088), to restore. -->
+              <MenuItem role="menuitemradio" aria-checked={inTrash} onclick={enterTrash}>{words.trash}</MenuItem>
+            {/if}
             <!-- The team's (RFC 0076), then the user's own, each under its heading. -->
             {#if sharedViews.length}
               <div role="group" aria-label={words.sharedViews}>
@@ -3334,7 +3420,10 @@
           </Dropdown>
         {/if}
         {@render bulk?.(selected, clear)}
-        {#if typeof ondeletemany === "function"}
+        {#if inTrash && typeof onrestoremany === "function"}
+          <!-- The trash's own (RFC 0088): the selected back. -->
+          <Button size="sm" variant="primary" onclick={restoreSelected}>{words.restoreSelected}</Button>
+        {:else if !inTrash && typeof ondeletemany === "function"}
           <!-- Many rows deleted (RFC 0087): asked once, sent in chunks. -->
           <Button size="sm" variant="danger" onclick={deleteSelected}>{words.deleteSelected}</Button>
         {/if}
@@ -3397,6 +3486,10 @@
         {#if setting.error}<span class="set-error" id={errorId} role="alert">{setting.error}</span>{/if}
       </div>
     {/if}
+  {/if}
+
+  {#if inTrash}
+    <Callout variant="info" title={words.trash}>{words.trashCallout}</Callout>
   {/if}
 
   {#if !local && live.error}

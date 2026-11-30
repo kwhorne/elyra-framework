@@ -1563,6 +1563,8 @@ load them first (or print a report page of the app's own).
 | `ondeletemany` | `(ids) => Promise<{ failed? }>` | — | Deletes the selected rows, 500 keys a call, from the selection bar's *Delete* ([many rows deleted](#many-rows-deleted)). |
 | `deletable` | `(row) => boolean` | — | With `ondeletemany`, whether a row may be deleted; the others are counted, not sent. |
 | `softDeletes` | `boolean` | `false` | The question says the rows can be restored. |
+| `trash` | `boolean` | `false` | The Views menu's *Trash*: the deleted rows, read-only ([the trash](#the-trash)). `onrestoremany` gives it too. |
+| `onrestoremany` | `(ids) => Promise<{ failed? }>` | — | Restores the selected rows in the trash, 500 a call; with it, a delete is a step for ⌘Z. |
 | `editable` | `(row) => boolean` | — | With `onedit` or `oneditrow`, whether a row's cells may be changed. |
 | `oncreate` | `(values) => Promise<row>` | — | Makes a row typed in the table's new row, or a line pasted there ([a new row](#a-new-row)). |
 | `ondelete` | `(row) => Promise` | — | Removes a row just made, when the user undoes it. |
