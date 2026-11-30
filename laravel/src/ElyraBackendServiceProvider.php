@@ -162,10 +162,22 @@ class ElyraBackendServiceProvider extends ServiceProvider
          * `view` policy. Inside `auth:sanctum`:
          *
          *     Route::elyraHistory(['invoices' => Invoice::class]);
+         *
+         * And a value put back from it (RFC 0091), `POST
+         * /{resource}/{id}/history/{line}/put-back` and `POST
+         * /{resource}/history/batches/{batch}/put-back`, through the
+         * `update` policy; `putBack: false` leaves them out.
          */
-        Route::macro('elyraHistory', function (array $models) {
+        Route::macro('elyraHistory', function (array $models, bool $putBack = true) {
             foreach ($models as $resource => $model) {
-                Route::get('/'.trim($resource, '/').'/{id}/history', fn (Request $request, string $id) => HistoryController::answer($request, $model, $id));
+                $path = '/'.trim($resource, '/');
+                Route::get($path.'/{id}/history', fn (Request $request, string $id) => HistoryController::answer($request, $model, $id));
+                if ($putBack) {
+                    Route::post($path.'/{id}/history/{line}/put-back', fn (Request $request, string $id, string $line) => HistoryController::putBack($request, $model, $id, $line))
+                        ->whereNumber('line');
+                    Route::post($path.'/history/batches/{batch}/put-back', fn (Request $request, string $batch) => HistoryController::putBackBatch($request, $model, $batch))
+                        ->where('batch', '[A-Za-z0-9-]+');
+                }
             }
         });
 

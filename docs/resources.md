@@ -276,9 +276,13 @@ rata make:resource Invoice --generate number:string status:string amount:float -
   batch.
 - `{plural}_history(id, before)` reads a record's lines, newest first, 25
   at a time, with the `view` ability.
+- `{plural}_put_back(id, line, fields)` and
+  `{plural}_put_back_batch(batch)` put a change back, a field changed
+  since left as it is, with the `update` ability
+  ([RFC 0091](proposals/0091-a-value-put-back.md)).
 - The detail view has a *History* card under the fields:
   [`<History>`](ui/history.md) with the form's labels, read again when the
-  record is written.
+  record is written, and *Put back* on its changes.
 - Over a backend, `{plural}_history` is `GET /api/{plural}/{id}/history`,
   and rata prints the Laravel side: `use ElyraHistory;` on the model,
   `ElyraBackend::history()` and `Route::elyraHistory()`

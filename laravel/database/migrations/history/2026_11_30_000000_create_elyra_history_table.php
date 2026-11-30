@@ -29,6 +29,8 @@ return new class extends Migration
             // One id for every row a many-row write changed, and how many.
             $table->string('batch', 36)->nullable();
             $table->unsignedInteger('batch_size')->nullable();
+            // The line this one put back (RFC 0091).
+            $table->unsignedBigInteger('put_back')->nullable();
             // Unix seconds.
             $table->unsignedBigInteger('at');
             $table->index(['model', 'record']);

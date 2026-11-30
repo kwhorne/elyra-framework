@@ -728,7 +728,31 @@ history::prune(&db, 365 * 24 * 3600).await?;
 writes the attribute, `{plural}_history` and a *History* card on the
 detail view ([Resources](resources.md#a-records-history)).
 
-### The activity across records
+### Putting a value back
+
+A change can be put back from the history ([RFC 0091](proposals/0091-a-value-put-back.md)):
+
+```rust
+// The line's fields (all, or the ones named) to their values from before it.
+let done = Invoice::query().put_back(&db, id, line_id, &[]).await?;
+done.put_back;          // ["status"]
+done.skipped["amount"]; // Since { by: Some(Grace), at }: changed after the line, left as it is
+
+// A batch: each row to its own value from before, under one new batch.
+let many = Invoice::query().put_back_batch(&db, &batch_id).await?;
+many.put_back;          // 338
+many.failed;            // { "812": "Grace changed it since." }
+```
+
+- Only an `updated` line of that record; another is an error.
+- **A field changed after the line is skipped**, with who changed it and
+  when: putting it back would undo their change unseen.
+- The values are written as the record had them, through the query (its
+  scopes apply), not through the update's validation, with `updated_at`.
+- It's a change of its own: a line with `put_back` (the line it put
+  back), by the command's user.
+
+
 
 A line names its record ([RFC 0090](proposals/0090-the-apps-activity.md)):
 its `title` is the record's `name`, `title` or `number` field when it was

@@ -28,4 +28,27 @@ class HistoryController
 
         return History::lines($record->getTable(), (string) $record->getKey(), $before === null ? null : (int) $before);
     }
+
+    /**
+     * POST /{resource}/{id}/history/{line}/put-back (RFC 0091), `{ fields }`:
+     * the line's fields back to their values from before, after the
+     * record's `update` policy.
+     */
+    public static function putBack(Request $request, string $model, string $id, string $line): array
+    {
+        $request->validate(['fields' => ['sometimes', 'array'], 'fields.*' => ['string']]);
+        $record = $model::query()->whereKey($id)->firstOrFail();
+        Gate::authorize('update', $record);
+
+        return History::putBack($record, (int) $line, $request->input('fields', []));
+    }
+
+    /**
+     * POST /{resource}/history/batches/{batch}/put-back (RFC 0091): each of
+     * the batch's rows back, each row's `update` policy asked.
+     */
+    public static function putBackBatch(Request $request, string $model, string $batch): array
+    {
+        return History::putBackBatch($model::query(), $batch, $request->user());
+    }
 }

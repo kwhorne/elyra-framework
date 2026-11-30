@@ -91,7 +91,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   api.x_destroy_many(ids)}` gives the selection a *Delete* (asked once,
   sent in chunks); don't write a `bulk` delete. For soft deletes, add
   `onrestoremany={(ids) => api.x_restore_many(ids)}`: the Views menu gets
-  *Trash*, and a delete is undone with ⌘Z.
+  *Trash*, and a delete is undone with ⌘Z. `<History onputback
+  onputbackbatch>` puts a change back from the history (RFC 0091); don't
+  write a "restore old value" form.
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

@@ -175,6 +175,7 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
         std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("Wrote {}", path.display());
     }
+    crate::make_resource::format(&[rust_dir.join("mod.rs")]);
     for path in resource::sync(&layout)? {
         println!("Updated {}", path.display());
     }
