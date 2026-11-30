@@ -22,6 +22,15 @@ called out under **Changed** with a migration note.
   `DatePicker`, `TreeView`, `Tabs` and `SplitPane` theirs. `keyText`,
   `showShortcuts`, `closeShortcuts`, `shortcutsHere`.
 
+- **Many rows in Laravel** (the Laravel package, `rata make:resource`, RFC
+  0086). `->elyraUpdateMany($request, ['rules' => …, 'columns' => […]])`
+  answers a desktop's set of many rows (`PATCH` with `{ ids, values }`,
+  RFC 0084): only the given fields and the allowed columns, validated with
+  their rules (a unique one refused for many), each row's `update` policy
+  through the query, the rows that pass saved in one transaction (or
+  `quietly`, one `update()`), answered `{ updated, failed }`.
+  `make:resource --backend` prints the controller method.
+
 - **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC
   0082). A column's `ref` (`search`, `find`, optional `findMany`, `value`,
   `label`) shows a key by its record's name: found once each, six at a
