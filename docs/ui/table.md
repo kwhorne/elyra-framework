@@ -126,6 +126,7 @@ had.
 | `pin` | `true`: kept at the table's start while the rest scroll ([pinned columns](#pinned-columns)); with `choosable`, the user's choice wins. |
 | `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }` or `"options"`: a funnel on its header ([filters](#filters)). |
 | `edit` | `"text"`, `"number"`, `"date"`, `"boolean"` or `{ options: [[value, label], …] }`: with the table's `onedit`, the cell is changed where it is ([editing in the table](#editing-in-the-table)). |
+| `create` | The same kinds: the cell's editor in the table's [new row](#a-new-row) only, as for the name a row is opened by. A column with `edit` is edited in the new row too. |
 
 `sortable` on the table is `true` for every column, or a list of keys.
 
@@ -806,6 +807,88 @@ more for the app to write: the columns' `edit`, `editable(row)` and its
 - **Undo:** the set is one step for <kbd>⌘Z</kbd>, the rows off the page
   too. On the page, a cell someone else changed since is left.
 
+## A new row
+
+With `oncreate`, an edited table has an empty row at its end, typed into
+with the grid's keys, and made when the focus leaves it
+([RFC 0081](../proposals/0081-a-new-row-in-the-table.md)).
+`oncreate(values)` makes it: in an app, the store command, resolving to
+the row made.
+
+<!-- example: table/new -->
+```svelte
+<script>
+  import { Table } from "@elyra/ui";
+
+  let products = $state([
+    { id: 1, name: "Oak table", price: 12400, stock: 4 },
+    { id: 2, name: "Pine chair", price: 860, stock: 26 },
+  ]);
+  let next = 3;
+
+  // In an app, the commands: `api.products_store(...)`, `api.products_update(...)`, `api.products_destroy(...)`.
+  async function oncreate(values) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (!values.name) throw Object.assign(new Error("invalid"), { errors: { name: ["A product needs a name."] } });
+    const row = { id: next++, price: null, stock: 0, ...values };
+    products = [...products, row];
+    return row;
+  }
+  async function oneditrow(row, values) {
+    products = products.map((p) => (p.id === row.id ? { ...p, ...values } : p));
+  }
+  async function ondelete(row) {
+    products = products.filter((p) => p.id !== row.id);
+  }
+</script>
+
+<!-- Type in the last row, or paste lines from a spreadsheet there; ⌘Z takes them back. -->
+<Table
+  rows={products}
+  {oncreate}
+  {oneditrow}
+  {ondelete}
+  newLabel="New product…"
+  label="Products"
+  columns={[
+    { key: "name", create: "text" },
+    { key: "price", align: "end", edit: "number" },
+    { key: "stock", align: "end", edit: "number" },
+  ]}
+/>
+```
+
+- **Its cells** are the columns with `create` or `edit`, by those kinds;
+  a column's `create` is for the new row only. Its first cell says
+  `newLabel` ("New product…") until it has a value.
+- **The keys:** <kbd>↓</kbd> from the last row goes to it, and the grid's
+  keys edit its cells. In it, <kbd>Enter</kbd> saves a cell and goes on
+  to the next, as <kbd>Tab</kbd> does. <kbd>⌘Enter</kbd> makes the row at
+  once, and <kbd>Esc</kbd> drops what was typed.
+- **Made** when the focus leaves the row with something typed in it (a
+  click elsewhere, <kbd>↑</kbd>), not when the window loses the focus.
+  While it's made, it has the pending dot; then it's empty for the next.
+- **Where it goes:** a row made over a live page stays at the end, marked
+  *Added*, until the page, sort or filters change, so it doesn't jump away
+  or vanish. A plain array's goes where the app's array puts it.
+- **Its defaults:** an options filter with one value (made in *Open*, it's
+  open), the group the focus was in, and the app's `newRow` (an object,
+  or `(query) => values`), shown in its cells before anything is typed.
+- **When it fails:** a `ValidationError` keeps what was typed, opens the
+  editor on the first field with its message and marks the others; a
+  field with no cell is said in a toast, as any other failure is.
+- **Paste:** on the new row, a block from a spreadsheet is a row a line,
+  read by the columns from the cursor, all or none as a
+  [paste](#many-cells-at-once) is. Past 20 lines the user confirms; the
+  rows are made in order, with progress and *Cancel*. A line that fails
+  is the new row's again, with its message, and the toast says how many.
+- **Undo:** with `ondelete(row)`, <kbd>⌘Z</kbd> removes the rows just made
+  (asked first past one), and <kbd>⇧⌘Z</kbd> makes them again. Without
+  it, making a row isn't a step.
+- `creatable={false}` takes the new row away, for a user who may not make
+  rows. `rata make:resource --inline` writes it, through `{plural}_store`
+  and `{plural}_destroy`.
+
 ## Rows not yet sent
 
 A write made with `.optimistic()` ([RFC 0039](../proposals/0039-optimistic-writes.md))
@@ -1181,6 +1264,21 @@ a command of the app's.
     setDone: (column, n) => (n === 1 ? `Satte ${column} for 1 rad.` : `Satte ${column} for ${n} rader.`),
     notLoaded: (n) => (n === 1 ? "1 valgt rad er ikke lastet." : `${n} valgte rader er ikke lastet.`),
     emptyValue: "(tom)",
+    newRow: "Ny rad…",
+    addedMark: "Lagt til",
+    addedRows: (n) => (n === 1 ? "La til 1 rad." : `La til ${n} rader.`),
+    addRows: (n) => `Legge til ${n} rader?`,
+    add: "Legg til",
+    addedSome: (n, failed) => `La til ${n} rader. ${failed} kunne ikke legges til.`,
+    adding: (done, total) => `Legger til rader… ${done} av ${total}`,
+    addingLabel: "Legger til radene",
+    removeAdded: (n) => `Fjerne de ${n} radene som nettopp ble lagt til?`,
+    remove: "Fjern",
+    removed: (n) => (n === 1 ? "Fjernet 1 rad." : `Fjernet ${n} rader.`),
+    notAdded: (message) => `Kunne ikke legge til raden: ${message}`,
+    notRemoved: (message) => `Kunne ikke fjerne raden: ${message}`,
+    line: (n) => `Linje ${n}`,
+    draftDropped: "Den nye raden er tømt",
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",
@@ -1256,7 +1354,8 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>⌘C</kbd> / <kbd>Ctrl+C</kbd> | On a range: copies its cells. |
 | <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> | On a cell or a range: pastes the clipboard's block. |
 | <kbd>⌘D</kbd> / <kbd>Ctrl+D</kbd> | Fills down: a range's top row, or the cell above. |
-| <kbd>⌘Enter</kbd> / <kbd>Ctrl+Enter</kbd> | In the editor of a selected row: the value for every selected row ([a value for the selected rows](#a-value-for-the-selected-rows)). On a selected row's boolean, its new value for every one. |
+| <kbd>⌘Enter</kbd> / <kbd>Ctrl+Enter</kbd> | In the editor of a selected row: the value for every selected row ([a value for the selected rows](#a-value-for-the-selected-rows)). On a selected row's boolean, its new value for every one. In the [new row](#a-new-row): makes it. |
+| <kbd>Esc</kbd> | In the new row, not editing: drops what was typed in it. |
 | <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd> | Undoes the table's last change. <kbd>⇧⌘Z</kbd> / <kbd>Ctrl+Y</kbd> does it again. |
 | <kbd>Enter</kbd> | On a grip: the column back to its own width. |
 
@@ -1292,6 +1391,10 @@ load them first (or print a report page of the app's own).
   selected (3 × 2)"). A cell whose write failed has `aria-invalid`, and
   the message as its description. A paste, a fill, an undo and how many
   cells were left are said through the table's live region.
+- The new row is named by `newLabel` ("New product…"), and its editors
+  "Price of New product…". A row just added is marked *Added* in its
+  first cell. Making rows, and taking them back, is said through the
+  live region.
 - *Set*'s panel is a group named by `setColumn(column)` ("Set Status"),
   its editor by the column's label, and a value that doesn't read is its
   `aria-errormessage`, `role="alert"`.
@@ -1335,6 +1438,11 @@ load them first (or print a report page of the app's own).
 | `onedit` | `(row, key, value) => Promise` | — | Writes a cell a column's `edit` changed ([editing in the table](#editing-in-the-table)). |
 | `oneditrow` | `(row, values) => Promise` | — | Writes a row's changed cells in one call, `values` by column; used instead of `onedit` when given ([many cells at once](#many-cells-at-once)). |
 | `editable` | `(row) => boolean` | — | With `onedit` or `oneditrow`, whether a row's cells may be changed. |
+| `oncreate` | `(values) => Promise<row>` | — | Makes a row typed in the table's new row, or a line pasted there ([a new row](#a-new-row)). |
+| `ondelete` | `(row) => Promise` | — | Removes a row just made, when the user undoes it. |
+| `creatable` | `boolean` | `true` | With `oncreate`, whether the new row is there. |
+| `newRow` | `object \| (query) => object` | — | A new row's values to start from, over the filters' and the group's. |
+| `newLabel` | `string` | — | The new row's name ("New product…"); `newRow` in its words otherwise. |
 | `groupable` | `boolean \| string[]` | `false` | Every column, or these keys: a header's menu has *Group by* and *Don't group*. A column's own `groupable` too. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
