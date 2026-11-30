@@ -1,6 +1,6 @@
 # RFC 0089 — A record's history: who changed what, and when
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0005](0005-laravel-backend.md), [RFC 0078](0078-editing-in-the-table.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0005](0005-laravel-backend.md), [RFC 0078](0078-editing-in-the-table.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -163,6 +163,15 @@ in `words.js` and `en`/`nb`.
 4. **Undo from the history (put a value back)?** *Recommendation:* not in
    this RFC. It's a write with its own ability and conflicts; the
    history shows what to put back, and the form does it.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Every field but `no_history`'s** (and timestamps).
+2. **A line per row**, a set's with one `batch`.
+3. **Kept until pruned**, with `History::prune` and `elyra:history:prune`.
+4. **No putting a value back** from the history in this RFC.
 
 ## Not in this RFC
 
