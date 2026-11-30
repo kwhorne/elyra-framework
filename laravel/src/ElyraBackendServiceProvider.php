@@ -14,6 +14,7 @@ use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
 use Elyra\Backend\Http\Middleware\Idempotent;
 use Elyra\Backend\Lists\ElyraList;
+use Elyra\Backend\Lists\ElyraUpdateMany;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\Request;
@@ -52,6 +53,16 @@ class ElyraBackendServiceProvider extends ServiceProvider
         Builder::macro('elyraList', function (Request $request, array $options = []) {
             /** @var Builder $this */
             return ElyraList::apply($this, $request, $options);
+        });
+
+        /*
+         * `->elyraUpdateMany($request, [...])` on any Eloquent query (RFC
+         * 0086): a desktop's set of many rows, `{ ids, values }`, through the
+         * options' `columns` and `rules`, each row's policy, one transaction.
+         */
+        Builder::macro('elyraUpdateMany', function (Request $request, array $options = []) {
+            /** @var Builder $this */
+            return ElyraUpdateMany::apply($this, $request, $options);
         });
 
         if ($this->app->runningInConsole()) {

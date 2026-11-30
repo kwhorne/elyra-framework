@@ -160,6 +160,40 @@ public function index(Request $request)
   `{Model}Filters` in the list's query, and the columns' filters. The
   controller is yours; rata prints the `elyraList` call that matches.
 
+## Many rows at once
+
+A `Table` sets one column for many selected rows in calls of 500 keys
+(RFC 0084): `PATCH /api/invoices` with `{ "ids": [...], "values": {
+"status": "paid" } }`. The package answers it
+([RFC 0086](proposals/0086-many-rows-in-laravel.md)):
+
+```php
+Route::patch('invoices', [InvoiceController::class, 'updateMany']); // before the resource
+Route::apiResource('invoices', InvoiceController::class);
+
+public function updateMany(Request $request)
+{
+    return Invoice::query()->elyraUpdateMany($request, [
+        'rules' => ['status' => 'sometimes|required|in:open,paid', 'due' => 'sometimes|nullable|date'],
+        'columns' => ['status', 'due'],
+    ]);
+}
+```
+
+- **Only what's given:** the fields in `values`, each validated with its
+  `rules` (a 422 as a form's). A field not in `columns` refuses the
+  request; a `unique` one for more than one id too. At most `max` ids
+  (500).
+- **Each row's policy:** `ability` (`update` by default) is asked of each
+  model, through the query (its scopes apply); a row the policy refuses,
+  or a key not found, is in `failed` with the message.
+- **One transaction:** each row that passes is saved (`forceFill`, its
+  events, casts and `updated_at`), or with `'quietly' => true` one
+  `update()` on their keys.
+- **The answer:** `{ "updated": 238, "failed": { "12": "This invoice is
+  locked." } }`; the desktop marks the failed rows.
+- `rata make:resource --backend` prints the method for a resource.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

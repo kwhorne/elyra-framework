@@ -19,6 +19,11 @@ don't paste it into every app:
   Gate abilities in `config('elyra.abilities')` — and `AbilitiesChanged`,
   broadcast on the user's channel when spatie's roles or permissions change
   (with `permission.events_enabled`), so the desktop reads them again.
+- `->elyraUpdateMany($request, [...])` on a query: a desktop's set of
+  many rows (RFC 0086), `PATCH` with `{ ids, values }`: only the given
+  fields and the `columns` allowed, validated with their `rules`, each
+  row's policy (`update`), the rows that pass saved in one transaction,
+  answered `{ updated, failed: { id: message } }`.
 - `Route::elyraViews()` and `ElyraBackend::views()`: a list's saved views
   (RFC 0076), the user's own on every machine and the ones shared with the
   team (`elyra.views.share`), in the `elyra_views` table; the desktop's

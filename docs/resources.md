@@ -250,7 +250,8 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   patch)` for 500 at a time ([RFC 0084](proposals/0084-one-write-for-many-rows.md)):
   only the fields given, each row validated as its update, the ones that
   pass in one `UPDATE`. Over a backend it's `PATCH /api/{plural}` with
-  `{ ids, values }`; rata prints the Laravel method's outline.
+  `{ ids, values }`, answered by the package's `elyraUpdateMany` ([many
+  rows at once](backend.md#many-rows-at-once)); rata prints the method.
 
 ## On a model you already have
 

@@ -466,7 +466,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   channels). Next: [RFC 0076](proposals/0076-views-on-the-server.md)
   (done in v0.65.0: a list's saved views on the server, the user's on
   every machine and the team's shared, `Route::elyraViews()`). Next:
-  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (accepted: a set of
+  [RFC 0086](proposals/0086-many-rows-in-laravel.md) (done for v0.66.0: a set of
   many rows answered by the package, `elyraUpdateMany`, each row's policy
   checked).
 
