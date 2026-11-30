@@ -1,6 +1,6 @@
 # RFC 0083 — A filter by a related record: the customers picked by searching
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md) · see [Decisions](#decisions)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md) · see [Decisions](#decisions)
 
 ## Summary
 
