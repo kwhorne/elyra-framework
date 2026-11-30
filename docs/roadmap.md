@@ -511,6 +511,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   user is, on ⌘/ ([RFC 0085](proposals/0085-the-keys-shown.md), done for v0.66.0).
   Next: many rows deleted, the selection's Delete asked once and sent
   in chunks ([RFC 0087](proposals/0087-many-rows-deleted.md), done for v0.66.0).
+  Next: the trash, soft-deleted rows seen and restored, and a delete
+  undone ([RFC 0088](proposals/0088-the-trash.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
