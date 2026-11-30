@@ -369,6 +369,8 @@ pub(crate) struct ModelInfo {
     pub(crate) soft_deletes: bool,
     /// `#[model(history)]` (RFC 0089), or `--history`: each write kept.
     pub(crate) history: bool,
+    /// `#[model(comments)]` (RFC 0092), or `--comments`: a record's comments.
+    pub(crate) comments: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -395,10 +397,12 @@ struct Options {
     inline: bool,
     /// `--history`: each write kept, and shown on the detail view (RFC 0089).
     history: bool,
+    /// `--comments`: a record's comments, on the detail view (RFC 0092).
+    comments: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -412,6 +416,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         presence: false,
         inline: false,
         history: false,
+        comments: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -434,6 +439,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--presence" => opts.presence = true,
             "--inline" => opts.inline = true,
             "--history" => opts.history = true,
+            "--comments" => opts.comments = true,
             // Everything: the model and its migration, and the views.
             "--generate" => {
                 opts.generate = true;
@@ -579,6 +585,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
     let mut timestamps = false;
     let mut soft_deletes = false;
     let mut history = false;
+    let mut comments = false;
     for attr in item.attrs.iter().filter(|a| a.path().is_ident("model")) {
         let _ = attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("table") {
@@ -590,6 +597,8 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
                 soft_deletes = true;
             } else if meta.path.is_ident("history") {
                 history = true;
+            } else if meta.path.is_ident("comments") {
+                comments = true;
             } else if meta.input.peek(syn::Token![=]) {
                 let _: syn::Expr = meta.value()?.parse()?;
             } else if meta.input.peek(syn::token::Paren) {
@@ -687,6 +696,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
         timestamps,
         soft_deletes,
         history,
+        comments,
         editable,
         columns,
         generated: false,
@@ -1067,7 +1077,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1079,6 +1089,19 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
 }}
 "#,
         ty = n.ty,
+        comments_command = if m.comments {
+            format!(
+                "        {0}_comments,\n        {0}_comment,\n        {0}_comment_edit,\n        {0}_comment_delete,\n{1}",
+                n.plural,
+                if backend.is_some() {
+                    format!("        {}_comment_people,\n", n.plural)
+                } else {
+                    String::new()
+                }
+            )
+        } else {
+            String::new()
+        },
         history_command = if m.history {
             format!(
                 "        {0}_history,\n        {0}_put_back,\n        {0}_put_back_batch,\n",
@@ -1497,7 +1520,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     }}
     Ok({ty}DestroyMany {{ deleted, failed }})
 }}
-{restore_many}{history}
+{restore_many}{history}{comments}
 async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     {ty}::find(db, id)
         .await?
@@ -1530,6 +1553,58 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
              _ => rows,\n    };\n"
         } else {
             ""
+        },
+        comments = if m.comments {
+            format!(
+                r#"
+/// The {human}'s comments (RFC 0092), newest first, 25 at a time; `before`
+/// is the last one's `id` for the next page.
+{can_live}
+pub async fn {p}_comments(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<elyra::db::comments::Comment>> {{
+    let db = ctx.get::<Database>();
+    Ok(elyra::db::comments::list(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), before, 25).await?)
+}}
+
+/// Comment on the {human} (RFC 0092): plain text, `@[name](id)` for a
+/// mention, by the command's user.
+{can}
+pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::comments::Comment> {{
+    let db = ctx.get::<Database>();
+    find(&db, id).await?;
+    Ok(elyra::db::comments::post(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), &body).await?)
+}}
+
+/// Change a comment on the {human}: its author's, or with `comments.moderate`.
+{can}
+pub async fn {p}_comment_edit(ctx: Ctx, id: i64, comment: i64, body: String) -> Result<elyra::db::comments::Comment> {{
+    let db = ctx.get::<Database>();
+    let comment = {p}_comment_of(&db, id, comment).await?;
+    let moderate = elyra::security::may(&ctx, "comments.moderate");
+    Ok(elyra::db::comments::edit(&db, comment.id, &body, moderate).await?)
+}}
+
+/// Delete a comment on the {human}: its author's, or with `comments.moderate`.
+{can}
+pub async fn {p}_comment_delete(ctx: Ctx, id: i64, comment: i64) -> Result<()> {{
+    let db = ctx.get::<Database>();
+    let comment = {p}_comment_of(&db, id, comment).await?;
+    let moderate = elyra::security::may(&ctx, "comments.moderate");
+    Ok(elyra::db::comments::delete(&db, comment.id, moderate).await?)
+}}
+
+/// The {human} `id`'s comment `comment`, or an error.
+async fn {p}_comment_of(db: &Database, id: i64, comment: i64) -> Result<elyra::db::comments::Comment> {{
+    match elyra::db::comments::find(db, comment).await? {{
+        Some(c) if c.model == <{ty} as elyra::Model>::TABLE && c.record == id.to_string() => Ok(c),
+        _ => Err(Error::command(format!("{human} {{id}} has no comment {{comment}}"))),
+    }}
+}}
+"#,
+                can_live = attr("view", true, None),
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
         },
         history = if m.history {
             format!(
@@ -2427,6 +2502,21 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     } else {
         model
     };
+    // `--comments` (RFC 0092), the same way.
+    let model = if opts.comments && !model.comments {
+        if !opts.generate {
+            println!(
+                "Add `comments` to `{}`'s #[model(...)] so its records have comments (RFC 0092).",
+                model.name
+            );
+        }
+        ModelInfo {
+            comments: true,
+            ..model
+        }
+    } else {
+        model
+    };
 
     let manifest = std::fs::read_to_string(cfg.root.join("Cargo.toml"))
         .map_err(|e| format!("Cargo.toml: {e}"))?;
@@ -2590,9 +2680,14 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
 
     let p = &n.plural;
     println!(
-        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}{}",
+        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}{}{}",
         if model.history {
             format!(", {p}_history")
+        } else {
+            String::new()
+        },
+        if model.comments {
+            format!(", {p}_comments")
         } else {
             String::new()
         },
@@ -2628,6 +2723,17 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  `ElyraBackend::history()` in a service provider's `boot` (then `php artisan migrate`),\n\
                  and `Route::elyraHistory(['{route}' => {ty}::class])` inside `auth:sanctum`,\n\
                  each record checked with its `view` policy.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
+        if model.comments {
+            // A record's comments, kept by the package (RFC 0092).
+            println!(
+                "\nEach {human}'s comments (RFC 0092): `use ElyraComments;` on the {ty} model,\n\
+                 `ElyraBackend::comments()` in a service provider's `boot` (then `php artisan migrate`),\n\
+                 and `Route::elyraComments(['{route}' => {ty}::class])` inside `auth:sanctum`;\n\
+                 the record's channel `{route}.{{id}}` (routes/channels.php) carries them live.",
                 human = n.human,
                 ty = model.name,
             );
@@ -3174,6 +3280,78 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_resource_with_comments_has_them() {
+        // RFC 0092: the flag, the commands, the registration, the card.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(
+            parse_args(&args(&["Customer", "--view", "--comments"]))
+                .unwrap()
+                .comments
+        );
+        let m = ModelInfo {
+            comments: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let src = render_commands(&m, &n, true);
+        assert!(src.contains("#[command(live, can = \"customers.view\")]\npub async fn customers_comments(ctx: Ctx, id: i64, before: Option<i64>)"), "{src}");
+        assert!(src.contains("elyra::db::comments::post(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), &body)"), "{src}");
+        assert!(
+            src.contains("let moderate = elyra::security::may(&ctx, \"comments.moderate\");"),
+            "{src}"
+        );
+        assert!(
+            src.contains("async fn customers_comment_of(db: &Database, id: i64, comment: i64)"),
+            "{src}"
+        );
+        let registry = render_mod(&m, &n, true, None);
+        assert!(registry.contains("customers_comment_delete,"), "{registry}");
+        assert!(!registry.contains("customers_comment_people"), "{registry}");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains(".get(format!(\"{PATH}/{id}/comments/people\"))"),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(".patch(format!(\"{PATH}/{id}/comments/{comment}\"))"),
+            "{backend}"
+        );
+        assert!(
+            render_mod(&m, &n, true, Some("/api/customers")).contains("customers_comment_people,")
+        );
+        let model = crate::resource_generate::render_model(&m, &n);
+        assert!(model.contains("timestamps, comments)]"), "{model}");
+
+        // Locally the app's own, read again by its live query; over Laravel,
+        // the user's, the record's channel, and who may be mentioned.
+        let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("const talk = $derived(live.customers_comments(id, null));"),
+            "{show}"
+        );
+        assert!(
+            show.contains("onpost={(body) => api.customers_comment(id, body)}"),
+            "{show}"
+        );
+        assert!(
+            show.contains("me={null}\n      watch={$talk.value}"),
+            "{show}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let remote = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(remote.contains("import { auth, "), "{remote}");
+        assert!(remote.contains("me={$auth.user?.id}"), "{remote}");
+        assert!(remote.contains("channel={`customers.${id}`}"), "{remote}");
+        assert!(
+            remote.contains("people={(search) => api.customers_comment_people(id, search)}"),
+            "{remote}"
+        );
+        assert!(!remote.contains("const talk"), "{remote}");
+    }
+
+    #[test]
     fn a_resource_with_history_shows_it() {
         // RFC 0089: the flag, the command, the registration, the card.
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -3335,6 +3513,7 @@ pub struct Customer {
             timestamps: true,
             soft_deletes: false,
             history: false,
+            comments: false,
             editable: fields,
             columns: vec![],
             generated: true,
