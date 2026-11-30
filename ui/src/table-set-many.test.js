@@ -55,13 +55,11 @@ describe("Set through onsetmany", () => {
     expect(onsetmany.mock.calls[0][0]).toHaveLength(500);
     const progress = screen.getByRole("group", { name: "Saving the changes" });
     expect(within(progress).getByText("Saving rows… 0 of 600")).toBeTruthy();
+    // Cancel while the first chunk is out: the second isn't sent.
+    await fireEvent.click(within(progress).getByRole("button", { name: "Cancel" }));
     waiting.shift()({});
     await settle();
-    expect(onsetmany).toHaveBeenCalledTimes(2);
-    await fireEvent.click(within(screen.getByRole("group", { name: "Saving the changes" })).getByRole("button", { name: "Cancel" }));
-    waiting.shift()({});
-    await settle();
-    expect(onsetmany).toHaveBeenCalledTimes(2);
+    expect(onsetmany).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("group", { name: "Saving the changes" })).toBeNull();
   });
 
