@@ -162,6 +162,39 @@ still use the themed dialog. `assistant.selected(kind, ids)` says what's
 selected in the window, for the assistant's
 [note of the window](assistant.md#what-it-sees-of-the-window).
 
+## The keys, shown
+
+⌘/ (Ctrl+/), or ? outside a text field, shows a sheet of the keys that
+work where the focus is ([RFC 0085](proposals/0085-the-keys-shown.md)).
+So do the ⌘K palette's *Keyboard shortcuts* and the Help menu's
+*Keyboard Shortcuts* (`SystemItem::Shortcuts`).
+
+```ts
+import { registerShortcuts, showShortcuts } from "@elyra/runtime";
+
+const off = registerShortcuts("app", [
+  { keys: "Mod+N", label: "New invoice" },
+  { keys: ["Mod+Shift+Z", "Ctrl+Y"], label: "Redo", when: "In a list" },
+]);
+showShortcuts(); // from a button of the app's own
+```
+
+- **The groups:** the focused element's nearest (a component registers
+  its own with the `element` it works in, and a `title`), then the app's
+  (`"app"`, and every command of `registerCommands` with `keys`), then
+  the window's (⌘/, and ⌘K when the palette has something).
+- **The keys:** `Mod` is ⌘ on a Mac and Ctrl elsewhere, `Alt` ⌥ or Alt;
+  the sheet writes each as its platform does (⇧⌘Z, Ctrl+Shift+Z).
+  `keyText(combo)` does it for the app's own labels.
+- **`@elyra/ui`'s components** register their own: a `Table` the keys
+  that work in it, by what it does (the grid's when it's edited, the
+  selection's with `select`, Quick Look's with `preview`, the new row's
+  with `oncreate`); a `Combobox`, a `DatePicker`, a `TreeView`, `Tabs`
+  and a `SplitPane` their few.
+- **The sheet** is a dialog with a filter, its groups headings and each a
+  list of keys and what they do; <kbd>Esc</kbd> closes it, the focus back
+  where it was.
+
 ## Context menu
 
 Show a menu at the pointer from a right-click handler:

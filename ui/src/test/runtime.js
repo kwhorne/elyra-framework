@@ -190,6 +190,15 @@ export const notifications = {
   markAllRead: vi.fn(async () => {}),
 };
 export const navigate = vi.fn();
+/** The keys, shown (RFC 0085): the groups registered, by name. */
+export const shortcutGroups = new Map();
+export const registerShortcuts = vi.fn((group, items, options = {}) => {
+  const entry = { items, ...options };
+  shortcutGroups.set(group, entry);
+  return () => {
+    if (shortcutGroups.get(group) === entry) shortcutGroups.delete(group);
+  };
+});
 export const toast = vi.fn(() => ({ dismiss() {} }));
 
 /** Taking a table out (RFC 0066): the shell there or not, its clipboard, its save dialog, the context menu. */

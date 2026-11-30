@@ -9,6 +9,7 @@
   import { untrack } from "svelte";
   import { store } from "@elyra/runtime";
   import { useWords } from "./internal/words.js";
+  import { useKeys } from "./internal/keys.svelte.js";
 
   let {
     size = $bindable(280),
@@ -26,6 +27,16 @@
   } = $props();
 
   const words = useWords("splitpane");
+  // The divider's keys, for the ⌘/ sheet (RFC 0085).
+  useKeys(
+    () => root,
+    () => words.keysTitle,
+    () => [
+      { keys: across ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"], label: words.keyMove, when: words.onDivider },
+      { keys: ["Home", "End"], label: words.keyAllTheWay, when: words.onDivider },
+      { keys: "Enter", label: words.keyBack, when: words.onDivider },
+    ],
+  );
   const own = $props.id();
   const firstId = `${own}-first`;
   const initial = untrack(() => size);

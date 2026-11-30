@@ -117,7 +117,12 @@
       "empty": "Ingen treff",
       "searching": "Søker…",
       "busy": "Søker",
-      "clear": "Tøm"
+      "clear": "Tøm",
+      "keysTitle": "Dette søkefeltet",
+      "keyNext": "Vis valgene, eller det neste",
+      "keyPrevious": "Det forrige valget",
+      "keyPick": "Velg det",
+      "keyClose": "Lukk lista, valget som det var"
     },
     "datepicker": {
       "choose": "Velg dato",
@@ -125,7 +130,15 @@
       "clear": "Tøm",
       "previous": "Gå til forrige måned",
       "next": "Gå til neste måned",
-      "today": "I dag"
+      "today": "I dag",
+      "keysTitle": "Denne datoen",
+      "keyOpen": "Åpne kalenderen",
+      "keyDay": "En dag, eller en uke",
+      "keyWeekEnds": "Ukens første eller siste dag",
+      "keyMonth": "En måned (Shift: et år)",
+      "keyPick": "Velg dagen",
+      "keyClose": "Lukk kalenderen",
+      "inCalendar": "I kalenderen"
     },
     "daterange": {
       "dates": "Datoer",
@@ -212,7 +225,8 @@
       "showAll": "Vis alle",
       "services": "Tjenester",
       "quit": "Avslutt :app",
-      "print": "Skriv ut…"
+      "print": "Skriv ut…",
+      "shortcuts": "Hurtigtaster"
     },
     "microphone": {
       "button": "Dikter",
@@ -291,6 +305,16 @@
     "report": {
       "page": "Side :page av :pages"
     },
+    "shortcuts": {
+      "title": "Hurtigtaster",
+      "filter": "Finn en hurtigtast",
+      "here": "Her",
+      "app": "Denne appen",
+      "window": "Overalt",
+      "sheet": "Vis hurtigtastene",
+      "palette": "Åpne kommandopaletten",
+      "nothing": "Ingen hurtigtast for «:term»"
+    },
     "shell": {
       "main": "Hoved"
     },
@@ -305,7 +329,12 @@
       "label": "Laster"
     },
     "splitpane": {
-      "label": "Endre størrelse"
+      "label": "Endre størrelse",
+      "keysTitle": "Disse panelene",
+      "keyMove": "Flytt skillelinjen (Shift: lenger)",
+      "keyAllTheWay": "Helt ut",
+      "keyBack": "Tilbake til sin egen størrelse",
+      "onDivider": "På skillelinjen"
     },
     "statusbar": {
       "label": "Status",
@@ -446,6 +475,35 @@
       "addFilterValue": "Finn :column",
       "removeFilterValue": "Fjern :name",
       "chipMore": "{1} :first og 1 til|[2,*] :first og :count til",
+      "thisTable": "Denne tabellen",
+      "keyCells": "Gå mellom cellene",
+      "keyRowEnds": "Radens første eller siste celle",
+      "keyEdit": "Rediger cellen",
+      "keySaveDown": "Lagre, og gå ned",
+      "keySaveNext": "Lagre, og gå til neste eller forrige celle",
+      "keyLeave": "La den være som den var",
+      "keyEmpty": "Tøm cellen, eller området",
+      "keyToggle": "Kryss av eller fjern krysset",
+      "keyRange": "Marker et område med celler",
+      "keyPaste": "Lim inn en blokk fra et regneark",
+      "keyFill": "Fyll ned",
+      "keyUndo": "Angre",
+      "keyRedo": "Gjør om",
+      "keySetSelected": "Verdien for alle valgte rader",
+      "keyAddRow": "Legg til den nye raden",
+      "keyClearRow": "Tøm den nye raden",
+      "keyRows": "Neste eller forrige rad",
+      "keyOpen": "Åpne raden",
+      "keySelect": "Velg raden",
+      "keySelectAll": "Velg siden; igjen, alle treff",
+      "keyClearSelection": "Fjern valget",
+      "keyQuickLook": "Hurtigvisning",
+      "keyCopy": "Kopier raden, de valgte radene eller området",
+      "keyMenu": "Radens meny",
+      "whileEditing": "Mens du redigerer",
+      "whileEditingSelected": "Mens du redigerer en valgt rad",
+      "onACheckbox": "På en avkrysningsboks",
+      "inNewRow": "I den nye raden",
       "cancel": "Avbryt",
       "groupBy": "Grupper etter :column",
       "ungroup": "Ikke grupper",
@@ -475,10 +533,23 @@
       "viewFailed": "Kunne ikke lagre visningen: :message",
       "viewGone": ":view finnes ikke lenger"
     },
+    "tabs": {
+      "keysTitle": "Disse fanene",
+      "keyNext": "Neste eller forrige fane",
+      "keyEnds": "Den første eller siste fanen"
+    },
     "treeview": {
       "loading": "Laster…",
       "failed": "Kunne ikke laste dette.",
-      "retry": "Prøv igjen"
+      "retry": "Prøv igjen",
+      "keysTitle": "Dette treet",
+      "keyRows": "Neste eller forrige element",
+      "keyOpenBranch": "Åpne det, eller gå til det første under",
+      "keyCloseBranch": "Lukk det, eller gå til det over",
+      "keyEnds": "Det første eller siste elementet",
+      "keySelect": "Velg det",
+      "keySiblings": "Åpne alle på samme nivå",
+      "keyTypeahead": "Det neste som begynner med det som skrives"
     },
     "update": {
       "available": "Oppdatering tilgjengelig: :version",

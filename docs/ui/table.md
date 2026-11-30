@@ -1452,6 +1452,14 @@ pages around the current one. It shows nothing when there's only one page.
 | <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd> | Undoes the table's last change. <kbd>⇧⌘Z</kbd> / <kbd>Ctrl+Y</kbd> does it again. |
 | <kbd>Enter</kbd> | On a grip: the column back to its own width. |
 
+## The keys, shown
+
+The table registers the keys that work in it ([RFC 0085](../proposals/0085-the-keys-shown.md)):
+<kbd>⌘/</kbd> (or <kbd>?</kbd>) with the focus in it shows them, under
+its `label` ("This table" without one), only the ones that apply: the
+grid's when it's edited, the selection's with `select`, the new row's
+with `oncreate`.
+
 ## On paper
 
 Printed ([printing](../printing.md)), a table is the rows it has loaded, at

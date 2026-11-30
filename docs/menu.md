@@ -96,6 +96,10 @@ await menu.state("doc.track"); // { enabled, checked, label }
 - **`SystemItem::Print`** ("Print…", ⌘P / Ctrl+P) asks the window in
   front to print: the page's `onPrint` handler says what, else the window
   prints ([printing](printing.md)). Only in a menu that adds it.
+- **`SystemItem::Shortcuts`** ("Keyboard Shortcuts") shows the window in
+  front's sheet of keys ([the keys, shown](components.md#the-keys-shown)).
+  The default Help menu has it; an app with its own menu adds it where it
+  wants it. It has no accelerator: the page's ⌘/ opens the sheet.
 - **Submenus nest**, and an item or a submenu can be for some platforms
   alone (`.only(Platform::MAC_OS)`).
 - **An id used twice**, or an item or submenu with no label, stops the app
