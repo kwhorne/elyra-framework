@@ -1,6 +1,6 @@
 # RFC 0089 — A record's history: who changed what, and when
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0005](0005-laravel-backend.md), [RFC 0078](0078-editing-in-the-table.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0005](0005-laravel-backend.md), [RFC 0078](0078-editing-in-the-table.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -172,6 +172,50 @@ Accepted 2026-11-30, with the open questions' recommendations:
 2. **A line per row**, a set's with one `batch`.
 3. **Kept until pruned**, with `History::prune` and `elyra:history:prune`.
 4. **No putting a value back** from the history in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **A line's shape** is the framework's: `at` in unix seconds and
+  `batch_size` in snake_case, as `Page`'s `per_page` is, from both the
+  Rust model layer and the Laravel package (`elyra::db::history::Line`).
+- **`{p}_history(id, before)` answers `Vec<Line>`**, 25 newest first;
+  `before` is a line's id, so a page never skips or repeats a line
+  written meanwhile. A page as long as `pageSize` offers *Show more*.
+- **The reads are `elyra::db::history`'s:** `lines(db, table, record,
+  before, limit)`, `prune(db, seconds)` and `acting(actor, fut)` for a
+  write of one's own, rather than methods on the model.
+- **`_elyra_history` is made the first time a line is written**
+  (`model`, `record`, `action`, `changes`, `user_id`, `user_name`,
+  `batch`, `batch_size`, `at`, indexed by model and record), not by a
+  migration of the app's.
+- **The user** is set around each command's run from `Auth` (its id, and
+  its name or else its email); a write outside a command is the app's.
+- **A model with `history` needs a single key:** a composite key with it
+  is a compile error.
+- **Live:** `<History watch={record}>` reads the newest page again
+  whenever the record it's given changes; the generated detail view
+  passes the record from its live query, which a write here, on another
+  machine or on the web (broadcast) already re-reads.
+- **Over Laravel**, `$hidden`'s fields are left out too, not only
+  `$historyHidden`'s; a restore's own `deleted_at` update is no line
+  beside its `restored`; `elyraUpdateMany`'s `quietly` writes no lines
+  (it skips Eloquent's events). `History::batch($size, fn)` is public
+  for an app's own many-row writes. The history route answers a
+  soft-deleted record's too, after its `view` policy, and a 404 for one
+  that isn't there. The migration is loaded by `ElyraBackend::history()`
+  and published with `--tag=elyra-history`.
+- **The words** are `history`, `created(name)`, `updated(name)`,
+  `deleted(name)`, `restored(name)`, `changedFrom(field, before,
+  after)`, `set(field, value)`, `emptied(field)`, `batch(count)`,
+  `theApp`, `showMore`, `noHistory`, `empty`, `yes`, `no` and `loading`.
+- **Tested** against real SQLite (`framework/tests/history.rs`), in the
+  component's tests, by `make:resource --history` in the smoke (a local
+  resource and a Laravel one compiled, linted and tested), and against
+  the test app the Laravel CI job builds: its customers `use
+  ElyraHistory`, and `framework/tests/laravel_history.rs` is a step of
+  its own.
 
 ## Not in this RFC
 
