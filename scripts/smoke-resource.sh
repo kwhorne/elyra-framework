@@ -60,6 +60,7 @@ step "generate Team and Customer"
 "$rata" make:resource Team --history --generate "${TEAM[@]}"
 grep -q 'timestamps, history)\]' src/resources/team/model.rs || fail "the team's model doesn't keep its history"
 grep -q 'pub async fn teams_history' src/resources/team/commands.rs || fail "no teams_history command"
+grep -q 'pub async fn teams_put_back_batch' src/resources/team/commands.rs || fail "no teams_put_back_batch command (RFC 0091)"
 "$rata" make:resource Customer --generate "${CUSTOMER[@]}" | tee out.txt
 grep -q 'mod resources;' out.txt || fail "no wiring hint for main.rs"
 if "$rata" make:resource Customer --generate name:string >out.txt 2>&1; then
