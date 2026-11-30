@@ -1,6 +1,6 @@
 # RFC 0081 — A new row in the table: typed at the end, or pasted
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -206,6 +206,19 @@ total)`, `addingLabel`, `removeAdded(n)`, `notAdded(message)`, in
 5. **The filters' values as defaults?** *Recommendation:* only an
    options filter with one value. A range or a text search doesn't say
    what a new row's value should be.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **The row is made when the focus leaves it**, and at once with
+   <kbd>⌘Enter</kbd>.
+2. **A row made stays at the end** until the page changes.
+3. **A paste on the new row is one `oncreate` a line**, in order, with
+   progress, *Cancel* and a line that fails on its own.
+4. **Undo deletes the rows made with the app's `ondelete`**, after a
+   confirm past one row; without it, a row made isn't a step.
+5. **Only an options filter with one value** fills a new row's default.
 
 ## Not in this RFC
 
