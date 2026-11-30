@@ -286,6 +286,27 @@ rata make:resource Invoice --generate number:string status:string amount:float -
 - On a model you already have, add `history` to its `#[model(...)]`
   yourself; rata says so.
 
+### The app's activity
+
+`rata make:activity` gathers every resource that keeps its history into
+one page ([RFC 0090](proposals/0090-the-apps-activity.md)):
+
+```sh
+rata make:activity                                   # the local resources
+rata make:activity --backend /api/elyra/activity     # the ones over Laravel
+```
+
+- `src/resources/activity/mod.rs`: `activity_index(query)` (live),
+  `activity_batch(batch)` and `activity_users()`. Locally they read
+  `_elyra_history`, each model only for a user with its `{plural}.view`
+  ([`may`](models.md#the-activity-across-records)); over Laravel they ask
+  `Route::elyraActivity()`, which rata prints.
+- `#/activity`: [`<Activity>`](ui/activity.md) with each model's labels
+  and its fields', a line linked to its record's page, the filters in the
+  URL, in the navigation.
+- A resource made with `--history` later isn't in it until
+  `make:activity --force`; or add it to `MODELS` and the page's `models`.
+
 ## On a model you already have
 
 ```bash

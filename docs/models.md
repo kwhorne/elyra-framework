@@ -728,6 +728,38 @@ history::prune(&db, 365 * 24 * 3600).await?;
 writes the attribute, `{plural}_history` and a *History* card on the
 detail view ([Resources](resources.md#a-records-history)).
 
+### The activity across records
+
+A line names its record ([RFC 0090](proposals/0090-the-apps-activity.md)):
+its `title` is the record's `name`, `title` or `number` field when it was
+written, or the field `title = ".."` says, so a deleted record still
+reads by name.
+
+```rust
+#[model(table = "invoices", history, title = "reference")]
+```
+
+```rust
+// Every model's lines the user may see, newest first: a batch as one line.
+let filter = history::ActivityFilter {
+    models: vec!["invoices".into(), "customers".into()],
+    user: Some(ada_id),
+    actions: vec!["deleted".into()],
+    since: Some(last_week),
+    until: None,
+};
+let lines = history::activity(&db, &filter, None, 25).await?;
+let rows = history::batch(&db, &batch_id, None, 1000).await?; // a batch's lines
+let people = history::users(&db, &filter.models).await?;      // who wrote them
+```
+
+`models` is the caller's to give: no models is no lines. Each line has
+its `model` (the table), `record` and `title`.
+`elyra::security::may(&ctx, "invoices.view")` says whether the page's
+user may view a model, as a command that takes the ability would.
+[`<Activity>`](ui/activity.md) shows them, and `rata make:activity`
+writes the commands and a page ([Resources](resources.md#the-apps-activity)).
+
 ## v1 assumptions
 
 - A model with a [composite key](#composite-keys) can't be a relation's
