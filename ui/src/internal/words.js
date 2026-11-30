@@ -47,6 +47,11 @@ export const WORDS = {
     searching: "Searching…",
     busy: "Searching",
     clear: "Clear",
+    keysTitle: "This search field",
+    keyNext: "Show the options, or the next one",
+    keyPrevious: "The previous option",
+    keyPick: "Pick the option",
+    keyClose: "Close the list, the choice as it was",
   },
   datepicker: {
     choose: "Choose date",
@@ -55,6 +60,14 @@ export const WORDS = {
     previous: "Previous month",
     next: "Next month",
     today: "Today",
+    keysTitle: "This date",
+    keyOpen: "Open the calendar",
+    keyDay: "A day, or a week",
+    keyWeekEnds: "The week's first or last day",
+    keyMonth: "A month (Shift: a year)",
+    keyPick: "Pick the day",
+    keyClose: "Close the calendar",
+    inCalendar: "In the calendar",
   },
   daterange: {
     dates: "Dates",
@@ -198,6 +211,11 @@ export const WORDS = {
   },
   splitpane: {
     label: "Resize",
+    keysTitle: "These panes",
+    keyMove: "Move the divider (Shift: further)",
+    keyAllTheWay: "All the way",
+    keyBack: "Back to its own size",
+    onDivider: "On the divider",
   },
   statusbar: {
     label: "Status",
@@ -413,10 +431,23 @@ export const WORDS = {
     viewFailed: ["Couldn't save the view: :message", "message"],
     viewGone: [":view is gone", "view"],
   },
+  tabs: {
+    keysTitle: "These tabs",
+    keyNext: "The next or previous tab",
+    keyEnds: "The first or last tab",
+  },
   treeview: {
     loading: "Loading…",
     failed: "Couldn't load this.",
     retry: "Try again",
+    keysTitle: "This tree",
+    keyRows: "The next or previous item",
+    keyOpenBranch: "Open it, or go to its first child",
+    keyCloseBranch: "Close it, or go to its parent",
+    keyEnds: "The first or last item",
+    keySelect: "Select it",
+    keySiblings: "Open all on its level",
+    keyTypeahead: "The next that starts with what's typed",
   },
 };
 

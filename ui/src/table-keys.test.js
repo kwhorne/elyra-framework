@@ -50,3 +50,25 @@ describe("a table's keys", () => {
     expect(shortcutGroups.size).toBe(0);
   });
 });
+
+describe("the other components' keys", () => {
+  it("a combobox, a date, a tree, tabs and panes register theirs, for their own element", async () => {
+    const { default: Combobox } = await import("./Combobox.svelte");
+    const { default: DatePicker } = await import("./DatePicker.svelte");
+    const { default: TreeView } = await import("./TreeView.svelte");
+    const { default: Tabs } = await import("./Tabs.svelte");
+    const titles = async (component, props) => {
+      shortcutGroups.clear();
+      const { unmount } = render(component, props);
+      await tick();
+      const group = [...shortcutGroups.values()].at(-1);
+      const said = [group.title, group.items.length, !!group.element];
+      unmount();
+      return said;
+    };
+    expect(await titles(Combobox, { options: ["a", "b"] })).toEqual(["This search field", 4, true]);
+    expect(await titles(DatePicker, {})).toEqual(["This date", 6, true]);
+    expect(await titles(TreeView, { nodes: [{ id: 1, label: "One" }], label: "Folders" })).toEqual(["Folders", 7, true]);
+    expect(await titles(Tabs, { tabs: [{ id: "a", label: "A" }], label: "Views" })).toEqual(["Views", 2, true]);
+  });
+});

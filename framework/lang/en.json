@@ -117,7 +117,12 @@
       "empty": "No matches",
       "searching": "Searching…",
       "busy": "Searching",
-      "clear": "Clear"
+      "clear": "Clear",
+      "keysTitle": "This search field",
+      "keyNext": "Show the options, or the next one",
+      "keyPrevious": "The previous option",
+      "keyPick": "Pick the option",
+      "keyClose": "Close the list, the choice as it was"
     },
     "datepicker": {
       "choose": "Choose date",
@@ -125,7 +130,15 @@
       "clear": "Clear",
       "previous": "Previous month",
       "next": "Next month",
-      "today": "Today"
+      "today": "Today",
+      "keysTitle": "This date",
+      "keyOpen": "Open the calendar",
+      "keyDay": "A day, or a week",
+      "keyWeekEnds": "The week's first or last day",
+      "keyMonth": "A month (Shift: a year)",
+      "keyPick": "Pick the day",
+      "keyClose": "Close the calendar",
+      "inCalendar": "In the calendar"
     },
     "daterange": {
       "dates": "Dates",
@@ -316,7 +329,12 @@
       "label": "Loading"
     },
     "splitpane": {
-      "label": "Resize"
+      "label": "Resize",
+      "keysTitle": "These panes",
+      "keyMove": "Move the divider (Shift: further)",
+      "keyAllTheWay": "All the way",
+      "keyBack": "Back to its own size",
+      "onDivider": "On the divider"
     },
     "statusbar": {
       "label": "Status",
@@ -515,10 +533,23 @@
       "viewFailed": "Couldn't save the view: :message",
       "viewGone": ":view is gone"
     },
+    "tabs": {
+      "keysTitle": "These tabs",
+      "keyNext": "The next or previous tab",
+      "keyEnds": "The first or last tab"
+    },
     "treeview": {
       "loading": "Loading…",
       "failed": "Couldn't load this.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "keysTitle": "This tree",
+      "keyRows": "The next or previous item",
+      "keyOpenBranch": "Open it, or go to its first child",
+      "keyCloseBranch": "Close it, or go to its parent",
+      "keyEnds": "The first or last item",
+      "keySelect": "Select it",
+      "keySiblings": "Open all on its level",
+      "keyTypeahead": "The next that starts with what's typed"
     },
     "update": {
       "available": "Update available: :version",

@@ -117,7 +117,12 @@
       "empty": "Ingen treff",
       "searching": "Søker…",
       "busy": "Søker",
-      "clear": "Tøm"
+      "clear": "Tøm",
+      "keysTitle": "Dette søkefeltet",
+      "keyNext": "Vis valgene, eller det neste",
+      "keyPrevious": "Det forrige valget",
+      "keyPick": "Velg det",
+      "keyClose": "Lukk lista, valget som det var"
     },
     "datepicker": {
       "choose": "Velg dato",
@@ -125,7 +130,15 @@
       "clear": "Tøm",
       "previous": "Gå til forrige måned",
       "next": "Gå til neste måned",
-      "today": "I dag"
+      "today": "I dag",
+      "keysTitle": "Denne datoen",
+      "keyOpen": "Åpne kalenderen",
+      "keyDay": "En dag, eller en uke",
+      "keyWeekEnds": "Ukens første eller siste dag",
+      "keyMonth": "En måned (Shift: et år)",
+      "keyPick": "Velg dagen",
+      "keyClose": "Lukk kalenderen",
+      "inCalendar": "I kalenderen"
     },
     "daterange": {
       "dates": "Datoer",
@@ -316,7 +329,12 @@
       "label": "Laster"
     },
     "splitpane": {
-      "label": "Endre størrelse"
+      "label": "Endre størrelse",
+      "keysTitle": "Disse panelene",
+      "keyMove": "Flytt skillelinjen (Shift: lenger)",
+      "keyAllTheWay": "Helt ut",
+      "keyBack": "Tilbake til sin egen størrelse",
+      "onDivider": "På skillelinjen"
     },
     "statusbar": {
       "label": "Status",
@@ -515,10 +533,23 @@
       "viewFailed": "Kunne ikke lagre visningen: :message",
       "viewGone": ":view finnes ikke lenger"
     },
+    "tabs": {
+      "keysTitle": "Disse fanene",
+      "keyNext": "Neste eller forrige fane",
+      "keyEnds": "Den første eller siste fanen"
+    },
     "treeview": {
       "loading": "Laster…",
       "failed": "Kunne ikke laste dette.",
-      "retry": "Prøv igjen"
+      "retry": "Prøv igjen",
+      "keysTitle": "Dette treet",
+      "keyRows": "Neste eller forrige element",
+      "keyOpenBranch": "Åpne det, eller gå til det første under",
+      "keyCloseBranch": "Lukk det, eller gå til det over",
+      "keyEnds": "Det første eller siste elementet",
+      "keySelect": "Velg det",
+      "keySiblings": "Åpne alle på samme nivå",
+      "keyTypeahead": "Det neste som begynner med det som skrives"
     },
     "update": {
       "available": "Oppdatering tilgjengelig: :version",

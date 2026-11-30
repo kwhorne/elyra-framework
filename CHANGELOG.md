@@ -18,7 +18,8 @@ called out under **Changed** with a migration note.
   keys that work where the focus is: the focused component's first, then
   the app's (`registerShortcuts("app", …)`, a command's `keys`), then the
   window's, each written as the platform does (⇧⌘Z, Ctrl+Shift+Z), with a
-  filter. A `Table` registers the keys that apply to it. `keyText`,
+  filter. A `Table` registers the keys that apply to it, and `Combobox`,
+  `DatePicker`, `TreeView`, `Tabs` and `SplitPane` theirs. `keyText`,
   `showShortcuts`, `closeShortcuts`, `shortcutsHere`.
 
 - **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC

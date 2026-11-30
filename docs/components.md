@@ -186,9 +186,11 @@ showShortcuts(); // from a button of the app's own
 - **The keys:** `Mod` is ⌘ on a Mac and Ctrl elsewhere, `Alt` ⌥ or Alt;
   the sheet writes each as its platform does (⇧⌘Z, Ctrl+Shift+Z).
   `keyText(combo)` does it for the app's own labels.
-- **`@elyra/ui`'s `Table`** registers the keys that work in it, by what
-  it does: the grid's when it's edited, the selection's with `select`,
-  Quick Look's with `preview`, the new row's with `oncreate`.
+- **`@elyra/ui`'s components** register their own: a `Table` the keys
+  that work in it, by what it does (the grid's when it's edited, the
+  selection's with `select`, Quick Look's with `preview`, the new row's
+  with `oncreate`); a `Combobox`, a `DatePicker`, a `TreeView`, `Tabs`
+  and a `SplitPane` their few.
 - **The sheet** is a dialog with a filter, its groups headings and each a
   list of keys and what they do; <kbd>Esc</kbd> closes it, the focus back
   where it was.
