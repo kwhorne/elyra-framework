@@ -236,8 +236,9 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   shows on its cell, and a block pasted into the list is one update a row
   ([many cells at once](ui/table.md#many-cells-at-once)).
 - A parent with its own resource is shown by its name in every list
-  (`ref`, [a related record](ui/table.md#a-related-record)), and with
-  `--inline` picked by searching its list.
+  (`ref`, [a related record](ui/table.md#a-related-record)), filtered by
+  searching it (`filter: "ref"`, sent as its keys), and with `--inline`
+  picked by searching its list.
 - The first column is typed in the list's [new row](ui/table.md#a-new-row)
   (`create`): a row made there, or pasted there as many, is
   `{plural}_store` with the form's blank input and what was typed, and

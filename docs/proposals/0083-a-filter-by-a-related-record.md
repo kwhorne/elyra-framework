@@ -1,6 +1,6 @@
 # RFC 0083 — A filter by a related record: the customers picked by searching
 
-**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0069](0069-filters.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0082](0082-a-related-record-in-a-cell.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -133,6 +133,20 @@ Accepted 2026-11-30, with the open questions' recommendations:
 2. **No list of recent picks**: the chosen are listed, each with a way
    out; recent picks are a saved view's.
 3. **No "has none" filter** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **The panel's search re-opens empty after each pick**, for the next;
+  <kbd>Enter</kbd> picking from its list doesn't apply the filter, only
+  *Apply* or <kbd>Enter</kbd> with the list closed does.
+- **`make:resource`'s filter is for a parent with a resource**: one
+  without stays unfiltered, as it has no search. The command's filter is
+  `Option<Vec<key>>` with `filter_options`, the controller's hint
+  `'options'`, and the column is one the user may group by.
+- **The chip's "and 2 more"** is `chipMore(first, n)`, with the first
+  three names.
 
 ## Not in this RFC
 

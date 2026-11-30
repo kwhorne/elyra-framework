@@ -124,7 +124,7 @@ had.
 | `hidden` | With `choosable`, hidden until the user shows it ([choosing columns](#choosing-columns)); without, not shown. |
 | `required` | With `choosable`, always shown: the column a row is known by. |
 | `pin` | `true`: kept at the table's start while the rest scroll ([pinned columns](#pinned-columns)); with `choosable`, the user's choice wins. |
-| `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }` or `"options"`: a funnel on its header ([filters](#filters)). |
+| `filter` | `"text"`, `"range"`, `"dates"`, `{ options: [[value, label], …] }`, `"options"` or `"ref"` (with the column's `ref`): a funnel on its header ([filters](#filters)). |
 | `edit` | `"text"`, `"number"`, `"date"`, `"boolean"` or `{ options: [[value, label], …] }`: with the table's `onedit`, the cell is changed where it is ([editing in the table](#editing-in-the-table)). |
 | `ref` | `{ search, find, findMany, value, label }`: the column's value is a related record's key, shown by its name and picked by searching ([a related record](#a-related-record)). |
 | `create` | The same kinds: the cell's editor in the table's [new row](#a-new-row) only, as for the name a row is opened by. A column with `edit` is edited in the new row too. |
@@ -176,6 +176,15 @@ it ([RFC 0069](../proposals/0069-filters.md)):
 | `"options"` | a checkbox for each value the rows have (`rows` only) | the same | the same |
 | `"range"` | from, to | `{ min, max }` | it's a number, at least `min`, at most `max` |
 | `"dates"` | a day range | `{ from, to }` | its day (a date, or the date part of a time) is in it |
+| `"ref"` | a search of the column's [related records](#a-related-record), and the chosen | `[1, 2]`, their keys | its key is one of them |
+
+- **A related record** (`"ref"`, [RFC 0083](../proposals/0083-a-filter-by-a-related-record.md)):
+  each pick from the search is added to the chosen, listed by name, each
+  with a way out ("Remove Acme Ltd"). The chip names them ("Customer:
+  Acme Ltd, Globex", and past three "… and 2 more"). Its value is the
+  keys, the same shape as an options filter's, so a command's
+  `filter_options` and Laravel's `elyraList` `'options'` filter by it as
+  they are. A view's keys are named by the `ref`'s `find`.
 
 - **The funnel** opens a panel under the header: <kbd>Enter</kbd> or
   *Apply* sets the filter, *Clear* takes it off, <kbd>Esc</kbd> or a click
@@ -1351,6 +1360,9 @@ a command of the app's.
     draftDropped: "Den nye raden er tømt",
     refNotFound: (name) => `fant ingen ${name}`,
     refMany: (name) => `fant flere enn én ${name}`,
+    addFilterValue: (column) => `Finn ${column}`,
+    removeFilterValue: (name) => `Fjern ${name}`,
+    chipMore: (first, n) => `${first} og ${n} til`,
     cancel: "Avbryt",
     groupBy: (column) => `Grupper etter ${column}`,
     ungroup: "Ikke grupper",

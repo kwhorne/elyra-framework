@@ -22,6 +22,15 @@ called out under **Changed** with a migration note.
   `make:resource` writes `ref` for a parent with a resource, so its lists
   show names, and `edit: "ref"` with `--inline`.
 
+- **A filter by a related record** (`@elyra/ui`, `rata make:resource`,
+  RFC 0083). A `ref` column's `filter: "ref"`: its panel searches the
+  records and lists the chosen, each with a way out; the chip names them
+  ("Customer: Acme Ltd, Globex"). `query.filters[key]` is their keys, the
+  shape of an options filter's, so a command's `filter_options` and
+  Laravel's `elyraList` `'options'` take it unchanged. `make:resource`
+  filters a parent with a resource so: `Option<Vec<key>>` in the
+  command's filters, `'options'` in the controller's hint.
+
 ## [0.65.0] — 2026-11-30
 
 **Tables you work in.** A `Table` with a column's `edit` and the app's

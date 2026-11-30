@@ -64,6 +64,8 @@
   label }`) shows a key by its record's name, found once each; `edit:
   "ref"` picks one in a Combobox over `search`, and a pasted name is
   looked up (the one exact match). `cell(row, column, text)` gets the name.
+  Its `filter: "ref"` (RFC 0083) picks records by searching, and filters
+  by their keys, as an options filter's values.
 
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
@@ -1530,7 +1532,9 @@
     const known = refNames;
     for (const col of refCols) {
       const ids = [];
-      for (const r of adding ? [...list, newRowObj] : list) {
+      // A filter's keys (a view's, a query's) are named too (RFC 0083).
+      const filtered = kindOf(col) === "ref" && Array.isArray(active[col.key]) ? active[col.key].map((id) => ({ [col.key]: id })) : [];
+      for (const r of adding ? [...list, newRowObj, ...filtered] : [...list, ...filtered]) {
         const id = r?.[col.key];
         if (blankId(id)) continue;
         const k = nameKey(col.key, id);
@@ -2331,7 +2335,7 @@
   let draft = $state(null);
 
   function emptyDraft(kind) {
-    if (kind === "options") return [];
+    if (kind === "options" || kind === "ref") return [];
     if (kind === "range") return { min: null, max: null };
     if (kind === "dates") return { from: null, to: null };
     return "";
@@ -2384,10 +2388,19 @@
       event.preventDefault();
       event.stopPropagation();
       closeFilter();
-    } else if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type !== "checkbox") {
+    } else if (event.key === "Enter" && !event.defaultPrevented && event.target instanceof HTMLInputElement && event.target.type !== "checkbox") {
       event.preventDefault();
       applyFilter();
     }
+  }
+
+  /** A related record's filter (RFC 0083): a key chosen, once, or taken out. */
+  const sameKey = (a, b) => String(a) === String(b);
+  function addChosen(value) {
+    if (!draft.some((v) => sameKey(v, value))) draft = [...draft, value];
+  }
+  function dropChosen(value) {
+    draft = draft.filter((v) => !sameKey(v, value));
   }
 
   function toggleOption(value) {
@@ -2955,7 +2968,7 @@
     <div class="chips">
       <ul aria-label={words.filters}>
         {#each activeCols as col (col.key)}
-          {@const text = chipText(col, active[col.key], { words, locale: appLocale(), rows: rows ?? data })}
+          {@const text = chipText(col, active[col.key], { words, locale: appLocale(), rows: rows ?? data, names: (v) => refName(col, v) })}
           <li class="chip">
             <span>{text}</span>
             <button type="button" aria-label={words.removeFilter(text)} title={words.removeFilter(text)} onclick={() => clearFilter(col.key)}>
@@ -3011,6 +3024,39 @@
             <Checkbox checked={draft.some((v) => v === value)} onchange={() => toggleOption(value)}>{text}</Checkbox>
           {/each}
         </div>
+      {:else if filtering.kind === "ref"}
+        <!-- A related record (RFC 0083): found by searching, the chosen listed, each with a way out. -->
+        {@const fcol = filtering.col}
+        {@const ref = refOf(fcol)}
+        {#key draft.length}
+          <div class="cell-ref" use:takeRef>
+            <Combobox
+              value={null}
+              options={ref.search}
+              optionValue={ref.value}
+              optionLabel={ref.label}
+              aria-label={words.addFilterValue(fcol.label)}
+              onchange={(value, option) => {
+                if (value === null || value === undefined) return;
+                if (option) keepName(fcol, value, nameOf(ref, option));
+                addChosen(value);
+              }}
+            />
+          </div>
+        {/key}
+        {#if draft.length}
+          <ul class="ref-chosen" aria-label={fcol.label}>
+            {#each draft as value (String(value))}
+              {@const name = refText(fcol, value)}
+              <li class="chip">
+                <span>{name}</span>
+                <button type="button" aria-label={words.removeFilterValue(name)} title={words.removeFilterValue(name)} onclick={() => dropChosen(value)}>
+                  <Icon name="close" size={10} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {:else if filtering.kind === "range"}
         <div class="range">
           <Input type="number" bind:value={draft.min} aria-label={words.from} placeholder={words.from} />
@@ -3468,6 +3514,8 @@
   td.failed { box-shadow: inset 0 0 0 2px var(--elyra-danger); }
   /* A related record (RFC 0082): its editor fills the cell. */
   .cell-ref :global(.elyra-combobox) { width: 100%; min-width: 12em; }
+  /* A filter by a related record (RFC 0083): the chosen, under its search. */
+  .ref-chosen { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
   /* A new row (RFC 0081): the one typed into, and the rows just added. */
   tr.new-row td { border-top: 1px dashed var(--elyra-border); }
   .new-hint { color: var(--elyra-muted); }

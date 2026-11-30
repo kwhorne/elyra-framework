@@ -347,6 +347,10 @@ export const WORDS = {
     // A related record in a cell (RFC 0082).
     refNotFound: ["no :name found", "name"],
     refMany: ["more than one :name found", "name"],
+    // A filter by a related record (RFC 0083).
+    addFilterValue: ["Find :column", "column"],
+    removeFilterValue: ["Remove :name", "name"],
+    chipMore: ["{1} :first and 1 more|[2,*] :first and :count more", (first, count) => ({ first, count })],
     cancel: "Cancel",
     // Grouped rows (RFC 0074).
     groupBy: ["Group by :column", "column"],

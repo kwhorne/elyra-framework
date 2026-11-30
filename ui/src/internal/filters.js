@@ -6,11 +6,13 @@
 //   filter: "options"              → the same, the options from `rows`
 //   filter: "range"                → { min?, max? }
 //   filter: "dates"                → { from?, to? } (ISO days)
+//   filter: "ref"                  → [1, 2], a related record's keys (RFC 0083)
 
-/** A column's filter kind: "text", "options", "range" or "dates"; null for none. */
+/** A column's filter kind: "text", "options", "range", "dates" or "ref"; null for none. */
 export function kindOf(column) {
   const f = column?.filter;
   if (f === "text" || f === "range" || f === "dates" || f === "options") return f;
+  if (f === "ref" && column?.ref) return "ref";
   if (f && typeof f === "object" && Array.isArray(f.options)) return "options";
   return null;
 }
@@ -35,7 +37,7 @@ export function optionsOf(column, rows = []) {
 export function isEmpty(kind, value) {
   if (value === null || value === undefined) return true;
   if (kind === "text") return String(value).trim() === "";
-  if (kind === "options") return !Array.isArray(value) || value.length === 0;
+  if (kind === "options" || kind === "ref") return !Array.isArray(value) || value.length === 0;
   if (kind === "range") return !Number.isFinite(value.min) && !Number.isFinite(value.max);
   if (kind === "dates") return !value.from && !value.to;
   return true;
@@ -58,7 +60,7 @@ const day = (v) => (typeof v === "string" ? v.slice(0, 10) : v instanceof Date ?
 function passes(row, column, kind, value) {
   const cell = row?.[column.key];
   if (kind === "text") return String(cell ?? "").toLowerCase().includes(String(value).trim().toLowerCase());
-  if (kind === "options") return value.some((v) => v === cell || String(v) === String(cell));
+  if (kind === "options" || kind === "ref") return value.some((v) => v === cell || String(v) === String(cell));
   if (kind === "range") {
     if (typeof cell !== "number" || !Number.isFinite(cell)) return false;
     return (!Number.isFinite(value.min) || cell >= value.min) && (!Number.isFinite(value.max) || cell <= value.max);
@@ -84,7 +86,7 @@ export function filterRows(rows, filters, columns) {
  * more", "Due: Nov 1, 2026 – Nov 30, 2026", "Due: From Nov 1, 2026",
  * "Customer: “ada”".
  */
-export function chipText(column, value, { words, locale, rows = [] }) {
+export function chipText(column, value, { words, locale, rows = [], names = (v) => null }) {
   const kind = kindOf(column);
   const number = new Intl.NumberFormat(locale);
   const date = (d) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
@@ -93,6 +95,10 @@ export function chipText(column, value, { words, locale, rows = [] }) {
   else if (kind === "options") {
     const labels = new Map(optionsOf(column, rows).map(([v, l]) => [String(v), l]));
     said = value.map((v) => labels.get(String(v)) ?? String(v)).join(", ");
+  } else if (kind === "ref") {
+    // By name (RFC 0083); past three, how many more.
+    const said3 = value.slice(0, 3).map((v) => names(v) ?? String(v)).join(", ");
+    said = value.length > 3 ? words.chipMore(said3, value.length - 3) : said3;
   } else if (kind === "range") {
     const [min, max] = [value.min, value.max].map((n) => (Number.isFinite(n) ? number.format(n) : null));
     said = min && max ? words.between(min, max) : min ? words.atLeast(min) : words.atMost(max);

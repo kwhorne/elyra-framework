@@ -329,6 +329,8 @@ pub(crate) fn render_index(
                     Some(Filter::Text) => ", filter: \"text\"".to_string(),
                     Some(Filter::Dates) => ", filter: \"dates\"".to_string(),
                     Some(Filter::Range) => ", filter: \"range\"".to_string(),
+                    // By the parent's `ref` (RFC 0083).
+                    Some(Filter::Keys) => ", filter: \"ref\"".to_string(),
                     Some(Filter::Flag) => format!(
                         ", filter: {{ options: [[true, {}], [false, {}]] }}",
                         l.js("yes", "Yes"),
@@ -1963,7 +1965,7 @@ mod tests {
         // The list shows its name, and with --inline picks it by searching (RFC 0082).
         let list = view("Index.svelte");
         for needle in [
-            "{ key: \"team_id\", label: \"Team id\", ref: { search: (search) => api.teams_index({ search, per_page: 20 }), find: (id) => api.teams_show(id), value: \"id\", label: \"name\" } },",
+            "{ key: \"team_id\", label: \"Team id\", filter: \"ref\", groupable: true, ref: { search: (search) => api.teams_index({ search, per_page: 20 }), find: (id) => api.teams_show(id), value: \"id\", label: \"name\" } },",
             "{#snippet cell(row, col, text)}",
             "{:else if col.key === \"team_id\"}{text}\n",
         ] {
