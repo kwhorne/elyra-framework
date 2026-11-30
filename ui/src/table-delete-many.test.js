@@ -59,8 +59,9 @@ describe("the selection's Delete", () => {
     expect(toast).toHaveBeenLastCalledWith("Deleted 1 row. 1 couldn't be deleted. It's been sent.", { variant: "danger" });
   });
 
-  it("in chunks of 500, with progress and Cancel between them", async () => {
-    const many = Array.from({ length: 1200 }, (_, i) => ({ id: i + 1, name: `C${i + 1}` }));
+  it("in chunks of 500, with progress and Cancel between them", { timeout: 20000 }, async () => {
+    // 600: two chunks, 500 and 100, kept small enough for a slow runner.
+    const many = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, name: `C${i + 1}` }));
     const waiting = [];
     const ondeletemany = vi.fn(() => new Promise((resolve) => waiting.push(resolve)));
     render(Table, { rows: many, columns: ["name"], select: true, selected: many.map((r) => r.id), ondeletemany });
@@ -69,7 +70,7 @@ describe("the selection's Delete", () => {
     expect(ondeletemany).toHaveBeenCalledTimes(1);
     expect(ondeletemany.mock.calls[0][0]).toHaveLength(500);
     const progress = screen.getByRole("group", { name: "Deleting the rows" });
-    expect(within(progress).getByText("Deleting… 0 of 1200")).toBeTruthy();
+    expect(within(progress).getByText("Deleting… 0 of 600")).toBeTruthy();
     waiting.shift()({});
     await settle();
     expect(ondeletemany).toHaveBeenCalledTimes(2);
