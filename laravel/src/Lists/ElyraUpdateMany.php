@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Lists;
 
+use Elyra\Backend\History\History;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,20 +87,22 @@ class ElyraUpdateMany
         // The ones that pass, in one transaction: each saved, its events,
         // casts and `updated_at` as a single update has them; or `quietly`,
         // one statement.
-        $updated = DB::transaction(function () use ($query, $passing, $values, $options) {
-            if ($passing === []) {
-                return 0;
-            }
-            if ($options['quietly']) {
-                return (clone $query)->whereKey(array_map(fn ($m) => $m->getKey(), $passing))->update($values);
-            }
-            foreach ($passing as $model) {
-                // The columns are the controller's allowlist, so not `$fillable`'s.
-                $model->forceFill($values)->save();
-            }
+        // Each row's history line under one batch (RFC 0089).
+        $updated = History::batch(count($passing), fn () =>
+            DB::transaction(function () use ($query, $passing, $values, $options) {
+                if ($passing === []) {
+                    return 0;
+                }
+                if ($options['quietly']) {
+                    return (clone $query)->whereKey(array_map(fn ($m) => $m->getKey(), $passing))->update($values);
+                }
+                foreach ($passing as $model) {
+                    // The columns are the controller's allowlist, so not `$fillable`'s.
+                    $model->forceFill($values)->save();
+                }
 
-            return count($passing);
-        });
+                return count($passing);
+            }));
 
         return ['updated' => $updated, 'failed' => (object) $failed];
     }

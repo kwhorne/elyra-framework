@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Lists;
 
+use Elyra\Backend\History\History;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,13 +51,15 @@ class ElyraRestoreMany
             $passing[] = $model;
         }
 
-        $restored = DB::transaction(function () use ($passing) {
-            foreach ($passing as $model) {
-                $model->restore();
-            }
+        // Each row's history line under one batch (RFC 0089).
+        $restored = History::batch(count($passing), fn () =>
+            DB::transaction(function () use ($passing) {
+                foreach ($passing as $model) {
+                    $model->restore();
+                }
 
-            return count($passing);
-        });
+                return count($passing);
+            }));
 
         return ['restored' => $restored, 'failed' => (object) $failed];
     }

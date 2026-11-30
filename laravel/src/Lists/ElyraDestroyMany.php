@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Lists;
 
+use Elyra\Backend\History\History;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,13 +51,15 @@ class ElyraDestroyMany
             $passing[] = $model;
         }
 
-        $deleted = DB::transaction(function () use ($passing) {
-            foreach ($passing as $model) {
-                $model->delete();
-            }
+        // Each row's history line under one batch (RFC 0089).
+        $deleted = History::batch(count($passing), fn () =>
+            DB::transaction(function () use ($passing) {
+                foreach ($passing as $model) {
+                    $model->delete();
+                }
 
-            return count($passing);
-        });
+                return count($passing);
+            }));
 
         return ['deleted' => $deleted, 'failed' => (object) $failed];
     }

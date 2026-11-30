@@ -678,6 +678,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_trash -- --nocapture
+      # RFC 0089: a customer's history, the package's `ElyraHistory` and
+      # `Route::elyraHistory()`: each write by its user, a set's batch.
+      - name: A record's history over Laravel (elyraHistory)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_history -- --nocapture
       # RFC 0076: a list's saved views on the server, the package's
       # `Route::elyraViews()`: the user's own, shared by one who may, seen
       # and not changed by one who may not, a machine's moved there once.
