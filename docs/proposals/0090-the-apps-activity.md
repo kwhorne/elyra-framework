@@ -1,6 +1,6 @@
 # RFC 0090 — The app's activity: every record's history in one place
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0010](0010-laravel-abilities.md), [RFC 0073](0073-every-row-out.md) and [RFC 0089](0089-a-records-history.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0010](0010-laravel-abilities.md), [RFC 0073](0073-every-row-out.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -194,6 +194,16 @@ field, value, count, many)`, `batchDeleted`, `batchRestored`, `who`,
    feed isn't a table; an export of a period's lines is RFC 0073's
    fetching through a `Table` over `activity_index`, which an app can
    build today.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **A batch is one line** that opens to its rows.
+2. **Per model, by the ability to view it** (`{p}.view` locally,
+   `viewAny` over Laravel); no separate audit ability.
+3. **The record's title is kept with the line.**
+4. **No CSV out of the activity** in this RFC.
 
 ## Not in this RFC
 

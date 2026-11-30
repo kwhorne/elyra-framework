@@ -1,6 +1,6 @@
 # RFC 0091 — A value put back: undoing a change from the history
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0084](0084-one-write-for-many-rows.md), [RFC 0086](0086-many-rows-in-laravel.md) and [RFC 0089](0089-a-records-history.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0084](0084-one-write-for-many-rows.md), [RFC 0086](0086-many-rows-in-laravel.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -149,6 +149,18 @@ in `words.js` and `en`/`nb`.
 4. **Put back a `created` line (delete the record) or a `deleted` one
    (restore it)?** *Recommendation:* no. The delete has its own
    question and the trash restores; the history links there instead.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **A field changed since is skipped**, and the user told who changed
+   it.
+2. **Not through the update's validation:** the `update` ability and
+   the database's constraints.
+3. **A batch is put back in one call**, with per-row failures.
+4. **No putting back a `created` or `deleted` line:** the delete and the
+   trash are for those.
 
 ## Not in this RFC
 
