@@ -249,7 +249,7 @@ pub(crate) fn rust(models: &[Kept], backend: Option<&str>) -> String {
              /// list them.\n\
              #[command]\n\
              pub async fn activity_index(ctx: Ctx, query: ActivityQuery) -> Result<Vec<Line>> {{\n    \
-             Ok(ctx.get::<Backend>().get(\"{path}\").query(&query).json().await?)\n}}\n\n\
+             Ok(ctx\n        .get::<Backend>()\n        .get(\"{path}\")\n        .query(&query)\n        .json()\n        .await?)\n}}\n\n\
              /// A batch's lines, in the order written.\n\
              #[command]\n\
              pub async fn activity_batch(ctx: Ctx, batch: String) -> Result<Vec<Line>> {{\n    \
@@ -257,24 +257,34 @@ pub(crate) fn rust(models: &[Kept], backend: Option<&str>) -> String {
              /// Who wrote the lines the user may see.\n\
              #[command]\n\
              pub async fn activity_users(ctx: Ctx) -> Result<Vec<Actor>> {{\n    \
-             Ok(ctx.get::<Backend>().get(\"{path}/users\").json().await?)\n}}\n\n\
+             Ok(ctx\n        .get::<Backend>()\n        .get(\"{path}/users\")\n        .json()\n        .await?)\n}}\n\n\
              {tail}"
         ),
         None => {
-            let list: Vec<String> = models
+            let items: Vec<String> = models
                 .iter()
                 .map(|m| match &m.ability {
-                    Some(a) => format!("    (\"{}\", Some(\"{a}\")),\n", m.table),
-                    None => format!("    (\"{}\", None),\n", m.table),
+                    Some(a) => format!("(\"{}\", Some(\"{a}\"))", m.table),
+                    None => format!("(\"{}\", None)", m.table),
                 })
                 .collect();
+            // As rustfmt has it: on one line while the array is short.
+            let one_line = format!("[{}]", items.join(", "));
+            let list = if one_line.len() <= 60 {
+                one_line
+            } else {
+                format!(
+                    "[\n{}]",
+                    items.iter().map(|i| format!("    {i},\n")).collect::<String>()
+                )
+            };
             format!(
                 "{head}use elyra::db::history::{{self, ActivityFilter, Actor, Line}};\n\
                  use elyra::{{command, Ctx, Database, Result}};\n\
                  use serde::{{Deserialize, Serialize}};\n\n\
                  /// The models whose lines the activity reads, by table, with the ability\n\
                  /// that lets a user view each.\n\
-                 const MODELS: &[(&str, Option<&str>)] = &[\n{}];\n\n\
+                 const MODELS: &[(&str, Option<&str>)] = &{};\n\n\
                  /// The tables of the models the user may view; only those asked for, when any.\n\
                  fn visible(ctx: &Ctx, asked: &[String]) -> Vec<String> {{\n    \
                  MODELS\n        .iter()\n        \
@@ -307,7 +317,7 @@ pub(crate) fn rust(models: &[Kept], backend: Option<&str>) -> String {
                  let db = ctx.get::<Database>();\n    \
                  Ok(history::users(&db, &visible(&ctx, &[])).await?)\n}}\n\n\
                  {tail}",
-                list.concat()
+                list
             )
         }
     }
@@ -444,11 +454,24 @@ mod tests {
     #[test]
     fn locally_each_model_by_its_ability() {
         let src = rust(&[invoices(), notes()], None);
+        // As rustfmt has it: one line while short, else one a line.
         assert!(
-            src.contains("(\"invoices\", Some(\"invoices.view\")),"),
+            src.contains("= &[(\"invoices\", Some(\"invoices.view\")), (\"notes\", None)];"),
             "{src}"
         );
-        assert!(src.contains("(\"notes\", None),"), "{src}");
+        let many: Vec<Kept> = ["invoices", "customers", "payments"]
+            .iter()
+            .map(|t| Kept {
+                table: t.to_string(),
+                ability: Some(format!("{t}.view")),
+                ..invoices()
+            })
+            .collect();
+        let long = rust(&many, None);
+        assert!(
+            long.contains("= &[\n    (\"invoices\", Some(\"invoices.view\")),\n    (\"customers\", Some(\"customers.view\")),\n"),
+            "{long}"
+        );
         assert!(src.contains("elyra::security::may(ctx, a)"));
         assert!(src.contains("#[command(live)]\npub async fn activity_index(ctx: Ctx, query: ActivityQuery) -> Result<Vec<Line>> {"));
         assert!(src.contains("history::activity(&db, &filter, query.before, 25)"));
@@ -461,7 +484,7 @@ mod tests {
     fn over_laravel_the_routes() {
         let src = rust(&[invoices()], Some("/api/elyra/activity"));
         assert!(
-            src.contains(".get(\"/api/elyra/activity\").query(&query)"),
+            src.contains(".get(\"/api/elyra/activity\")\n        .query(&query)"),
             "{src}"
         );
         assert!(src.contains(".get(format!(\"/api/elyra/activity/batches/{batch}\"))"));
@@ -492,3 +515,5 @@ mod tests {
         assert!(parse_args(&["--view".into()]).is_err());
     }
 }
+
+
