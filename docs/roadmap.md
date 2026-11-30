@@ -481,7 +481,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   spreadsheet's keys and the app's update command
   ([RFC 0078](proposals/0078-editing-in-the-table.md), done for v0.67.0).
   Next: many cells at once, a block pasted, filled down and undone, a
-  row's changes one write ([RFC 0079](proposals/0079-many-cells-at-once.md), accepted).
+  row's changes one write ([RFC 0079](proposals/0079-many-cells-at-once.md), done for v0.67.0).
   Next: a value for the selected rows, one column set for every row
   selected, from the selection bar or ⌘Enter ([RFC 0080](proposals/0080-a-value-for-the-selected.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the

@@ -1,6 +1,6 @@
 # RFC 0079 — Many cells at once: a block pasted, filled down and undone
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -263,6 +263,31 @@ Accepted 2026-11-30, with the open questions' recommendations:
    *Cancel*, and a failure that is the row's own.
 5. **Fill right and a value for every selected row come later**, the
    second on this write of many.
+
+## As built
+
+As designed, with these differences:
+
+- **Paste has a second way in.** The `paste` event brings the text, as
+  designed. Where a webview sends no `paste` event to a cell that isn't
+  editable, <kbd>⌘V</kbd> on a cell reads the clipboard itself after
+  100 ms: the shell's (`clipboard.readText()`, no question asked), else
+  the browser's. Whichever comes first pastes. A second one finds the
+  values already there and writes nothing.
+- **The words are shorter.** The table says "Undid 38 cells", not what
+  kind of change it was, and a range's size is "6 cells selected
+  (3 × 2)".
+- **`canUndo()` and `canRedo()` are functions**, as the table's other
+  exports are, for an app's menu to call when it enables its items.
+- **Ctrl+Y** redoes on Windows and Linux, except in a table with
+  `preview` and `select`, where it's Quick Look (RFC 0041).
+  <kbd>Ctrl+Shift+Z</kbd> redoes there too.
+- **One edit that fails** is as RFC 0078 has it: the editor opens again
+  with a field's message, or a toast says why. The marks on cells, the
+  cursor on the first and *Couldn't save 3 of 40 rows* are for a write
+  of more than one row.
+- **Numbers read more ways**, typed or pasted: `1,234.5` and `1.234,5`
+  as well as `1 234,5`. With both signs, the last is the decimal one.
 
 ## Not in this RFC
 

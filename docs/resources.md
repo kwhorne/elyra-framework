@@ -231,8 +231,10 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   a date, a checkbox. The first still opens the record, and a file, a
   parent, long text and JSON aren't edited in the list. Neither is a
   field whose column has another name than the field.
-- `onedit` calls `{plural}_update` with the rest of the input as the row
-  has it (`inputOf(row)`), so a field's 422 shows on its cell.
+- `oneditrow` calls `{plural}_update` once for a row's changes, with the
+  rest of the input as the row has it (`inputOf(row)`), so a field's 422
+  shows on its cell, and a block pasted into the list is one update a row
+  ([many cells at once](ui/table.md#many-cells-at-once)).
 - Over a backend, a write queued offline is done as far as the list goes,
   and with abilities, `editable` asks for `{plural}.update`.
 
