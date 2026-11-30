@@ -122,6 +122,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::apiResource('customers', CustomerController::class);
     // RFC 0089: a customer's history, through its `view` policy.
     Route::elyraHistory(['customers' => \App\Models\Customer::class]);
+    // RFC 0090: every customer's history in one place, through `viewAny`.
+    Route::elyraActivity(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
     // RFC 0076: a list's saved views, the user's and the team's.
@@ -513,6 +515,12 @@ use App\Models\User;
 class CustomerPolicy
 {
     public function view(User $user, Customer $customer): bool
+    {
+        return $user->can('customers.view');
+    }
+
+    /** RFC 0090: the activity's customers, for a user who may list them. */
+    public function viewAny(User $user): bool
     {
         return $user->can('customers.view');
     }

@@ -13,7 +13,8 @@ use Elyra\Backend\History\History;
  *
  *     use ElyraHistory;
  *
- *     protected array $historyHidden = ['api_token'];
+ *     protected $historyHidden = ['api_token'];
+ *     protected $historyTitle = 'number'; // a line's name for the record (RFC 0090)
  *
  * `Route::elyraHistory(['invoices' => Invoice::class])` answers the desktop.
  * A write that skips Eloquent's events (`quietly`, a query's `update()`)
@@ -29,6 +30,24 @@ trait ElyraHistory
         if (method_exists(static::class, 'restored')) {
             static::restored(fn ($model) => History::record($model, 'restored'));
         }
+    }
+
+    /**
+     * The attribute a line names the record by (RFC 0090): `$historyTitle`,
+     * else a `name`, `title` or `number` column the record has.
+     */
+    public function historyTitle(): ?string
+    {
+        if (property_exists($this, 'historyTitle')) {
+            return $this->historyTitle;
+        }
+        foreach (['name', 'title', 'number'] as $column) {
+            if (array_key_exists($column, $this->getAttributes())) {
+                return $column;
+            }
+        }
+
+        return null;
     }
 
     /** The fields left out besides `$hidden` and the timestamps. */
