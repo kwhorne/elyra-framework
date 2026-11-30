@@ -70,7 +70,7 @@ mentioned, and a comment posted elsewhere shows at once.
 | `onedit` | `(comment: Comment, body: string) => Promise<Comment>` | — | Changes one's own: `{p}_comment_edit(id, comment.id, body)`. |
 | `ondelete` | `(comment: Comment) => Promise<void>` | — | Deletes one's own: `{p}_comment_delete(id, comment.id)`. |
 | `people` | `(search: string) => Promise<{ id, name }[]>` | — | Who may be mentioned. Without it, `@` is just text. |
-| `me` | `string \| number` | — | The signed-in user's id: their comments have *Edit* and *Delete*. |
+| `me` | `string \| number \| null` | — | The signed-in user's id: their comments have *Edit* and *Delete*. `null` in an app without sign-in: the app's own comments are. |
 | `channel` | `string` | — | The record's private channel, to hear comments posted elsewhere. |
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes. |
 | `pageSize` | `number` | `25` | A page's size: a page as long as this has more before it. |

@@ -99,7 +99,9 @@
     });
   });
 
-  const mine = (c) => me !== undefined && me !== null && c.author?.id !== undefined && String(c.author?.id) === String(me);
+  // `me={null}`: the app's own comments, a local app without sign-in.
+  const mine = (c) =>
+    me === null ? !c.author : me !== undefined && c.author?.id !== undefined && c.author?.id !== null && String(c.author.id) === String(me);
   const who = (c) => c.author?.name ?? words.theApp;
 
   /** When, as the user reads it: "2 hours ago", or the date past a week. */

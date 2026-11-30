@@ -201,7 +201,8 @@ class ElyraBackendServiceProvider extends ServiceProvider
 
         /*
          * A record's comments (RFC 0092), for each model named: `GET` and
-         * `POST /{resource}/{id}/comments`, `PATCH` and `DELETE
+         * `POST /{resource}/{id}/comments`, `GET .../comments/people` (who
+         * may be mentioned: users who may see the record), `PATCH` and `DELETE
          * /{resource}/{id}/comments/{comment}`. Read and posted through the
          * model's `view` policy, changed by their author or a user who may
          * `comments.moderate`. Inside `auth:sanctum`:
@@ -212,6 +213,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
             foreach ($models as $resource => $model) {
                 $path = '/'.trim($resource, '/').'/{id}/comments';
                 Route::get($path, fn (Request $request, string $id) => CommentsController::index($request, $model, $id));
+                Route::get($path.'/people', fn (Request $request, string $id) => CommentsController::people($request, $model, $id));
                 Route::post($path, fn (Request $request, string $id) => CommentsController::store($request, $resource, $model, $id));
                 Route::patch($path.'/{comment}', fn (Request $request, string $id, string $comment) => CommentsController::update($request, $resource, $model, $id, $comment))
                     ->whereNumber('comment');

@@ -26,6 +26,32 @@ class CommentsController
         return Comments::list($record->getTable(), (string) $record->getKey(), $before === null ? null : (int) $before);
     }
 
+    /**
+     * GET /{resource}/{id}/comments/people?search=: who may be mentioned,
+     * the users whose name starts with it (or whose email does) and who may
+     * see the record themselves; eight at most.
+     */
+    public static function people(Request $request, string $model, string $id): array
+    {
+        $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $record = self::record($model, $id);
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        $search = trim((string) $request->input('search', ''));
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+
+        return $users::query()
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $like)
+                ->orWhere('name', 'like', '% '.$like)->orWhere('email', 'like', $like)))
+            ->orderBy('name')
+            ->limit(50)
+            ->get()
+            ->filter(fn ($user) => Gate::forUser($user)->allows('view', $record))
+            ->take(8)
+            ->map(fn ($user) => ['id' => (string) $user->getAuthIdentifier(), 'name' => (string) ($user->name ?? $user->email)])
+            ->values()
+            ->all();
+    }
+
     /** POST /{resource}/{id}/comments: `{ body }`; its mentions notified. */
     public static function store(Request $request, string $resource, string $model, string $id): array
     {

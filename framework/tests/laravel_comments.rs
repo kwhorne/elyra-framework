@@ -72,6 +72,16 @@ async fn customers_comment_delete(ctx: Ctx, id: i64, comment: i64) -> elyra::Res
 }
 
 #[command]
+async fn customers_comment_people(ctx: Ctx, id: i64, search: String) -> elyra::Result<Vec<Value>> {
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("/api/customers/{id}/comments/people"))
+        .query(&json!({ "search": search }))
+        .json()
+        .await?)
+}
+
+#[command]
 async fn notifications_index(ctx: Ctx) -> elyra::Result<Value> {
     Ok(ctx
         .get::<Backend>()
@@ -87,6 +97,7 @@ fn app(url: &str) -> TestApp {
         customers_comment,
         customers_comment_edit,
         customers_comment_delete,
+        customers_comment_people,
         notifications_index
     ]))
 }
@@ -134,6 +145,12 @@ async fn a_customers_comments_over_laravel() {
         )
         .await;
     let id = customer["id"].as_i64().unwrap();
+
+    // Who Ada may mention: the users who may see the customer.
+    let people: Vec<Value> = ada
+        .invoke_ok("customers_comment_people", (id, "bo".to_string()))
+        .await;
+    assert_eq!(people, [json!({ "id": bob_id, "name": "Bob" })]);
 
     // Ada asks Bob: the comment, its mention, and Bob is told.
     let asked: Value = ada
