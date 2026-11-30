@@ -1,6 +1,6 @@
 # RFC 0081 — A new row in the table: typed at the end, or pasted
 
-**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.65.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md) and [RFC 0080](0080-a-value-for-the-selected.md) · see [Decisions](#decisions)
 
 ## Summary
 

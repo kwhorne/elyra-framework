@@ -1,6 +1,6 @@
 # RFC 0082 — A related record in a cell: shown by its name, picked by searching
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md) · see [Decisions](#decisions)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0079](0079-many-cells-at-once.md), [RFC 0081](0081-a-new-row-in-the-table.md) and [RFC 0012](0012-elyra-ui.md) · see [Decisions](#decisions)
 
 ## Summary
 

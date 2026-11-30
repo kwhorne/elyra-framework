@@ -1,6 +1,6 @@
 # RFC 0076 — Views on the server: synced, and shared with a team
 
-**Status:** implemented (2026-11-29) · **Target:** 0.66.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0070](0070-saved-views.md), [RFC 0071](0071-lists-over-laravel.md) and [RFC 0007](0007-offline-and-sync.md) · see [Decisions](#decisions)
 
 ## Summary
 

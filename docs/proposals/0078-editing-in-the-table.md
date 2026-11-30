@@ -1,6 +1,6 @@
 # RFC 0078 — Editing in the table: a cell changed where it is
 
-**Status:** implemented (2026-11-29) · **Target:** 0.67.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-29) · **Target:** 0.65.0 · builds on [RFC 0012](0012-elyra-ui.md), [RFC 0039](0039-optimistic-writes.md) and [RFC 0069](0069-filters.md) · see [Decisions](#decisions)
 
 ## Summary
 

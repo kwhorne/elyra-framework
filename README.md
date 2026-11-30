@@ -164,12 +164,20 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.64.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.65.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.64.0** — **lists over Laravel, and targets**: a
+**v0.65.0** — **tables you work in**: a [`Table`](docs/ui/table.md) is
+edited where it is, with a spreadsheet's keys ([editing in the
+table](docs/ui/table.md#editing-in-the-table)); a block is pasted, filled
+down and undone ([many cells at once](docs/ui/table.md#many-cells-at-once)),
+a column set for every selected row, every match included, and a new row
+typed at its end or pasted as many. Its rows are grouped with subtotals,
+its first columns pinned, every row taken out of a paged list, and its
+saved views kept on the server and shared with the team.
+In 0.64.0, **lists over Laravel, and targets**: a
 [list over a Laravel backend](docs/backend.md#lists-searched-filtered-and-totalled)
 is filtered and totalled by the server, through the package's `elyraList`
 and a typed `make:resource --backend`; a chart measures each category
@@ -546,7 +554,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1517 Rust tests and 1180
+Every milestone is compiled, clippy-clean and tested — 1524 Rust tests and 1329
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.
