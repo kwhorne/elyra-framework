@@ -11,6 +11,26 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC
+  0082). A column's `ref` (`search`, `find`, optional `findMany`, `value`,
+  `label`) shows a key by its record's name: found once each, six at a
+  time, kept for every page, and used by *Copy*, the CSV, and a plain
+  array's search and sort. `edit: "ref"` (and `create: "ref"`) picks one
+  in a `Combobox` over `search`. A paste, *Set* and the new row look a
+  name up and take the one record with exactly that name; none or more
+  than one is refused. `cell(row, column, text)` gets the name.
+  `make:resource` writes `ref` for a parent with a resource, so its lists
+  show names, and `edit: "ref"` with `--inline`.
+
+- **A filter by a related record** (`@elyra/ui`, `rata make:resource`,
+  RFC 0083). A `ref` column's `filter: "ref"`: its panel searches the
+  records and lists the chosen, each with a way out; the chip names them
+  ("Customer: Acme Ltd, Globex"). `query.filters[key]` is their keys, the
+  shape of an options filter's, so a command's `filter_options` and
+  Laravel's `elyraList` `'options'` take it unchanged. `make:resource`
+  filters a parent with a resource so: `Option<Vec<key>>` in the
+  command's filters, `'options'` in the controller's hint.
+
 - **One write for many rows** (`@elyra/ui`, `rata make:resource`, RFC
   0084). A table's `onsetmany(ids, values)` sets a column for many
   selected rows in one call for 500 keys at a time (from *Set* and
@@ -158,6 +178,7 @@ of it.
   just made. `creatable`, `newRow`, `newLabel`. `make:resource --inline`
   types the first column in the new row and writes `oncreate` and
   `ondelete` through `{plural}_store` and `{plural}_destroy`.
+
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC

@@ -329,6 +329,8 @@ pub(crate) fn render_index(
                     Some(Filter::Text) => ", filter: \"text\"".to_string(),
                     Some(Filter::Dates) => ", filter: \"dates\"".to_string(),
                     Some(Filter::Range) => ", filter: \"range\"".to_string(),
+                    // By the parent's `ref` (RFC 0083).
+                    Some(Filter::Keys) => ", filter: \"ref\"".to_string(),
                     Some(Filter::Flag) => format!(
                         ", filter: {{ options: [[true, {}], [false, {}]] }}",
                         l.js("yes", "Yes"),
@@ -347,8 +349,22 @@ pub(crate) fn render_index(
                 // `--inline`: the rest are edited where they are (RFC 0078);
                 // the first opens the record. A column named other than its
                 // field isn't, as the row and the input disagree on its key.
+                // A parent with its own resource: shown by its name, and
+                // picked by searching its list (RFC 0082).
+                let reference = match parent(f) {
+                    Some((view, ppk)) => format!(
+                        ", ref: {{ search: (search) => api.{0}_index({{ search, per_page: 20 }}), find: (id) => api.{0}_show(id), value: \"{ppk}\", label: \"{1}\" }}",
+                        view.plural, view.label
+                    ),
+                    None => String::new(),
+                };
+                let kind = if parent(f).is_some() {
+                    Some("ref")
+                } else {
+                    f.edit()
+                };
                 // The first is typed in a new row's cell (RFC 0081).
-                let edit = match f.edit() {
+                let edit = match kind {
                     Some(kind) if inline && i > 0 && f.column == f.name => {
                         format!(", edit: \"{kind}\"")
                     }
@@ -358,7 +374,7 @@ pub(crate) fn render_index(
                     _ => String::new(),
                 };
                 format!(
-                    "    {{ key: \"{}\", label: {label}{pin}{filter}{edit} }},\n",
+                    "    {{ key: \"{}\", label: {label}{pin}{filter}{reference}{edit} }},\n",
                     f.column
                 )
             })
@@ -370,7 +386,12 @@ pub(crate) fn render_index(
     } else {
         let mut out = String::new();
         for (i, f) in shown.iter().enumerate() {
-            let value = display(f, "row", l);
+            // A parent's name, as the table found it (RFC 0082).
+            let value = if parent(f).is_some() {
+                "{text}".to_string()
+            } else {
+                display(f, "row", l)
+            };
             let value = if i == 0 { link(&value) } else { value };
             let keyword = if i == 0 { "#if" } else { ":else if" };
             out.push_str(&format!(
@@ -448,7 +469,7 @@ pub(crate) fn render_index(
     preview={{(row) => `/{p}/${{row.{pk}}}`}}
 {inline_props}    labels={{{{ search: {search_ph}, failed: {failed}, total: {total}, previous: {previous}, next: {next}, page: {page_label}, resize: {resize} }}}}
   >
-    {{#snippet cell(row, col)}}
+    {{#snippet cell({cell_params})}}
 {cells}    {{/snippet}}
     {{#snippet empty()}}
       <Empty title={{query.search ? {no_match} : {empty}}} />
@@ -492,6 +513,11 @@ pub(crate) fn render_index(
         offline_script = offline.script,
         offline_markup = offline.markup,
         offline_css = offline.css,
+        cell_params = if shown.iter().any(|f| parent(f).is_some()) {
+            "row, col, text"
+        } else {
+            "row, col"
+        },
         remove_catch = offline.remove_catch,
         inline_script = if inline { inline_script(m, n, backend.is_some()) } else { String::new() },
         inline_props = match (inline, gate) {
@@ -1942,6 +1968,30 @@ mod tests {
             ),
             "{form}"
         );
+        // The list shows its name, and with --inline picks it by searching (RFC 0082).
+        let list = view("Index.svelte");
+        for needle in [
+            "{ key: \"team_id\", label: \"Team id\", filter: \"ref\", groupable: true, ref: { search: (search) => api.teams_index({ search, per_page: 20 }), find: (id) => api.teams_show(id), value: \"id\", label: \"name\" } },",
+            "{#snippet cell(row, col, text)}",
+            "{:else if col.key === \"team_id\"}{text}\n",
+        ] {
+            assert!(list.contains(needle), "missing {needle:?} in:\n{list}");
+        }
+        let (inline, _) = render_with(
+            &invoice_with_team(true),
+            &names("Invoice"),
+            "../../bindings",
+            false,
+            None,
+            false,
+            false,
+            true,
+        );
+        let inline = &inline.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
+        assert!(
+            inline.contains("label: \"name\" }, edit: \"ref\" },"),
+            "{inline}"
+        );
         let show = view("Show.svelte");
         for needle in [
             "import { href, navigate, toast } from \"@elyra/runtime\";",
@@ -1973,6 +2023,8 @@ mod tests {
             !form.contains("Combobox") && !form.contains("parents"),
             "{form}"
         );
+        let list = view("Index.svelte");
+        assert!(!list.contains("ref:") && !list.contains("{text}"), "{list}");
         let show = view("Show.svelte");
         assert!(
             !show.contains("names") && !show.contains("href, "),

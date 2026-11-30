@@ -72,6 +72,8 @@ pub(crate) enum Filter {
     Range,
     /// Yes, no, or both.
     Flag,
+    /// One of these parents, by their keys (RFC 0083).
+    Keys,
 }
 
 /// What a Laravel controller's `index` answers a `--backend` list with
@@ -100,7 +102,7 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
                 Filter::Text => "text",
                 Filter::Dates => "dates",
                 Filter::Range => "range",
-                Filter::Flag => "options",
+                Filter::Flag | Filter::Keys => "options",
             };
             format!("'{}' => '{kind}'", f.column)
         })
@@ -167,11 +169,18 @@ pub(crate) fn filters_parts(m: &ModelInfo, ty: &str, from: &str) -> Option<Filte
         .iter()
         .map(|(f, kind)| {
             let ty = match kind {
-                Filter::Text => "String",
-                Filter::Dates => "Dates",
-                Filter::Range if f.kind == Kind::Float => "Range<f64>",
-                Filter::Range => "Range<i64>",
-                Filter::Flag => "Vec<bool>",
+                Filter::Text => "String".to_string(),
+                Filter::Dates => "Dates".to_string(),
+                Filter::Range if f.kind == Kind::Float => "Range<f64>".to_string(),
+                Filter::Range => "Range<i64>".to_string(),
+                Filter::Flag => "Vec<bool>".to_string(),
+                // The parents' keys, as the field holds one.
+                Filter::Keys => format!(
+                    "Vec<{}>",
+                    f.ty.strip_prefix("Option<")
+                        .and_then(|t| t.strip_suffix('>'))
+                        .unwrap_or(&f.ty)
+                ),
             };
             let rename = if f.column != f.name {
                 format!("    #[serde(rename = \"{}\")]\n", f.column)
@@ -199,6 +208,12 @@ impl Field {
     /// whose values the list doesn't show as such.
     pub(crate) fn filter(&self) -> Option<Filter> {
         match (self.kind, self.format) {
+            // A parent with its own resource: picked by searching it (RFC 0083).
+            (_, Format::Reference)
+                if self.references.as_ref().is_some_and(|r| r.view.is_some()) =>
+            {
+                Some(Filter::Keys)
+            }
             (_, Format::File | Format::Reference) => None,
             (Kind::Text, Format::Date) => Some(Filter::Dates),
             (Kind::Text, _) => Some(Filter::Text),
@@ -1090,7 +1105,7 @@ fn render_commands(m: &ModelInfo, n: &Names, abilities: bool) -> String {
                         Filter::Text => "filter_text",
                         Filter::Dates => "filter_dates",
                         Filter::Range => "filter_range",
-                        Filter::Flag => "filter_options",
+                        Filter::Flag | Filter::Keys => "filter_options",
                     };
                     format!("        .{how}(\"{}\", filters.{})", f.column, f.name)
                 })
@@ -2800,6 +2815,55 @@ pub struct Customer {
         ] {
             assert!(src.contains(needle), "missing {needle:?} in:\n{src}");
         }
+    }
+
+    #[test]
+    fn a_parent_with_a_resource_is_filtered_by_its_keys() {
+        // RFC 0083: picked by searching it, sent as its keys, applied as options.
+        let mut m = customer();
+        m.editable.push(Field {
+            name: "team_id".into(),
+            column: "team_id".into(),
+            kind: Kind::Int,
+            nullable: true,
+            ty: "Option<i64>".into(),
+            format: Format::Reference,
+            unique: false,
+            index: false,
+            default: None,
+            references: Some(Reference {
+                model: "Team".into(),
+                module: "crate::resources::team".into(),
+                table: "teams".into(),
+                pk: "id".into(),
+                mirror: None,
+                view: Some(ParentView {
+                    plural: "teams".into(),
+                    label: "name".into(),
+                }),
+            }),
+        });
+        let src = render_commands(&m, &names("Customer"), true);
+        for needle in [
+            "    pub team_id: Option<Vec<i64>>,\n",
+            "        .filter_options(\"team_id\", filters.team_id)",
+        ] {
+            assert!(src.contains(needle), "missing {needle:?} in:\n{src}");
+        }
+        assert!(
+            elyra_list_hint(&m).contains("'team_id' => 'options'"),
+            "{}",
+            elyra_list_hint(&m)
+        );
+        // Without a resource to search, a parent isn't filtered.
+        m.editable
+            .last_mut()
+            .unwrap()
+            .references
+            .as_mut()
+            .unwrap()
+            .view = None;
+        assert!(!render_commands(&m, &names("Customer"), true).contains("team_id: Option<Vec"));
     }
 
     #[test]
