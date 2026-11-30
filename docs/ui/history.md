@@ -82,6 +82,7 @@ With `onputback`, a change can be put back ([RFC 0091](../proposals/0091-a-value
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes: the record, so a write shows at once. |
 | `onputback` | `(line: Line, fields: string[]) => Promise<PutBack>` | — | Puts a line's fields back: `{p}_put_back(id, line.id, fields)`. Without it, no *Put back*. |
 | `onputbackbatch` | `(line: Line) => Promise<PutBackMany>` | — | Puts a batch's rows back: `{p}_put_back_batch(line.batch)`. |
+| `comments` | `Comment[]` | `[]` | The record's comments, put among the changes by time ([Comments](comments.md)). |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 
