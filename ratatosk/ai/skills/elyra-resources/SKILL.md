@@ -27,7 +27,9 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   changed. `--inline` (with `--view`) makes the list's cells edited where
   they are, through the update command (`oneditrow`, once a row, so a
   pasted block, a fill and an undo work too), and gives the list a new
-  row at its end through the store command. `--dry-run` shows the files, `--force` regenerates (do
+  row at its end through the store command. `--history` keeps each
+  record's history (`{plural}_history` and a *History* card on the
+  detail view, RFC 0089). `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata
   prints missing lines and never edits `Cargo.toml` or `main.rs`.

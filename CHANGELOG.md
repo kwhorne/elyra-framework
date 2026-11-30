@@ -9,6 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **A record's history** (`elyra-db`, `@elyra/ui`, `rata make:resource`,
+  the Laravel package, RFC 0089). `#[model(history)]` keeps who changed
+  what, and when: each create, update, delete and restore through the
+  model layer a line in `_elyra_history` with the command's signed-in
+  user and each changed field `[before, after]`; a query's many-row
+  write gives its rows' lines one `batch`. `#[model(no_history)]` leaves
+  a field out; `history::lines` reads a record's, `history::prune` takes
+  the old away. `<History of fields refs watch>` shows them newest
+  first, a batch as "with 339 others", *Show more* for the next page.
+  `make:resource --history` writes the attribute, `{plural}_history` and
+  a *History* card on the detail view. Over Laravel, `use ElyraHistory;`
+  on a model, `ElyraBackend::history()`, `Route::elyraHistory([...])` and
+  `php artisan elyra:history:prune`; `elyraUpdateMany`,
+  `elyraDestroyMany` and `elyraRestoreMany` batch their rows' lines.
+  Tested against a real Laravel app in CI.
+
 ## [0.66.0] — 2026-11-30
 
 **Lists that change in bulk.** A `Table` sets one column for thousands of

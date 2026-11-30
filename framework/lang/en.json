@@ -228,6 +228,24 @@
       "print": "Print…",
       "shortcuts": "Keyboard Shortcuts"
     },
+    "history": {
+      "history": "History",
+      "created": ":name created it",
+      "updated": ":name changed it",
+      "deleted": ":name deleted it",
+      "restored": ":name restored it",
+      "changedFrom": ":field from :before to :after",
+      "set": ":field set to :value",
+      "emptied": ":field emptied",
+      "batch": "{1} with 1 other|[2,*] with :count others",
+      "theApp": "The app",
+      "showMore": "Show more",
+      "noHistory": "No changes yet",
+      "empty": "(empty)",
+      "yes": "Yes",
+      "no": "No",
+      "loading": "Loading the history"
+    },
     "microphone": {
       "button": "Dictate",
       "recording": "Recording",

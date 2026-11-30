@@ -263,6 +263,29 @@ rata make:resource Invoice --generate customer:string amount:float due:date paid
   over a backend, `trashed` sent to `elyraList` and `POST
   /api/{plural}/restore`, answered by `elyraRestoreMany`.
 
+### A record's history
+
+`--history` keeps who changed what, and when ([RFC 0089](proposals/0089-a-records-history.md)):
+
+```sh
+rata make:resource Invoice --generate number:string status:string amount:float --history
+```
+
+- The model gets `history` ([history](models.md#history)): each create,
+  update, delete and restore a line, a set of many rows' lines under one
+  batch.
+- `{plural}_history(id, before)` reads a record's lines, newest first, 25
+  at a time, with the `view` ability.
+- The detail view has a *History* card under the fields:
+  [`<History>`](ui/history.md) with the form's labels, read again when the
+  record is written.
+- Over a backend, `{plural}_history` is `GET /api/{plural}/{id}/history`,
+  and rata prints the Laravel side: `use ElyraHistory;` on the model,
+  `ElyraBackend::history()` and `Route::elyraHistory()`
+  ([a record's history](backend.md#a-records-history)).
+- On a model you already have, add `history` to its `#[model(...)]`
+  yourself; rata says so.
+
 ## On a model you already have
 
 ```bash

@@ -367,6 +367,8 @@ pub(crate) struct ModelInfo {
     pub(crate) pk: String,
     pub(crate) timestamps: bool,
     pub(crate) soft_deletes: bool,
+    /// `#[model(history)]` (RFC 0089), or `--history`: each write kept.
+    pub(crate) history: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -391,10 +393,12 @@ struct Options {
     presence: bool,
     /// `--inline`: the list's cells are edited where they are (RFC 0078).
     inline: bool,
+    /// `--history`: each write kept, and shown on the detail view (RFC 0089).
+    history: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -407,6 +411,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         backend: None,
         presence: false,
         inline: false,
+        history: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -428,6 +433,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--presence" => opts.presence = true,
             "--inline" => opts.inline = true,
+            "--history" => opts.history = true,
             // Everything: the model and its migration, and the views.
             "--generate" => {
                 opts.generate = true;
@@ -572,6 +578,7 @@ fn model_info(item: &syn::ItemStruct, module: String) -> Result<ModelInfo, Strin
     let mut table = name.to_lowercase();
     let mut timestamps = false;
     let mut soft_deletes = false;
+    let mut history = false;
     for attr in item.attrs.iter().filter(|a| a.path().is_ident("model")) {
         let _ = attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("table") {
@@ -581,6 +588,8 @@ fn model_info(item: &syn::ItemStruct, module: String) -> Result<ModelInfo, Strin
                 timestamps = true;
             } else if meta.path.is_ident("soft_deletes") {
                 soft_deletes = true;
+            } else if meta.path.is_ident("history") {
+                history = true;
             } else if meta.input.peek(syn::Token![=]) {
                 let _: syn::Expr = meta.value()?.parse()?;
             } else if meta.input.peek(syn::token::Paren) {
@@ -677,6 +686,7 @@ fn model_info(item: &syn::ItemStruct, module: String) -> Result<ModelInfo, Strin
         pk,
         timestamps,
         soft_deletes,
+        history,
         editable,
         columns,
         generated: false,
@@ -1057,7 +1067,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{downloads}    ]
+{restore_many_command}{history_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1069,6 +1079,11 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
 }}
 "#,
         ty = n.ty,
+        history_command = if m.history {
+            format!("        {}_history,\n", n.plural)
+        } else {
+            String::new()
+        },
         restore_many_command = if m.soft_deletes {
             format!("        {}_restore_many,\n", n.plural)
         } else {
@@ -1479,7 +1494,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     }}
     Ok({ty}DestroyMany {{ deleted, failed }})
 }}
-{restore_many}
+{restore_many}{history}
 async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     {ty}::find(db, id)
         .await?
@@ -1512,6 +1527,22 @@ async fn find(db: &Database, id: i64) -> Result<{ty}> {{
              _ => rows,\n    };\n"
         } else {
             ""
+        },
+        history = if m.history {
+            format!(
+                r#"
+/// The {human}'s history (RFC 0089): who changed what, and when, newest
+/// first, 25 at a time; `before` is the last line's `id` for the next page.
+{can}
+pub async fn {p}_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<elyra::db::history::Line>> {{
+    let db = ctx.get::<Database>();
+    Ok(elyra::db::history::lines(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), before, 25).await?)
+}}
+"#,
+                can = attr("view", true, None)
+            )
+        } else {
+            String::new()
         },
         restore_many = if m.soft_deletes {
             render_restore_many(m, n, &attr("update", false, None))
@@ -2340,6 +2371,22 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
         refuse_generated(&src, &model)?;
         model
     };
+    // `--history` (RFC 0089): a generated model gets the attribute; one of
+    // yours is told to add it, and the resource is built as if it had it.
+    let model = if opts.history && !model.history {
+        if !opts.generate {
+            println!(
+                "Add `history` to `{}`'s #[model(...)] so its writes are kept (RFC 0089).",
+                model.name
+            );
+        }
+        ModelInfo {
+            history: true,
+            ..model
+        }
+    } else {
+        model
+    };
 
     let manifest = std::fs::read_to_string(cfg.root.join("Cargo.toml"))
         .map_err(|e| format!("Cargo.toml: {e}"))?;
@@ -2503,7 +2550,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
 
     let p = &n.plural;
     println!(
-        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}",
+        "\nCommands: {p}_index, {p}_show, {p}_store, {p}_update, {p}_update_many, {p}_destroy, {p}_destroy_many{}{}",
+        if model.history {
+            format!(", {p}_history")
+        } else {
+            String::new()
+        },
         if opts.abilities {
             format!(" — gated by {p}.view/create/update/delete")
         } else {
@@ -2529,6 +2581,17 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             elyra_list_hint(&model),
             update_many_hint(&model)
         );
+        if model.history {
+            // A record's history, kept by the package (RFC 0089).
+            println!(
+                "\nEach {human}'s history (RFC 0089): `use ElyraHistory;` on the {ty} model,\n\
+                 `ElyraBackend::history()` in a service provider's `boot` (then `php artisan migrate`),\n\
+                 and `Route::elyraHistory(['{route}' => {ty}::class])` inside `auth:sanctum`,\n\
+                 each record checked with its `view` policy.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
         if views.is_some() {
             // The list's saved views, kept on the server (RFC 0076).
             println!(
@@ -3071,6 +3134,43 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_resource_with_history_shows_it() {
+        // RFC 0089: the flag, the command, the registration, the card.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(
+            parse_args(&args(&["Customer", "--view", "--history"]))
+                .unwrap()
+                .history
+        );
+        let m = ModelInfo {
+            history: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let src = render_commands(&m, &n, true);
+        assert!(
+            src.contains("pub async fn customers_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<elyra::db::history::Line>> {"),
+            "{src}"
+        );
+        assert!(src.contains("elyra::db::history::lines(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), before, 25)"), "{src}");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains(".get(format!(\"{PATH}/{id}/history\"))"),
+            "{backend}"
+        );
+        let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(show.contains("<History of={(before) => api.customers_history(id, before)} watch={record} fields={{ name: \"Name\""), "{show}");
+        assert!(
+            show.contains("import { Button, Callout, Card, History, Spinner }"),
+            "{show}"
+        );
+        // Without it, none of that.
+        let plain = render_commands(&customer(), &n, true);
+        assert!(!plain.contains("_history"), "{plain}");
+    }
+
+    #[test]
     fn the_list_filters_by_typed_fields() {
         let src = render_commands(&customer(), &names("Customer"), true);
         for needle in [
@@ -3161,6 +3261,7 @@ pub struct Customer {
             pk: "id".into(),
             timestamps: true,
             soft_deletes: false,
+            history: false,
             editable: fields,
             columns: vec![],
             generated: true,

@@ -522,7 +522,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: the trash, soft-deleted rows seen and restored, and a delete
   undone ([RFC 0088](proposals/0088-the-trash.md), done in v0.66.0).
   Next: a record's history, who changed what and when, a set's rows
-  as one batch ([RFC 0089](proposals/0089-a-records-history.md), accepted).
+  as one batch ([RFC 0089](proposals/0089-a-records-history.md), done for v0.67.0).
   Next: the app's activity, every record's history in one place, by
   who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), accepted).
   Next: a value put back from the history, a line's or a batch's, only

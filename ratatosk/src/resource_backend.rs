@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -396,6 +396,32 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
             "    /// The trash (RFC 0088): `\"with\"` the deleted rows too, `\"only\"` them;\n    /// `elyraList` takes it with `'trashed' => true`.\n    pub trashed: Option<String>,\n"
         } else {
             ""
+        },
+        history = if m.history {
+            format!(
+                r#"/// The {human}'s history (RFC 0089): `GET {{PATH}}/{{id}}/history`, kept
+/// by the package's `ElyraHistory`, newest first; `before` for the next page.
+{can}
+pub async fn {p}_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<elyra::db::history::Line>> {{
+    #[derive(Serialize)]
+    struct Before {{
+        before: Option<i64>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/history"))
+        .query(&Before {{ before }})
+        .json()
+        .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", true, None),
+            )
+        } else {
+            String::new()
         },
         restore_many = if m.soft_deletes {
             format!(

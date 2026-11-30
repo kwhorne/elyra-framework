@@ -116,6 +116,16 @@ policies (`403`), and never answer an error with `200`.
   `elyra_views` table). A user's own views of a list, on every machine, and
   the shared ones; sharing needs the ability `elyra.views.share`. The
   desktop turns it on with `Backend::new(url).views()`.
+- A record's history (RFC 0089): `use \Elyra\Backend\Concerns\ElyraHistory;`
+  on the model (`$historyHidden` for fields left out besides `$hidden`),
+  `\Elyra\Backend\ElyraBackend::history()` in a provider's `boot` (the
+  `elyra_history` table), and `Route::elyraHistory(['invoices' =>
+  Invoice::class])` inside `auth:sanctum`: `GET /invoices/{id}/history`,
+  after the `view` policy. Each create, update, delete and restore is a
+  line by the signed-in user; `elyraUpdateMany`, `elyraDestroyMany` and
+  `elyraRestoreMany` put their rows' lines under one batch.
+  `php artisan elyra:history:prune --days=365` for an app that mustn't
+  keep it forever. Don't write an observer that logs changes.
 - One record: the model, or an API Resource (`{ data: … }`).
 - Timestamps as Laravel serializes them (ISO 8601).
 
