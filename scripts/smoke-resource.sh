@@ -55,7 +55,10 @@ p.write_text(s)
 PY
 
 step "generate Team and Customer"
-"$rata" make:resource Team --generate "${TEAM[@]}"
+# A team's writes are kept (RFC 0089, --history).
+"$rata" make:resource Team --history --generate "${TEAM[@]}"
+grep -q 'timestamps, history)\]' src/resources/team/model.rs || fail "the team's model doesn't keep its history"
+grep -q 'pub async fn teams_history' src/resources/team/commands.rs || fail "no teams_history command"
 "$rata" make:resource Customer --generate "${CUSTOMER[@]}" | tee out.txt
 grep -q 'mod resources;' out.txt || fail "no wiring hint for main.rs"
 if "$rata" make:resource Customer --generate name:string >out.txt 2>&1; then
@@ -120,7 +123,7 @@ if "$rata" make:resource Note --generate 'doc:file' >out.txt 2>&1; then
   fail "a file field was accepted without --backend"
 fi
 grep -q 'use it with `--backend' out.txt || fail "no reason for refusing the file field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --inline --generate number:string total:float \
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --generate number:string total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"

@@ -190,6 +190,7 @@ pub(crate) fn model_from_fields(
         pk: "id".into(),
         timestamps: true,
         soft_deletes: false,
+        history: false,
         editable,
         columns,
         generated: true,
@@ -236,6 +237,10 @@ fn factory_value(f: &Field, human: &str) -> Option<String> {
 pub(crate) fn render_model(m: &ModelInfo, n: &Names) -> String {
     let ty = &n.ty;
     let mut attrs = format!("table = \"{}\", timestamps", m.table);
+    if m.history {
+        // Each write kept (RFC 0089).
+        attrs.push_str(", history");
+    }
     let mut uses = String::new();
     for f in &m.editable {
         if let Some(r) = &f.references {
