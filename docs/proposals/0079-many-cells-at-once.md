@@ -1,6 +1,6 @@
 # RFC 0079 — Many cells at once: a block pasted, filled down and undone
 
-**Status:** proposed (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0078](0078-editing-in-the-table.md), [RFC 0066](0066-taking-a-table-out.md) and [RFC 0039](0039-optimistic-writes.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -248,6 +248,21 @@ row is one update, validated once. Nothing else changes.
    columns of different kinds is rarely what's meant. Setting a column
    for the rows selected (every match, RFC 0077, across pages) is the
    next step after this one, and would use this write of many.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **A paste is all of it or none of it.** A value that doesn't read
+   writes nothing, and the cursor goes to the first such cell with the
+   message.
+2. **A cell changed since isn't undone.** It's left, and counted.
+3. **The history stays while the table is there**, through a change of
+   page, sort or filters. Rows not in the table now are left and counted.
+4. **`oneditrow(row, values)`, one write per row**, with progress,
+   *Cancel*, and a failure that is the row's own.
+5. **Fill right and a value for every selected row come later**, the
+   second on this write of many.
 
 ## Not in this RFC
 
