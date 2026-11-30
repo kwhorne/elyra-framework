@@ -80,7 +80,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   `ValidationError` as it is: a field's message shows on its cell. The
   user can then paste a block from a spreadsheet, fill down (⌘D) and
   undo (⌘Z): the table does it, one `oneditrow` call per row; don't
-  write your own paste or undo for a table.
+  write your own paste or undo for a table. With `select` too, the
+  selection bar's *Set* gives every selected row a column's value (every
+  match included); don't write a `bulk` action that sets one field.
   `group="customer"` (or the user's, from a `groupable` column's header
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each

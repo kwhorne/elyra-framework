@@ -48,6 +48,11 @@
   values)` writes a row's changes in one call; without it, `onedit` a cell
   at a time. Four rows at once, with progress and Cancel past 20.
 
+  A value for the selected rows (RFC 0080): with `select`, the selection
+  bar's Set menu takes an editable column and its value for every selected
+  row, asked first when some aren't on the page; ⌘Enter in a selected
+  row's editor does it from the cell. One step for ⌘Z, off the page too.
+
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
   `csv()`, `copy(rows?)`, `save()`. Numbers go plain, in the locale's
@@ -787,7 +792,7 @@
       byRow.get(k).values[col.key] = value;
     }
     const list = [...byRow.values()];
-    const step = { cells: [], failures: [], total: list.length, cancelled: false };
+    const step = { cells: [], failures: [], total: list.length, cancelled: false, rows: new Map() };
     if (list.length === 0) return step;
     const stop = { stopped: false };
     const shown = list.length > SHOWN_FROM;
@@ -803,6 +808,8 @@
         const { written, error } = await writeRow(row, values);
         const rowKey = String(keyOf(row));
         for (const k of written) step.cells.push({ row: rowKey, col: k, before: row[k] ?? null, after: values[k] });
+        // The row as written, for an undo that reaches off the page (RFC 0080).
+        if (written.length) step.rows.set(rowKey, { ...row, ...Object.fromEntries(written.map((k) => [k, values[k]])) });
         if (error) step.failures.push({ row: rowKey, keys: Object.keys(values).filter((k) => !written.includes(k)), error });
         done++;
         if (shown && writingMany?.stop === stop) writingMany = { ...writingMany, done };
@@ -822,9 +829,15 @@
     if (writingMany) writingMany.stop.stopped = true;
   }
 
-  /** The user's change, written: a step to undo, and its failures marked on their cells. */
-  async function change(changes) {
+  /**
+   * The user's change, written: a step to undo, and its failures marked on
+   * their cells. `reach`: a set of the selection, whose undo reaches the
+   * rows off the page (RFC 0080).
+   */
+  async function change(changes, { reach = false } = {}) {
     const step = await writeMany(changes);
+    step.reach = reach;
+    keepWritten(step);
     if (step.cells.length) {
       undos = withStep(undos, step);
       redos = [];
@@ -958,8 +971,7 @@
       if (read === undefined) {
         corner = null;
         await focusCell(keys[r], col.key);
-        const why = { number: words.notANumber, date: words.notADate, boolean: words.notYesNo }[kind] ?? words.notAnOption;
-        const message = words.pasteRefused(rowName(row), col.label, why);
+        const message = words.pasteRefused(rowName(row), col.label, whyNot(kind));
         announced = message;
         toast(message, { variant: "danger" });
         return;
@@ -1033,15 +1045,25 @@
     if (back) undos = undos.slice(0, -1);
     else redos = redos.slice(0, -1);
     const byKey = new Map(data.map((r) => [keyText(r), r]));
-    const shownOf = (rowKey, colKey) => (byKey.has(rowKey) ? { value: byKey.get(rowKey)[colKey] } : null);
+    // A set of the selection (RFC 0080) reaches past the page: a plain
+    // array's rows as they are now, else as the set wrote them, with
+    // nothing newer to compare with.
+    const whole = step.reach && sorted ? new Map(sorted.map((r) => [keyText(r), r])) : null;
+    const rowOf = (k) => byKey.get(k) ?? whole?.get(k) ?? (step.reach ? step.rows?.get(k) : undefined) ?? null;
+    const shownOf = (rowKey, colKey) => {
+      const row = rowOf(rowKey);
+      return row ? { value: row[colKey] } : null;
+    };
     const { back: cells, left } = undoing(step, shownOf, same);
     const changes = cells.flatMap(({ row: rowKey, col: colKey, value }) => {
-      const row = byKey.get(rowKey);
+      const row = rowOf(rowKey);
       const col = appCols.find((c) => c.key === colKey);
       return row && col ? [{ row, col, value }] : [];
     });
     if (changes.length) await showStep(changes);
     const wrote = await writeMany(changes);
+    wrote.reach = step.reach;
+    keepWritten(wrote);
     if (wrote.cells.length) {
       if (back) redos = withStep(redos, wrote);
       else undos = withStep(undos, wrote);
@@ -1066,6 +1088,123 @@
     const c1 = Math.max(...spots.map((p) => p.c));
     corner = r0 === r1 && c0 === c1 ? null : { row: keys[r1], col: cols[c1].key };
     await focusCell(keys[r0], cols[c0].key);
+  }
+
+  /** Why a value doesn't read, by its column's kind. */
+  const whyNot = (kind) => ({ number: words.notANumber, date: words.notADate, boolean: words.notYesNo })[kind] ?? words.notAnOption;
+
+  // --- A value for the selected rows (RFC 0080) ---
+
+  /** The kept rows of the selection follow what was written, so Copy and the foot's Selected line do. */
+  function keepWritten(step) {
+    if (!step.cells.length || keptRows.size === 0) return;
+    const keys = new Map([...keptRows.keys()].map((k) => [String(k), k]));
+    let next = null;
+    for (const c of step.cells) {
+      const k = keys.get(c.row);
+      if (k === undefined) continue;
+      next ??= new Map(keptRows);
+      next.set(k, { ...next.get(k), [c.col]: c.after });
+    }
+    if (next) keptRows = next;
+  }
+
+  /** Whether a row is selected. */
+  const isSelected = (row) => selecting && chosen.has(keyOf(row));
+
+  /** The columns the selection may be set in: each with `edit`, shown or not, that a selected row may change. */
+  const settable = $derived.by(() => {
+    if (!gridMode || !selecting || selected.length === 0) return [];
+    const list = selectedRows();
+    return appCols.filter((col) => editKind(col) && list.some((row) => canEdit(row, col)));
+  });
+
+  /** The *Set* panel, while it's open: `{ col, text, error }`. */
+  let setting = $state(null);
+  const settingCol = $derived(setting ? (appCols.find((c) => c.key === setting.col) ?? null) : null);
+  function openSet(col) {
+    setting = { col: col.key, text: editKind(col) === "boolean" ? true : "", error: null };
+  }
+  // The panel goes with the selection.
+  $effect(() => {
+    if (selected.length === 0) untrack(() => (setting = null));
+  });
+
+  /** A value as the user reads it: an option's label, yes or no, "(empty)". */
+  function valueText(col, value) {
+    if (value === null || value === undefined || value === "") return words.emptyValue;
+    const kind = editKind(col);
+    if (kind === "boolean") return value ? words.yes : words.no;
+    if (kind === "options") return String(editOptions(col).find(([v]) => String(v) === String(value))?.[1] ?? value);
+    return String(value);
+  }
+
+  /** The panel's *Set for n rows*: its value read, then set. */
+  async function submitSet() {
+    const col = settingCol;
+    if (!col) return;
+    const kind = editKind(col);
+    const value = valueOf(kind, setting.text, col);
+    if (value === undefined) {
+      setting = { ...setting, error: whyNot(kind) };
+      return;
+    }
+    if (await setSelected(col, value)) setting = null;
+  }
+  function onSetKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setting = null;
+    } else if (event.key === "Enter" && !event.isComposing && event.target instanceof HTMLInputElement) {
+      event.preventDefault();
+      void submitSet();
+    }
+  }
+
+  /**
+   * `value` in `col` for every selected row the table has, through the
+   * write of many, as one step. Asked first when some aren't on the page.
+   * False if the user said no.
+   */
+  async function setSelected(col, value) {
+    const list = selectedRows();
+    const missing = Math.max(0, selected.length - list.length);
+    const here = new Set(data.map(keyText));
+    const off = list.filter((r) => !here.has(keyText(r))).length;
+    if (off > 0) {
+      const ok = await confirm(words.setConfirm(col.label, valueText(col, value), list.length, off), { confirmLabel: words.set, cancelLabel: words.cancel });
+      if (!ok) return false;
+    }
+    const changes = [];
+    let skipped = 0;
+    for (const row of list) {
+      if (canEdit(row, col)) changes.push({ row, col, value });
+      else skipped++;
+    }
+    const step = await change(changes, { reach: true });
+    const done = changes.length - step.failures.length;
+    const left = sentence(skipped ? words.cantChange(skipped) : "", missing ? words.notLoaded(missing) : "");
+    announced = sentence(words.setDone(col.label, done), left);
+    if (!step.failures.length) toast(announced, { variant: left ? "default" : "success" });
+    return true;
+  }
+
+  /** ⌘Enter in a cell's editor on a selected row: its value for every selected row. */
+  async function commitToSelected() {
+    const e = editing;
+    const row = data.find((r) => keyText(r) === e.row);
+    const col = appCols.find((c) => c.key === e.col);
+    if (!row || !col) return;
+    const kind = editKind(col);
+    const value = valueOf(kind, e.text, col);
+    if (value === undefined) {
+      editing = { ...e, error: whyNot(kind) };
+      return;
+    }
+    editing = null;
+    await focusCell(e.row, e.col);
+    await setSelected(col, value);
   }
 
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
@@ -1156,6 +1295,12 @@
         return;
       }
     }
+    // On a selected row's boolean, ⌘Enter or ⌘Space: its new value for every selected row (RFC 0080).
+    if (here && kind === "boolean" && (k === " " || k === "Enter") && (event.metaKey || event.ctrlKey) && isSelected(row) && selected.length > 1) {
+      event.preventDefault();
+      void setSelected(col, !row[col.key]);
+      return;
+    }
     if (here && kind === "boolean" && k === " ") {
       event.preventDefault();
       void write(row, col, !row[col.key]);
@@ -1167,6 +1312,15 @@
   /** The editor's keys: Enter saves and goes down, Tab across, Esc leaves it. */
   function onEditorKey(event) {
     if (event.isComposing) return;
+    // ⌘Enter on a selected row: the value for every selected row (RFC 0080).
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && editing) {
+      const row = data.find((r) => keyText(r) === editing.row);
+      if (row && isSelected(row) && selected.length > 1) {
+        event.preventDefault();
+        void commitToSelected();
+        return;
+      }
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       void commit("down");
@@ -1186,6 +1340,11 @@
     const cell = event.currentTarget.closest("td");
     if (event.relatedTarget instanceof Node && cell?.contains(event.relatedTarget)) return;
     void commit(null, false);
+  }
+
+  /** The *Set* panel's editor takes the focus (RFC 0080). */
+  function grab(node) {
+    node.focus();
   }
 
   /** The editor takes the focus, its text selected unless it was typed over. */
@@ -2378,10 +2537,57 @@
         <Button size="sm" variant="ghost" onclick={onSelectEvery}>{words.selectEveryMatch(matchCount)}</Button>
       {/if}
       <div class="bulk-actions">
+        {#if settable.length}
+          <!-- A value for the selected rows (RFC 0080): a column, then its value. -->
+          <Dropdown label={words.set} size="sm" variant="ghost">
+            {#each settable as col (col.key)}
+              <MenuItem onclick={() => openSet(col)}>{col.label}</MenuItem>
+            {/each}
+          </Dropdown>
+        {/if}
         {@render bulk?.(selected, clear)}
         <Button size="sm" variant="ghost" onclick={clear}>{words.clear}</Button>
       </div>
     </div>
+    {#if setting && settingCol}
+      {@const kind = editKind(settingCol)}
+      {@const errorId = `${uid}-set-error`}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="set-panel" role="group" aria-label={words.setColumn(settingCol.label)} onkeydown={onSetKey}>
+        {#if kind === "boolean"}
+          <Checkbox checked={setting.text === true} onclick={(event) => (setting = { ...setting, text: event.currentTarget.checked })}>{settingCol.label}</Checkbox>
+        {:else if kind === "options"}
+          <select
+            class="cell-editor"
+            use:grab
+            value={setting.text}
+            aria-label={settingCol.label}
+            aria-invalid={setting.error ? "true" : undefined}
+            aria-errormessage={setting.error ? errorId : undefined}
+            onchange={(event) => (setting = { ...setting, text: event.currentTarget.value, error: null })}
+          >
+            <option value=""></option>
+            {#each editOptions(settingCol) as [value, text] (String(value))}<option value={String(value)}>{text}</option>{/each}
+          </select>
+        {:else}
+          <input
+            class="cell-editor"
+            class:end={settingCol.align === "end"}
+            type={kind === "date" ? "date" : "text"}
+            inputmode={kind === "number" ? "decimal" : undefined}
+            use:grab
+            value={setting.text}
+            aria-label={settingCol.label}
+            aria-invalid={setting.error ? "true" : undefined}
+            aria-errormessage={setting.error ? errorId : undefined}
+            oninput={(event) => (setting = { ...setting, text: event.currentTarget.value, error: null })}
+          />
+        {/if}
+        <Button size="sm" variant="primary" onclick={submitSet}>{words.setFor(selected.length)}</Button>
+        <Button size="sm" variant="ghost" onclick={() => (setting = null)}>{words.cancel}</Button>
+        {#if setting.error}<span class="set-error" id={errorId} role="alert">{setting.error}</span>{/if}
+      </div>
+    {/if}
   {/if}
 
   {#if !local && live.error}
@@ -2725,6 +2931,18 @@
   /* Many cells at once (RFC 0079): a range's cells, and a cell whose write failed. */
   td.in-range, tr td.in-range.pin { background: var(--elyra-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--elyra-accent) 35%, transparent); }
   td.failed { box-shadow: inset 0 0 0 2px var(--elyra-danger); }
+  /* A value for the selected rows (RFC 0080): the panel under the bar. */
+  .set-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--elyra-border);
+    background: var(--elyra-surface);
+  }
+  .set-panel .cell-editor { width: auto; min-width: 12em; }
+  .set-error { flex-basis: 100%; color: var(--elyra-danger); font-size: 0.85em; }
   .pick { width: 1%; padding-right: 0; }
   .pending {
     display: inline-block;

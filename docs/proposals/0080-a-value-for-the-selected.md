@@ -1,6 +1,6 @@
 # RFC 0080 — A value for the selected rows: one column set for all of them
 
-**Status:** accepted (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-11-30) · **Target:** 0.67.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0078](0078-editing-in-the-table.md) and [RFC 0079](0079-many-cells-at-once.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -165,6 +165,25 @@ Accepted 2026-11-30, with the open questions' recommendations:
 3. **The rows are written as the table has them**, not fetched again.
 4. **No bulk command in one call** in this RFC: a row at a time, four at
    once, with progress, *Cancel* and failures per row.
+
+## As built
+
+As designed, with these differences:
+
+- **The panel is under the selection bar**, not by the button: a group
+  with the column's editor, *Set for 12 rows* and *Cancel*, across the
+  table's width. It closes when the selection is cleared.
+- **⌘Space is Spotlight on macOS**, so a selected row's boolean also
+  takes <kbd>⌘Enter</kbd> (and <kbd>Ctrl+Space</kbd> on Windows and
+  Linux). ⌘Enter and the boolean's keys only reach the selection with
+  more than one row selected; with one, they're the cell's own keys.
+- **"Not loaded" is a live page's.** A plain array's table drops selected
+  keys it has no row for, so there every selected key has a row.
+- **Undo off the page, over a plain array,** compares with the rows as
+  they are now, as on the page: the table has all of them. Only a paged
+  list's rows off the page are written back without a comparison.
+- **The count on the button is the selection's** (*Set for 340 rows*);
+  what was written, left and not loaded is said after.
 
 ## Not in this RFC
 
