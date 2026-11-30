@@ -1,6 +1,6 @@
 # RFC 0087 — Many rows deleted: the selection's Delete, asked once, sent in chunks
 
-**Status:** proposed (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md)
+**Status:** accepted (2026-11-30) · **Target:** 0.66.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0084](0084-one-write-for-many-rows.md) and [RFC 0086](0086-many-rows-in-laravel.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -117,6 +117,15 @@ failed)`, in `words.js` and `en`/`nb`.
 3. **Undo through restore, for soft deletes?** *Recommendation:* not in
    this RFC. A restore command is its own (`{p}_restore_many`), and the
    table's history is for values, not rows.
+
+## Decisions
+
+Accepted 2026-11-30, with the open questions' recommendations:
+
+1. **Asked once**, with the count and whether the rows can be restored.
+2. **Rows that can't be deleted are counted** in the question
+   (`deletable`), and the server's `failed` says the rest.
+3. **No undo or restore** in this RFC.
 
 ## Not in this RFC
 
