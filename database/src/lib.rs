@@ -23,6 +23,7 @@ use sqlx::AnyPool;
 
 mod capture;
 pub mod cast;
+pub mod comments;
 mod error;
 pub mod factory;
 pub mod filter;
@@ -107,6 +108,8 @@ pub struct Database {
     capture: std::sync::Arc<capture::Capture>,
     /// Whether `_elyra_history` is there (RFC 0089) — shared by every clone.
     pub(crate) history_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Whether `_elyra_comments` is known to exist (RFC 0092).
+    pub(crate) comments_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Pool tuning. Defaults are explicit rather than sqlx's, because a desktop app
@@ -223,6 +226,7 @@ impl Database {
             changes,
             capture,
             history_ready: Default::default(),
+            comments_ready: Default::default(),
         }
     }
 
