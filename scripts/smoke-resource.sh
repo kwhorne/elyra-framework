@@ -58,7 +58,7 @@ PY
 step "generate Team and Customer"
 # A team's writes are kept (RFC 0089, --history).
 "$rata" make:resource Team --history --comments --generate "${TEAM[@]}"
-grep -q 'timestamps, history)\]' src/resources/team/model.rs || fail "the team's model doesn't keep its history"
+grep -q 'timestamps, history' src/resources/team/model.rs || fail "the team's model doesn't keep its history"
 grep -q 'pub async fn teams_history' src/resources/team/commands.rs || fail "no teams_history command"
 grep -q 'pub async fn teams_put_back_batch' src/resources/team/commands.rs || fail "no teams_put_back_batch command (RFC 0091)"
 grep -q 'history, comments)\]' src/resources/team/model.rs || fail "the team's model has no comments (RFC 0092)"
