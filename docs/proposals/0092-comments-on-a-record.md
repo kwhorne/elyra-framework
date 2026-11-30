@@ -88,9 +88,10 @@ This RFC gives a record its comments, beside its history:
 - **`elyra::db::comments`:** `post`, `edit`, `delete`, `list(model,
   record, before, limit)`; the author is the command's user, as the
   history's is.
-- **A mention locally** is a notification through the app's
-  `Notifier` (RFC 0008's local half), when the app has one; a
-  single-user app's mentions are just text.
+- **A mention locally** is kept and shown as one, but notifies no one:
+  a local database is one machine's, and the person mentioned isn't on
+  it. The app's own code can act on it (`CommentPosted` is dispatched,
+  with its `mentions`).
 
 ### Kept over Laravel
 
@@ -162,7 +163,8 @@ commands `{p}_comments`, `{p}_comment`, `{p}_comment_edit`,
    a record of writes, which a comment isn't.
 4. **Locally, without a server?** *Recommendation:* yes, the same API
    over `_elyra_comments`, so a local app and a Laravel one are written
-   alike; a mention notifies only when the app has a `Notifier`.
+   alike; a mention notifies only over Laravel, where the other person
+   is.
 5. **Attachments on a comment?** *Recommendation:* not in this RFC.
    RFC 0009's files are a record's; a comment's would need their own
    storage and permissions.
