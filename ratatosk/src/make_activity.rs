@@ -515,5 +515,3 @@ mod tests {
         assert!(parse_args(&["--view".into()]).is_err());
     }
 }
-
-
