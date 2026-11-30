@@ -62,10 +62,54 @@ pub struct Line {
     pub batch: Option<String>,
     /// How many rows that write changed.
     pub batch_size: Option<i64>,
+    /// The line this one put back (RFC 0091): its fields' values from before.
+    pub put_back: Option<i64>,
+}
+
+/// Who changed a field after a line, and when (RFC 0091).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Since {
+    pub by: Option<Actor>,
+    /// Unix seconds.
+    pub at: i64,
+}
+
+/// What putting a line back did (RFC 0091): the fields put back, and the
+/// ones left as they are, changed by someone since.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PutBack {
+    pub put_back: Vec<String>,
+    pub skipped: std::collections::BTreeMap<String, Since>,
+}
+
+/// What putting a batch back did (RFC 0091): how many rows, and why each
+/// other one wasn't, by its key.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PutBackMany {
+    pub put_back: i64,
+    pub failed: std::collections::BTreeMap<String, String>,
 }
 
 tokio::task_local! {
     static ACTOR: Option<Actor>;
+    /// The line the writes put back (RFC 0091).
+    static PUTTING_BACK: i64;
+    /// The batch writes one at a time share (RFC 0091), and its size.
+    static BATCH: (String, usize);
+}
+
+/// Run `fut` with its writes' lines saying they put back the line `line`.
+pub async fn putting_back<F: Future>(line: i64, fut: F) -> F::Output {
+    PUTTING_BACK.scope(line, fut).await
+}
+
+/// Run `fut` with its writes' lines under one new batch of `size` rows, for
+/// a many-row write made one row at a time.
+pub async fn batched<F: Future>(size: usize, fut: F) -> F::Output {
+    BATCH.scope((new_batch(), size), fut).await
 }
 
 /// Run `fut` with `actor` as who its writes are by. The framework wraps each
@@ -155,6 +199,7 @@ async fn ensure(db: &Database) -> Result<()> {
             t.text("changes");
             t.string("batch").nullable();
             t.big_integer("batch_size").nullable();
+            t.big_integer("put_back").nullable();
             t.index_on(&["model", "record"]);
             t.index_on(&["at"]);
             t.index_on(&["batch"]);
@@ -203,14 +248,19 @@ pub async fn record(
         Value::Text(Json::Object(changes).to_string()),
         batch
             .map(|(id, _)| Value::Text(id.into()))
+            .or_else(|| BATCH.try_with(|(id, _)| Value::Text(id.clone())).ok())
             .unwrap_or(Value::Null),
         batch
             .map(|(_, n)| Value::Int(n as i64))
+            .or_else(|| BATCH.try_with(|(_, n)| Value::Int(*n as i64)).ok())
+            .unwrap_or(Value::Null),
+        PUTTING_BACK
+            .try_with(|line| Value::Int(*line))
             .unwrap_or(Value::Null),
     ];
     let marks: Vec<String> = (1..=values.len()).map(|i| placeholder(driver, i)).collect();
     let sql = format!(
-        "INSERT INTO {TABLE} (model, record, title, user_id, user_name, at, action, changes, batch, batch_size) VALUES ({})",
+        "INSERT INTO {TABLE} (model, record, title, user_id, user_name, at, action, changes, batch, batch_size, put_back) VALUES ({})",
         marks.join(", ")
     );
     let mut args = AnyArguments::default();
@@ -226,7 +276,7 @@ pub async fn record(
 
 /// The columns a line is read from.
 const COLUMNS: &str =
-    "id, model, record, title, at, user_id, user_name, action, changes, batch, batch_size";
+    "id, model, record, title, at, user_id, user_name, action, changes, batch, batch_size, put_back";
 
 /// The lines `sql` selects with `values` bound.
 async fn fetch(db: &Database, sql: String, values: &[Value]) -> Result<Vec<Line>> {
@@ -261,9 +311,67 @@ async fn fetch(db: &Database, sql: String, values: &[Value]) -> Result<Vec<Line>
                     .unwrap_or_default(),
                 batch: r.try_get("batch").ok().flatten(),
                 batch_size: r.try_get("batch_size").ok().flatten(),
+                put_back: r.try_get("put_back").ok().flatten(),
             }
         })
         .collect())
+}
+
+/// The line `id`.
+pub async fn line(db: &Database, id: i64) -> Result<Option<Line>> {
+    ensure(db).await?;
+    let sql = format!(
+        "SELECT {COLUMNS} FROM {TABLE} WHERE id = {}",
+        placeholder(db.driver(), 1)
+    );
+    Ok(fetch(db, sql, &[Value::Int(id)]).await?.into_iter().next())
+}
+
+/// Who changed `field` of `model`'s record after the line `after`, the
+/// newest such line: why a field isn't put back (RFC 0091).
+pub async fn since(
+    db: &Database,
+    model: &str,
+    record: &str,
+    after: i64,
+    field: &str,
+) -> Result<Option<Since>> {
+    ensure(db).await?;
+    let driver = db.driver();
+    let sql = format!(
+        "SELECT {COLUMNS} FROM {TABLE} WHERE model = {} AND record = {} AND id > {} ORDER BY id DESC",
+        placeholder(driver, 1),
+        placeholder(driver, 2),
+        placeholder(driver, 3)
+    );
+    let values = [
+        Value::Text(model.into()),
+        Value::Text(record.into()),
+        Value::Int(after),
+    ];
+    Ok(fetch(db, sql, &values)
+        .await?
+        .into_iter()
+        .find(|l| l.changes.contains_key(field))
+        .map(|l| Since {
+            by: l.user,
+            at: l.at,
+        }))
+}
+
+/// A JSON value as the model layer writes it.
+pub fn json_value(value: &Json) -> Value {
+    match value {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => n
+            .as_i64()
+            .map(Value::Int)
+            .or_else(|| n.as_f64().map(Value::Real))
+            .unwrap_or(Value::Null),
+        Json::String(s) => Value::Text(s.clone()),
+        other => Value::Text(other.to_string()),
+    }
 }
 
 /// `model`'s record's lines, newest first: `limit` of them, before the line

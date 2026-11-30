@@ -38,10 +38,36 @@ before)` answers them a page at a time.
   again when it changes: a write, here or on another machine, shows at
   once.
 
+## Putting a value back
+
+With `onputback`, a change can be put back ([RFC 0091](../proposals/0091-a-value-put-back.md)):
+
+```svelte
+<History
+  of={(before) => api.invoices_history(id, before)}
+  onputback={(line, fields) => api.invoices_put_back(id, line.id, fields)}
+  onputbackbatch={(line) => api.invoices_put_back_batch(line.batch)}
+  watch={record}
+/>
+```
+
+- **A change** has *Put back* (on hover and focus), a line of several
+  *Put back all*; each asks first, with the value it puts back.
+- **A batch** (with `onputbackbatch`) has *Put back on all 340*: each row
+  goes back to its own value from before, and the rows that couldn't be
+  are listed with why.
+- **Only what nobody changed since:** a field changed after the line is
+  left as it is, and the history says who changed it and when.
+- Putting back is a change of its own: "Ada put it back", with what it
+  set. A `created`, `deleted` or `restored` line has no action; the
+  trash restores ([RFC 0088](table.md#the-trash)).
+
 ## Accessibility
 
 - A `<section>` named "History", its lines an ordered list, each change a
   list item; the time a `<time>` with its `datetime`.
+- Each *Put back* is named by what it does ("Put Status back to Open");
+  what a putting back did is said in a `status`.
 
 ## API
 
@@ -54,6 +80,8 @@ before)` answers them a page at a time.
 | `refs` | `Record<string, Ref>` | `{}` | A related field's `ref`, for its names. |
 | `pageSize` | `number` | `25` | A page's size: a page as long as this has more after it. |
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes: the record, so a write shows at once. |
+| `onputback` | `(line: Line, fields: string[]) => Promise<PutBack>` | — | Puts a line's fields back: `{p}_put_back(id, line.id, fields)`. Without it, no *Put back*. |
+| `onputbackbatch` | `(line: Line) => Promise<PutBackMany>` | — | Puts a batch's rows back: `{p}_put_back_batch(line.batch)`. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 

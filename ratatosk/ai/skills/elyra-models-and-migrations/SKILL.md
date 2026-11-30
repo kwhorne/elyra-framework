@@ -41,7 +41,9 @@ struct Post {
   `title = "number"` names the record in each line (default: a `name`,
   `title` or `number` field); `history::activity(&db, &filter, before,
   25)` reads across records (RFC 0090), `elyra::security::may(&ctx,
-  "x.view")` checks an ability as a command would.
+  "x.view")` checks an ability as a command would. A change is put back
+  with `Post::query().put_back(&db, id, line, &[])` (a batch with
+  `put_back_batch`, RFC 0091); don't copy old values back by hand.
 - Relations: `has_many`, `has_one`, `belongs_to`, `belongs_to_many` on the
   struct (lazy accessor + `load_<name>` for a batch) or on a field
   (`with_<field>` hydrates). Avoid N+1: load in batches.

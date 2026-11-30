@@ -1080,7 +1080,10 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
 "#,
         ty = n.ty,
         history_command = if m.history {
-            format!("        {}_history,\n", n.plural)
+            format!(
+                "        {0}_history,\n        {0}_put_back,\n        {0}_put_back_batch,\n",
+                n.plural
+            )
         } else {
             String::new()
         },
@@ -1538,8 +1541,45 @@ pub async fn {p}_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<e
     let db = ctx.get::<Database>();
     Ok(elyra::db::history::lines(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), before, 25).await?)
 }}
+
+/// Put a change from the {human}'s history back (RFC 0091): the line's
+/// fields (only `fields`, when given) to their values from before it. A
+/// field someone changed since is left as it is, in `skipped` with who.
+{update}
+pub async fn {p}_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>) -> Result<elyra::db::history::PutBack> {{
+    let db = ctx.get::<Database>();
+    let done = {ty}::query().put_back(&db, id, line, &fields).await?;
+    if !done.put_back.is_empty() {{
+        if let Some({var}) = {ty}::find(&db, id).await? {{
+            ctx.dispatch({ty}Updated {{ {var} }}).await?;
+        }}
+    }}
+    Ok(done)
+}}
+
+/// Put a batch from the history back (RFC 0091): each of its {human}
+/// rows to its own value from before, under one new batch; the ones that
+/// couldn't be are in `failed`, with why.
+{update}
+pub async fn {p}_put_back_batch(ctx: Ctx, batch: String) -> Result<elyra::db::history::PutBackMany> {{
+    let db = ctx.get::<Database>();
+    let done = {ty}::query().put_back_batch(&db, &batch).await?;
+    // Each row put back, as its update tells it.
+    for line in elyra::db::history::batch(&db, &batch, None, 10_000).await? {{
+        if line.model != <{ty} as elyra::Model>::TABLE || done.failed.contains_key(&line.record) {{
+            continue;
+        }}
+        if let Ok(id) = line.record.parse::<i64>() {{
+            if let Some({var}) = {ty}::find(&db, id).await? {{
+                ctx.dispatch({ty}Updated {{ {var} }}).await?;
+            }}
+        }}
+    }}
+    Ok(done)
+}}
 "#,
-                can = attr("view", true, None)
+                can = attr("view", true, None),
+                update = attr("update", false, None)
             )
         } else {
             String::new()
@@ -2325,7 +2365,7 @@ fn render(m: &ModelInfo, abilities: bool, backend: Option<&str>) -> Vec<(String,
 
 /// Format the generated files the way `cargo fmt` would. Without a `rustfmt`
 /// they're left as rendered — valid, just not as tidy.
-fn format(paths: &[PathBuf]) {
+pub(crate) fn format(paths: &[PathBuf]) {
     let status = std::process::Command::new("rustfmt")
         .args(["--edition", "2021"])
         .args(paths)
@@ -3158,9 +3198,42 @@ pub struct Customer {
             backend.contains(".get(format!(\"{PATH}/{id}/history\"))"),
             "{backend}"
         );
+        // RFC 0091: a value put back, with the update ability.
+        assert!(src.contains("#[command(can = \"customers.update\")]\npub async fn customers_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>)"), "{src}");
+        assert!(
+            src.contains("Customer::query().put_back(&db, id, line, &fields)"),
+            "{src}"
+        );
+        // Each row put back is told as its update is.
+        assert!(
+            src.contains("ctx.dispatch(CustomerUpdated { customer }).await?;\n        }\n    }\n    Ok(done)"),
+            "{src}"
+        );
+        assert!(
+            src.contains("Customer::query().put_back_batch(&db, &batch)"),
+            "{src}"
+        );
+        assert!(
+            backend.contains(".post(format!(\"{PATH}/{id}/history/{line}/put-back\"))"),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(".post(format!(\"{PATH}/history/batches/{batch}/put-back\"))"),
+            "{backend}"
+        );
         let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
         let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
-        assert!(show.contains("<History of={(before) => api.customers_history(id, before)} watch={record} fields={{ name: \"Name\""), "{show}");
+        assert!(
+            show.contains(
+                "onputback={(line, fields) => api.customers_put_back(id, line.id, fields)}"
+            ),
+            "{show}"
+        );
+        assert!(
+            show.contains("onputbackbatch={(line) => api.customers_put_back_batch(line.batch)}"),
+            "{show}"
+        );
+        assert!(show.contains("fields={{ name: \"Name\""), "{show}");
         assert!(
             show.contains("import { Button, Callout, Card, History, Spinner }"),
             "{show}"

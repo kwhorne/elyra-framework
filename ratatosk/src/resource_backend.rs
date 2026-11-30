@@ -415,10 +415,39 @@ pub async fn {p}_history(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<e
         .await?)
 }}
 
+/// Put a change from the {human}'s history back (RFC 0091): `POST
+/// {{PATH}}/{{id}}/history/{{line}}/put-back`, answered by the package's
+/// `elyraHistory()` through the `update` policy.
+{update}
+pub async fn {p}_put_back(ctx: Ctx, id: i64, line: i64, fields: Vec<String>) -> Result<elyra::db::history::PutBack> {{
+    #[derive(Serialize)]
+    struct Fields {{
+        fields: Vec<String>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/history/{{line}}/put-back"))
+        .body(&Fields {{ fields }})
+        .json()
+        .await?)
+}}
+
+/// Put a batch from the history back (RFC 0091): `POST
+/// {{PATH}}/history/batches/{{batch}}/put-back`, each row's `update` policy asked.
+{update}
+pub async fn {p}_put_back_batch(ctx: Ctx, batch: String) -> Result<elyra::db::history::PutBackMany> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/history/batches/{{batch}}/put-back"))
+        .json()
+        .await?)
+}}
+
 "#,
                 p = n.plural,
                 human = n.human,
                 can = attr("view", true, None),
+                update = attr("update", false, None),
             )
         } else {
             String::new()

@@ -363,3 +363,132 @@ async fn the_activity_across_records() {
         [grace]
     );
 }
+
+#[tokio::test]
+async fn a_line_put_back() {
+    let db = db("putback").await;
+    let ada = Actor {
+        id: Some("7".into()),
+        name: "Ada".into(),
+    };
+    let grace = Actor {
+        id: Some("9".into()),
+        name: "Grace".into(),
+    };
+    let mut a = invoice("P-1");
+    a.insert(&db).await.unwrap();
+    a.status = "paid".into();
+    a.amount = 5;
+    history::acting(Some(ada.clone()), a.update(&db))
+        .await
+        .unwrap();
+    let changed = history::lines(&db, "invoices", &a.id.to_string(), None, 1)
+        .await
+        .unwrap()[0]
+        .clone();
+    // Grace changes the amount after.
+    a.amount = 7;
+    history::acting(Some(grace.clone()), a.update(&db))
+        .await
+        .unwrap();
+
+    // The status goes back; the amount is Grace's now, and stays.
+    let done = history::acting(
+        Some(ada.clone()),
+        Invoice::query().put_back(&db, a.id, changed.id, &[]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.put_back, ["status"]);
+    assert_eq!(done.skipped["amount"].by, Some(grace.clone()));
+    let now = Invoice::find(&db, a.id).await.unwrap().unwrap();
+    assert_eq!((now.status.as_str(), now.amount), ("open", 7));
+
+    // The putting back is a line of its own, that says which.
+    let newest = &history::lines(&db, "invoices", &a.id.to_string(), None, 1)
+        .await
+        .unwrap()[0];
+    assert_eq!(newest.put_back, Some(changed.id));
+    assert_eq!(newest.user, Some(ada));
+    assert_eq!(
+        serde_json::Value::Object(newest.changes.clone()),
+        json!({ "status": ["paid", "open"] })
+    );
+
+    // Again: nothing left to put back. Another record's line: refused.
+    let again = Invoice::query()
+        .put_back(&db, a.id, changed.id, &[])
+        .await
+        .unwrap();
+    assert!(again.put_back.is_empty());
+    let mut b = invoice("P-2");
+    b.insert(&db).await.unwrap();
+    assert!(Invoice::query()
+        .put_back(&db, b.id, changed.id, &[])
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn a_batch_put_back() {
+    let db = db("putbackmany").await;
+    let grace = Actor {
+        id: Some("9".into()),
+        name: "Grace".into(),
+    };
+    let mut ids = Vec::new();
+    for (n, status) in [("Q-1", "open"), ("Q-2", "sent"), ("Q-3", "open")] {
+        let mut i = invoice(n);
+        i.status = status.into();
+        i.insert(&db).await.unwrap();
+        ids.push(i.id);
+    }
+    Invoice::query()
+        .where_in("id", ids.clone())
+        .update(&db, &[("status", "paid".into())])
+        .await
+        .unwrap();
+    let batch = history::lines(&db, "invoices", &ids[0].to_string(), None, 1)
+        .await
+        .unwrap()[0]
+        .batch
+        .clone()
+        .unwrap();
+    // Grace changes the third after.
+    history::acting(
+        Some(grace),
+        Invoice::query()
+            .where_eq("id", ids[2])
+            .update(&db, &[("status", "void".into())]),
+    )
+    .await
+    .unwrap();
+
+    let done = Invoice::query().put_back_batch(&db, &batch).await.unwrap();
+    assert_eq!(done.put_back, 2);
+    assert_eq!(
+        done.failed.get(&ids[2].to_string()).map(String::as_str),
+        Some("Grace changed it since.")
+    );
+    let statuses: Vec<String> = Invoice::query()
+        .where_in("id", ids.clone())
+        .order_by("id")
+        .get(&db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.status)
+        .collect();
+    // Each to its own value from before.
+    assert_eq!(statuses, ["open", "sent", "void"]);
+    // Under one new batch.
+    let first = &history::lines(&db, "invoices", &ids[0].to_string(), None, 1)
+        .await
+        .unwrap()[0];
+    let second = &history::lines(&db, "invoices", &ids[1].to_string(), None, 1)
+        .await
+        .unwrap()[0];
+    assert!(first.batch.is_some() && first.batch != Some(batch));
+    assert_eq!(first.batch, second.batch);
+    assert!(first.put_back.is_some());
+}
