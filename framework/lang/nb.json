@@ -441,6 +441,8 @@
       "notRemoved": "Kunne ikke fjerne raden: :message",
       "line": "Linje :n",
       "draftDropped": "Den nye raden er tømt",
+      "refNotFound": "fant ingen :name",
+      "refMany": "fant flere enn én :name",
       "cancel": "Avbryt",
       "groupBy": "Grupper etter :column",
       "ungroup": "Ikke grupper",

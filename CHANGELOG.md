@@ -144,6 +144,17 @@ of it.
   just made. `creatable`, `newRow`, `newLabel`. `make:resource --inline`
   types the first column in the new row and writes `oncreate` and
   `ondelete` through `{plural}_store` and `{plural}_destroy`.
+
+- **A related record in a cell** (`@elyra/ui`, `rata make:resource`, RFC
+  0082). A column's `ref` (`search`, `find`, optional `findMany`, `value`,
+  `label`) shows a key by its record's name: found once each, six at a
+  time, kept for every page, and used by *Copy*, the CSV, and a plain
+  array's search and sort. `edit: "ref"` (and `create: "ref"`) picks one
+  in a `Combobox` over `search`. A paste, *Set* and the new row look a
+  name up and take the one record with exactly that name; none or more
+  than one is refused. `cell(row, column, text)` gets the name.
+  `make:resource` writes `ref` for a parent with a resource, so its lists
+  show names, and `edit: "ref"` with `--inline`.
 ### Changed
 
 - **`Page<T>` has `groups`** (`Option<BTreeMap<String, Group>>`, RFC

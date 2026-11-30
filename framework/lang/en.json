@@ -441,6 +441,8 @@
       "notRemoved": "Couldn't remove the row: :message",
       "line": "Line :n",
       "draftDropped": "The new row is cleared",
+      "refNotFound": "no :name found",
+      "refMany": "more than one :name found",
       "cancel": "Cancel",
       "groupBy": "Group by :column",
       "ungroup": "Don't group",

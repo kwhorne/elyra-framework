@@ -60,6 +60,11 @@
   the end, marked, until the page changes. A paste on it is a row a line.
   `ondelete(row)` lets ⌘Z take rows made back; `creatable`, `newLabel`.
 
+  A related record (RFC 0082): a column's `ref` (`{ search, find, value,
+  label }`) shows a key by its record's name, found once each; `edit:
+  "ref"` picks one in a Combobox over `search`, and a pasted name is
+  looked up (the one exact match). `cell(row, column, text)` gets the name.
+
   Taking it out (RFC 0066): a context menu (Copy, Copy table, Save as
   CSV…), ⌘C / Ctrl+C on a focused row (it, or the selected rows), and
   `csv()`, `copy(rows?)`, `save()`. Numbers go plain, in the locale's
@@ -129,6 +134,8 @@
   import { arrange, canHide, keptOf, moved, pinToggled, toggled } from "./internal/columns.js";
   import { blockOf, cellKey, createKind, editKind, editOptions, failureOf, newDefaults, pastedValue, placed, same, textOf, typesOver, valueOf } from "./internal/edit.js";
   import { undoing, withStep } from "./internal/history.js";
+  import { findNames, lookUpAll, nameKey, nameOf, refOf } from "./internal/refs.js";
+  import Combobox from "./Combobox.svelte";
   import { activeFilters, chipText, filterRows, isEmpty, kindOf, optionsOf } from "./internal/filters.js";
   import { focusables, onOutside } from "./internal/focus.js";
   import { place } from "./internal/place.js";
@@ -350,13 +357,17 @@
     // The filters first (RFC 0069), then the search.
     const kept = filterRows(overlay.size ? rows.map(withEdits) : rows, query.filters, appCols);
     let list = term
-      ? kept.filter((r) => appCols.some((c) => String(r[c.key] ?? "").toLowerCase().includes(term)))
+      ? kept.filter((r) => appCols.some((c) => searchText(r, c).toLowerCase().includes(term)))
       : kept.slice();
     if (query.sort) {
       const dir = query.direction === "desc" ? -1 : 1;
+      // A related record sorts by its name (RFC 0082).
+      const by = appCols.find((c) => c.key === query.sort);
+      const named = by && !by.format && refOf(by);
+      const at = (r) => (named ? refText(by, r[query.sort]).toLowerCase() : r[query.sort]);
       list.sort((a, b) => {
-        const x = a[query.sort];
-        const y = b[query.sort];
+        const x = at(a);
+        const y = at(b);
         return (x > y ? 1 : x < y ? -1 : 0) * dir;
       });
     }
@@ -674,6 +685,13 @@
     const kind = kindIn(row, col);
     if (!canEdit(row, col) || kind === "boolean") return false;
     const typed = text !== undefined;
+    // A related record's editor starts from its key and name (RFC 0082).
+    if (kind === "ref") {
+      editing = { row: String(keyOf(row)), col: col.key, text: refName(col, row[col.key]) ?? "", value: row[col.key] ?? null, error: null, typed: false };
+      cursor = { row: editing.row, col: col.key };
+      corner = null;
+      return true;
+    }
     editing = { row: String(keyOf(row)), col: col.key, text: typed ? text : textOf(kind, row[col.key]), error: null, typed };
     cursor = { row: editing.row, col: col.key };
     corner = null;
@@ -695,7 +713,7 @@
       return;
     }
     const kind = kindIn(row, col);
-    const value = valueOf(kind, e.text, col);
+    const value = kind === "ref" ? (e.value ?? null) : valueOf(kind, e.text, col);
     if (value === undefined) {
       editing = { ...e, error: whyNot(kind) };
       return;
@@ -995,6 +1013,7 @@
     const { cells, overflow } = placed(block, at, range?.box ?? null, keys.length, cols.length);
     const yesNo = { yes: [words.yes], no: [words.no] };
     const changes = [];
+    const lookups = [];
     let skipped = 0;
     for (const { r, c, text: value } of cells) {
       const row = shownRows[r];
@@ -1004,6 +1023,11 @@
         continue;
       }
       const kind = editKind(col);
+      // A related record's name is looked up below, before anything is written (RFC 0082).
+      if (kind === "ref") {
+        lookups.push({ row, col, text: value, at: keys[r] });
+        continue;
+      }
       const read = pastedValue(kind, value, col, yesNo);
       if (read === undefined) {
         corner = null;
@@ -1015,6 +1039,9 @@
       }
       changes.push({ row, col, value: read });
     }
+    const named = await resolveRefs(lookups, (l) => rowName(l.row), (l) => focusCell(l.at, l.col.key));
+    if (!named) return;
+    for (const l of named) changes.push({ row: l.row, col: l.col, value: l.value });
     if (cells.length > 1) {
       const first = cells[0];
       const last = cells.at(-1);
@@ -1172,6 +1199,7 @@
   function valueText(col, value) {
     if (value === null || value === undefined || value === "") return words.emptyValue;
     const kind = editKind(col);
+    if (kind === "ref") return refText(col, value);
     if (kind === "boolean") return value ? words.yes : words.no;
     if (kind === "options") return String(editOptions(col).find(([v]) => String(v) === String(value))?.[1] ?? value);
     return String(value);
@@ -1182,7 +1210,7 @@
     const col = settingCol;
     if (!col) return;
     const kind = editKind(col);
-    const value = valueOf(kind, setting.text, col);
+    const value = kind === "ref" ? (setting.value ?? null) : valueOf(kind, setting.text, col);
     if (value === undefined) {
       setting = { ...setting, error: whyNot(kind) };
       return;
@@ -1401,6 +1429,7 @@
     const start = cols.findIndex((c) => c.key === cursorAt.col);
     const yesNo = { yes: [words.yes], no: [words.no] };
     const lines = [];
+    const lookups = [];
     for (const [i, line] of block.entries()) {
       const values = {};
       for (const [j, value] of line.entries()) {
@@ -1408,6 +1437,10 @@
         if (!col) break;
         const kind = createKind(col);
         if (!kind) continue;
+        if (kind === "ref") {
+          lookups.push({ values, col, text: value, line: i + 1 });
+          continue;
+        }
         const read = pastedValue(kind, value, col, yesNo);
         if (read === undefined) {
           await focusCell(NEW, col.key);
@@ -1418,8 +1451,12 @@
         }
         values[col.key] = read;
       }
-      lines.push({ ...defaults, ...values });
+      lines.push(values);
     }
+    const named = await resolveRefs(lookups, (l) => words.line(l.line), (l) => focusCell(NEW, l.col.key));
+    if (!named) return;
+    for (const l of named) l.values[l.col.key] = l.value;
+    for (let i = 0; i < lines.length; i++) lines[i] = { ...defaults, ...lines[i] };
     if (lines.length > SHOWN_FROM && !(await confirm(words.addRows(lines.length), { confirmLabel: words.add, cancelLabel: words.cancel }))) return;
     const { made, failures } = await makeRows(lines);
     announced = words.addedRows(made.length);
@@ -1456,6 +1493,115 @@
     redos = withStep(redos, { kind: "create", values: step.made.map((m) => m.values) });
     announced = words.removed(removed);
     return true;
+  }
+
+  // --- A related record in a cell (RFC 0082) ---
+
+  /** The columns with a `ref`. */
+  const refCols = $derived(appCols.filter((c) => refOf(c)));
+  /** The names of the keys the table has shown, by column and key; null for a key not found. */
+  let refNames = $state.raw(new Map());
+  /** The keys being found now, so each is asked once. */
+  const asking = new Set();
+  const blankId = (id) => id === null || id === undefined || id === "";
+  /** A key's name in a `ref` column, or null while it isn't known. */
+  function refName(col, id) {
+    return blankId(id) ? null : (refNames.get(nameKey(col.key, id)) ?? null);
+  }
+  /** A `ref` cell's text: its name, else its key. */
+  function refText(col, id) {
+    return refName(col, id) ?? (blankId(id) ? "" : String(id));
+  }
+  /** A name the table learned (a pick, a search), kept for its key. */
+  function keepName(col, id, name) {
+    if (blankId(id) || name === null || name === undefined) return;
+    if (refNames.get(nameKey(col.key, id)) === name) return;
+    refNames = new Map(refNames).set(nameKey(col.key, id), name);
+  }
+  /** A row's text for the search: a related record's key and name. */
+  function searchText(row, col) {
+    const value = row[col.key];
+    return refOf(col) ? `${value ?? ""} ${refName(col, value) ?? ""}` : String(value ?? "");
+  }
+  // The names of the keys the table shows, found once each.
+  $effect(() => {
+    if (refCols.length === 0) return;
+    const list = local ? (rows ?? []) : [...data, ...addedShown.map((a) => a.row)];
+    const known = refNames;
+    for (const col of refCols) {
+      const ids = [];
+      for (const r of adding ? [...list, newRowObj] : list) {
+        const id = r?.[col.key];
+        if (blankId(id)) continue;
+        const k = nameKey(col.key, id);
+        if (known.has(k) || asking.has(k)) continue;
+        asking.add(k);
+        ids.push(id);
+      }
+      if (ids.length === 0) continue;
+      void findNames(refOf(col), ids).then((found) => {
+        const next = new Map(refNames);
+        for (const [id, name] of found) {
+          next.set(nameKey(col.key, id), name);
+          asking.delete(nameKey(col.key, id));
+        }
+        refNames = next;
+      });
+    }
+  });
+
+  /**
+   * Pasted names looked up (`{ col, text, … }`), each name once: the ones
+   * found with their `value`, or null (nothing written) when one isn't
+   * found, or is more than one record, which is said, there.
+   */
+  async function resolveRefs(list, whereOf, goTo) {
+    if (list.length === 0) return [];
+    const byCol = new Map();
+    for (const l of list) byCol.set(l.col.key, [...(byCol.get(l.col.key) ?? []), l]);
+    const answers = new Map();
+    await Promise.all(
+      [...byCol.values()].map(async (items) => {
+        const col = items[0].col;
+        answers.set(col.key, await lookUpAll(refOf(col), items.map((l) => l.text)));
+      }),
+    );
+    const out = [];
+    for (const l of list) {
+      const found = answers.get(l.col.key).get(l.text);
+      if (found.none || found.many) {
+        corner = null;
+        await goTo(l);
+        const why = found.many ? words.refMany(String(l.text).trim()) : words.refNotFound(String(l.text).trim());
+        const message = words.pasteRefused(whereOf(l), l.col.label, why);
+        announced = message;
+        toast(message, { variant: "danger" });
+        return null;
+      }
+      keepName(l.col, found.value, found.name);
+      out.push({ ...l, value: found.value });
+    }
+    return out;
+  }
+
+  /** A related record's editor takes the focus in its input. */
+  function takeRef(node) {
+    node.querySelector("input")?.focus();
+  }
+  /** Its keys, once the list's own are done: Esc leaves it, Enter and Tab save. */
+  function onRefKey(event) {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEdit();
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      void commit(event.shiftKey ? "prev" : "next");
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      void commit("down");
+    }
   }
 
   /** Whether this is an Apple platform, where redo is ⇧⌘Z only. */
@@ -1938,6 +2084,8 @@
    */
   function plainOf(row, col, number) {
     const value = row[col.key];
+    // A related record goes out by its name (RFC 0082).
+    if (!col.format && refOf(col)) return refText(col, value);
     if (typeof value === "number") return Number.isFinite(value) ? number(value) : "";
     if (typeof value === "string" && ISO_DATE.test(value)) return value;
     if (col.format) return String(col.format(value, row) ?? "");
@@ -2508,13 +2656,35 @@
 
   const sortState = (col) =>
     query.sort === col.key ? (query.direction === "desc" ? "descending" : "ascending") : col.sortable ? "none" : undefined;
-  const display = (row, col) => (col.format ? col.format(row[col.key], row) : row[col.key] ?? "");
+  const display = (row, col) => (col.format ? col.format(row[col.key], row) : refOf(col) ? refText(col, row[col.key]) : (row[col.key] ?? ""));
 </script>
 
 {#snippet editor(row, col, kind)}
   <!-- A cell's editor (RFC 0078): the filter panel's kinds, in the cell. -->
   {@const errorId = `${uid}-${String(keyOf(row))}-${col.key}-error`}
-  {#if kind === "options"}
+  {#if kind === "ref"}
+    <!-- A related record (RFC 0082): picked by searching, its key written. -->
+    {@const ref = refOf(col)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="cell-ref" use:takeRef onkeydown={onRefKey} onfocusout={onEditorOut}>
+      <Combobox
+        value={editing.value ?? null}
+        label={editing.text}
+        options={ref.search}
+        optionValue={ref.value}
+        optionLabel={ref.label}
+        aria-label={words.editCell(col.label, rowName(row))}
+        aria-invalid={editing.error ? "true" : undefined}
+        aria-errormessage={editing.error ? errorId : undefined}
+        onchange={(value, option) => {
+          const name = option ? nameOf(ref, option) : null;
+          if (option) keepName(col, value, name);
+          editing = { ...editing, value, text: name ?? "", error: null };
+          void commit();
+        }}
+      />
+    </div>
+  {:else if kind === "options"}
     <select
       class="cell-editor"
       use:takeFocus
@@ -2680,7 +2850,7 @@
                 event.currentTarget.checked = !!row[col.key];
               }}
             />
-          {:else if cell}{@render cell(row, col)}{:else}{display(row, col)}{/if}
+          {:else if cell}{@render cell(row, col, display(row, col))}{:else}{display(row, col)}{/if}
         </td>
       {/each}
       {#if actions}
@@ -2884,7 +3054,24 @@
       {@const errorId = `${uid}-set-error`}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="set-panel" role="group" aria-label={words.setColumn(settingCol.label)} onkeydown={onSetKey}>
-        {#if kind === "boolean"}
+        {#if kind === "ref"}
+          {@const ref = refOf(settingCol)}
+          <div class="cell-ref" use:takeRef>
+            <Combobox
+              value={setting.value ?? null}
+              label={setting.text}
+              options={ref.search}
+              optionValue={ref.value}
+              optionLabel={ref.label}
+              aria-label={settingCol.label}
+              onchange={(value, option) => {
+                const name = option ? nameOf(ref, option) : null;
+                if (option) keepName(settingCol, value, name);
+                setting = { ...setting, value, text: name ?? "", error: null };
+              }}
+            />
+          </div>
+        {:else if kind === "boolean"}
           <Checkbox checked={setting.text === true} onclick={(event) => (setting = { ...setting, text: event.currentTarget.checked })}>{settingCol.label}</Checkbox>
         {:else if kind === "options"}
           <select
@@ -3095,7 +3282,7 @@
               {#each cols as col, at (col.key)}
                 <td class:end={col.align === "end"} class:pin={col.key in pinAt} style:inset-inline-start={pinOf(col.key)}>
                   {#if at === 0}<span class="added-mark">{words.addedMark}</span>{/if}
-                  {#if cell}{@render cell(a.row, col)}{:else}{display(a.row, col)}{/if}
+                  {#if cell}{@render cell(a.row, col, display(a.row, col))}{:else}{display(a.row, col)}{/if}
                 </td>
               {/each}
               {#if actions}<td class="actions" class:pin-end={actionsPinned}>{@render actions(a.row)}</td>{/if}
@@ -3279,6 +3466,8 @@
   /* Many cells at once (RFC 0079): a range's cells, and a cell whose write failed. */
   td.in-range, tr td.in-range.pin { background: var(--elyra-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--elyra-accent) 35%, transparent); }
   td.failed { box-shadow: inset 0 0 0 2px var(--elyra-danger); }
+  /* A related record (RFC 0082): its editor fills the cell. */
+  .cell-ref :global(.elyra-combobox) { width: 100%; min-width: 12em; }
   /* A new row (RFC 0081): the one typed into, and the rows just added. */
   tr.new-row td { border-top: 1px dashed var(--elyra-border); }
   .new-hint { color: var(--elyra-muted); }
