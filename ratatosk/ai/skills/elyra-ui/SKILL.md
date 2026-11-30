@@ -90,7 +90,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   record's key gets `ref: { search: (search) => api.parents_index({ search,
   per_page: 20 }), find: (id) => api.parents_show(id), label: "name" }`:
   the table shows the name and, with `edit: "ref"`, picks it by searching;
-  don't write a name lookup in a `format`.
+  don't write a name lookup in a `format`. With `filter: "ref"` the list
+  filters by such records too, sent as their keys (an options filter's
+  shape: `Option<Vec<i64>>` with `filter_options`).
   `group="customer"` (or the user's, from a `groupable` column's header
   menu, in `query.group`) shows the rows in groups, each header with its
   count and the columns' totals for it; a paged command answers each
