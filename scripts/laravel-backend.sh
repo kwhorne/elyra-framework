@@ -113,6 +113,8 @@ Route::post('/sanctum/token', function (Request $request) {
 Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::delete('/sanctum/token', fn (Request $request) => $request->user()->currentAccessToken()->delete());
     Route::get('/user', fn (Request $request) => $request->user());
+    // RFC 0086: a set of many customers, before the resource's own PATCH.
+    Route::patch('customers', [CustomerController::class, 'updateMany']);
     Route::apiResource('customers', CustomerController::class);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
@@ -290,6 +292,23 @@ class CustomerController extends Controller
         $this->contract($request, $customer);
         $customer->save();
         return $customer;
+    }
+
+    /**
+     * RFC 0086: a column set for many customers (`PATCH /api/customers` with
+     * `{ ids, values }`), answered by the package's `elyraUpdateMany`.
+     */
+    public function updateMany(Request $request)
+    {
+        return Customer::query()->elyraUpdateMany($request, [
+            'rules' => [
+                'name' => 'sometimes|required|string|max:255',
+                'email' => ['sometimes', 'required', 'email', Rule::unique('customers')],
+                'credit' => 'sometimes|integer',
+                'since' => 'sometimes|nullable|date_format:Y-m-d',
+            ],
+            'columns' => ['name', 'email', 'credit', 'since'],
+        ]);
     }
 
     /** RFC 0009: the contract arrives as an upload beside the fields. */
@@ -470,6 +489,18 @@ class CustomerPolicy
     public function view(User $user, Customer $customer): bool
     {
         return $user->can('customers.view');
+    }
+
+    /** RFC 0086: a set of many asks each row; a locked one says why not. */
+    public function update(User $user, Customer $customer): \Illuminate\Auth\Access\Response
+    {
+        if (! $user->can('customers.update')) {
+            return \Illuminate\Auth\Access\Response::deny('You may not change customers.');
+        }
+
+        return str_starts_with($customer->name, 'Locked')
+            ? \Illuminate\Auth\Access\Response::deny('This customer is locked.')
+            : \Illuminate\Auth\Access\Response::allow();
     }
 }
 PHP

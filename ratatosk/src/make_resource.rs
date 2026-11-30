@@ -76,6 +76,33 @@ pub(crate) enum Filter {
     Keys,
 }
 
+/// What a Laravel controller's `updateMany` answers a set of many rows with
+/// (RFC 0086): the package's `elyraUpdateMany`, with the columns a patch
+/// sets and their rules, each only when given.
+pub(crate) fn update_many_hint(m: &ModelInfo) -> String {
+    let fields: Vec<&Field> = m.editable.iter().filter(|f| patchable(f)).collect();
+    let rules: String = fields
+        .iter()
+        .map(|f| {
+            // A patch gives some fields: each is checked only when given.
+            let rule = rules(f, &m.table).replace("{except}", "");
+            format!("            '{}' => 'sometimes|{rule}',\n", f.column)
+        })
+        .collect();
+    let columns = fields
+        .iter()
+        .map(|f| format!("'{}'", f.column))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "public function updateMany(Request $request)\n{{\n    \
+         return {}::query()->elyraUpdateMany($request, [\n        \
+         'rules' => [\n{rules}        ],\n        \
+         'columns' => [{columns}],\n    ]);\n}}\n",
+        m.name
+    )
+}
+
 /// What a Laravel controller's `index` answers a `--backend` list with
 /// (RFC 0071): the package's `elyraList`, with the search, the sort and the
 /// filters this resource's list sends.
@@ -2364,12 +2391,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             "\nOn the Laravel side, under `auth:sanctum`: `Route::apiResource('{route}', {}Controller::class)`.\n\
              `index` answers the list with the package's `elyraList` (RFC 0071):\n\n{}\n\
              `store` / `update` validate, and a `422` reaches the form.\n\
-             A column set for many rows (RFC 0084) is `PATCH /api/{route}` with `{{ ids, values }}`:\n\
-             `Route::patch('{route}', [{0}Controller::class, 'updateMany'])` before the resource, and a\n\
-             method that validates the given `values` with the update rules, updates each row the user\n\
-             may update in a transaction, and answers `{{ updated, failed: {{ id: message }} }}`.",
+             A column set for many rows (RFC 0084) is `PATCH /api/{route}`, answered by the package's\n\
+             `elyraUpdateMany` (RFC 0086), each row's `update` policy checked:\n\
+             `Route::patch('{route}', [{0}Controller::class, 'updateMany'])` before the resource, and\n\n{2}",
             model.name,
-            elyra_list_hint(&model)
+            elyra_list_hint(&model),
+            update_many_hint(&model)
         );
         if views.is_some() {
             // The list's saved views, kept on the server (RFC 0076).
@@ -2734,6 +2761,22 @@ pub struct Customer {
         assert!(open.contains("#[command]\npub async fn customers_destroy"));
         assert!(render_mod(&customer(), &names("Customer"), false, None)
             .contains("pub const ABILITIES: &[&str] = &[];"));
+    }
+
+    #[test]
+    fn a_backend_set_s_controller_is_hinted() {
+        let hint = update_many_hint(&customer());
+        for needle in [
+            "public function updateMany(Request $request)\n{\n    return Customer::query()->elyraUpdateMany($request, [\n",
+            "            'name' => 'sometimes|required|string',\n",
+            "        'columns' => ['name', 'email_address', 'phone', 'credit', 'visits', 'active'],\n",
+        ] {
+            assert!(hint.contains(needle), "missing {needle:?} in:\n{hint}");
+        }
+        assert!(
+            !hint.contains("{except}") && !hint.contains("tags"),
+            "{hint}"
+        );
     }
 
     #[test]
