@@ -196,8 +196,8 @@ As designed, with these differences:
   is a compile error.
 - **Live:** `<History watch={record}>` reads the newest page again
   whenever the record it's given changes; the generated detail view
-  passes the record from its live query, which a write here, on another
-  machine or on the web (broadcast) already re-reads.
+  passes the record from its live query, so a write shows in the
+  history when it shows in the fields.
 - **Over Laravel**, `$hidden`'s fields are left out too, not only
   `$historyHidden`'s; a restore's own `deleted_at` update is no line
   beside its `restored`; `elyraUpdateMany`'s `quietly` writes no lines
