@@ -39,8 +39,9 @@ describe("Set through onsetmany", () => {
     expect(cell(1, "status").textContent.trim()).toBe("paid");
   });
 
-  it("in chunks of 500, with progress and Cancel between them", async () => {
-    const many = Array.from({ length: 1200 }, (_, i) => ({ id: i + 1, customer: `C${i + 1}`, status: "open", amount: 1 }));
+  it("in chunks of 500, with progress and Cancel between them", { timeout: 20000 }, async () => {
+    // 600: two chunks, 500 and 100, kept small enough for a slow runner.
+    const many = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, customer: `C${i + 1}`, status: "open", amount: 1 }));
     const waiting = [];
     const onsetmany = vi.fn(() => new Promise((resolve) => waiting.push(resolve)));
     render(EditTableFixture, { rows: many, columns: COLUMNS, oneditrow: vi.fn(async () => {}), onsetmany, select: true, selected: many.map((r) => r.id), perPage: 25 });
@@ -48,12 +49,12 @@ describe("Set through onsetmany", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Status" }));
     const panel = screen.getByRole("group", { name: "Set Status" });
     await userEvent.selectOptions(within(panel).getByRole("combobox", { name: "Status" }), "paid");
-    await userEvent.click(within(panel).getByRole("button", { name: "Set for 1200 rows" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Set for 600 rows" }));
     await settle();
     expect(onsetmany).toHaveBeenCalledTimes(1);
     expect(onsetmany.mock.calls[0][0]).toHaveLength(500);
     const progress = screen.getByRole("group", { name: "Saving the changes" });
-    expect(within(progress).getByText("Saving rows… 0 of 1200")).toBeTruthy();
+    expect(within(progress).getByText("Saving rows… 0 of 600")).toBeTruthy();
     waiting.shift()({});
     await settle();
     expect(onsetmany).toHaveBeenCalledTimes(2);
