@@ -564,8 +564,28 @@ return Invoice::query()->elyraList($request, [
   in `meta`. `Page::approvals` reads it, and
   [`<ApprovalBadge>`](ui/approval.md#in-a-list) shows one.
 
+### Many at once
+
+`Route::elyraApprovals()` also decides many records at once
+([RFC 0100](proposals/0100-approve-from-where-you-are.md)):
+
+| Route | Does |
+|---|---|
+| `POST /invoices/approvals/approve` | `{ ids }`: each that waits for the user approved |
+| `POST /invoices/approvals/decline` | `{ ids, reason }`: the same, declined, one reason for all |
+
+- **The same rules as one:** only the person asked, never the one who
+  asked; each record in its own transaction, with its history line.
+- **The rest skipped,** with why: `missing`, `hidden` (its `view`
+  policy), `not-waiting`, `not-asked`. The answer is `{ decided: [ids],
+  skipped: [{ id, why }] }`; at most 500 ids a call.
+- **Told once for many:** the person who asked gets one `ApprovalDecided`
+  per call, "Bob approved 12 invoices", linked to the list (`records`
+  says which); for one, RFC 0097's notice.
+
 `make:resource --backend --approval` writes the commands, the
-*Approval* card and *Waiting for me* in the list, and prints this.
+*Approval* card, *Waiting for me* in the list and *Approve* for the
+selected, and prints this.
 
 ## The inbox
 

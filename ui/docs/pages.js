@@ -52,7 +52,7 @@ export const GROUPS = [
       { slug: "history", title: "History", components: ["History"] },
       { slug: "activity", title: "Activity", components: ["Activity"] },
       { slug: "comments", title: "Comments", components: ["Comments"] },
-      { slug: "approval", title: "Approval", components: ["Approval", "ApprovalBadge"] },
+      { slug: "approval", title: "Approval", components: ["Approval", "ApprovalBadge", "ApproveMany"] },
       { slug: "person", title: "Person", components: ["Person"] },
       { slug: "remind", title: "Remind and Reminders", components: ["Remind", "Reminders"] },
       { slug: "inbox", title: "Inbox", components: ["Inbox"] },

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -168,32 +169,133 @@ final class Approvals
     {
         $current = self::current($model);
         $me = (string) $user->getAuthIdentifier();
-        abort_unless(($current['state'] ?? null) === 'waiting', 409, __('Nothing waits for approval.'));
-        abort_unless($current['asked_of']['id'] === $me, 403, __('Only the person asked may approve it.'));
-        abort_if($current['asked_by']['id'] === $me, 403, __('Nobody approves their own request.'));
+        match (self::whyNot($current, $me)) {
+            'not-waiting' => abort(409, __('Nothing waits for approval.')),
+            'not-asked' => abort(403, __('Only the person asked may approve it.')),
+            'own' => abort(403, __('Nobody approves their own request.')),
+            default => null,
+        };
+        $reason = self::reasonFor($approve, $reason);
+        self::apply($model, $current, $approve, $reason);
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        $asker = $users::find($current['asked_by']['id']);
+        if ($asker) {
+            self::tellDecided($asker, $user, [$model], $approve, $reason);
+        }
+
+        return self::current($model);
+    }
+
+    /** The most records one call decides (RFC 0100). */
+    public const MAX_MANY = 500;
+
+    /**
+     * `$user` approves, or declines with `$reason`, each of `$class`'s
+     * records `$ids` that waits for them (RFC 0100), each as `decide()`
+     * would; the rest are skipped, with why: `missing`, `hidden` (its
+     * `view` policy), `not-waiting`, `not-asked` or `own`. Each person who
+     * asked is told once: of the one, or of how many.
+     * `{ decided: [ids], skipped: [{ id, why }] }`.
+     */
+    public static function decideMany(string $class, array $ids, $user, bool $approve, ?string $reason = null): array
+    {
+        $reason = self::reasonFor($approve, $reason);
+        $ids = array_values(array_unique(array_map('strval', $ids)));
+        if (count($ids) > self::MAX_MANY) {
+            throw ValidationException::withMessages(['ids' => [__('At most :max at a time.', ['max' => self::MAX_MANY])]]);
+        }
+        $me = (string) $user->getAuthIdentifier();
+        $gate = Gate::forUser($user);
+        $records = $class::query()->whereKey($ids)->get()->keyBy(fn ($r) => (string) $r->getKey());
+        $decided = [];
+        $skipped = [];
+        $byAsker = [];
+        foreach ($ids as $id) {
+            $record = $records[$id] ?? null;
+            $why = match (true) {
+                $record === null => 'missing',
+                ! $gate->allows('view', $record) => 'hidden',
+                default => null,
+            };
+            if ($why === null) {
+                $current = self::current($record);
+                $why = self::whyNot($current, $me);
+            }
+            if ($why !== null) {
+                $skipped[] = ['id' => $id, 'why' => $why];
+
+                continue;
+            }
+            DB::transaction(fn () => self::apply($record, $current, $approve, $reason));
+            $decided[] = $id;
+            $byAsker[$current['asked_by']['id']][] = $record;
+        }
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        foreach ($byAsker as $askerId => $theirs) {
+            if ($asker = $users::find($askerId)) {
+                self::tellDecided($asker, $user, $theirs, $approve, $reason);
+            }
+        }
+
+        return ['decided' => $decided, 'skipped' => $skipped];
+    }
+
+    /** Why `$me` can't decide the approval `$current` now, or null. */
+    private static function whyNot(?array $current, string $me): ?string
+    {
+        return match (true) {
+            ($current['state'] ?? null) !== 'waiting' => 'not-waiting',
+            $current['asked_of']['id'] !== $me => 'not-asked',
+            $current['asked_by']['id'] === $me => 'own',
+            default => null,
+        };
+    }
+
+    /** A decline's reason, required; none for an approval. */
+    private static function reasonFor(bool $approve, ?string $reason): string
+    {
         $reason = trim((string) $reason);
         if (! $approve && $reason === '') {
             throw ValidationException::withMessages(['reason' => [__('Say why it is declined.')]]);
         }
+
+        return $approve ? '' : $reason;
+    }
+
+    /** The waiting approval `$current` decided, and its history line. */
+    private static function apply(Model $model, array $current, bool $approve, string $reason): void
+    {
         self::of($model)->where('id', $current['id'])->update([
             'state' => $approve ? 'approved' : 'declined',
             'reason' => $approve ? null : $reason,
             'decided_at' => time(),
         ]);
         History::note($model, $approve ? 'approved' : 'declined', $approve ? [] : ['reason' => [null, $reason]], []);
-        $users = config('auth.providers.users.model', 'App\\Models\\User');
-        $asker = $users::find($current['asked_by']['id']);
-        if ($asker) {
-            $words = ['name' => self::nameOf($user), 'one' => self::word($model), 'title' => self::titleOf($model)];
-            self::send($asker, $model, new ApprovalDecided(
-                $approve ? __(':name approved :one :title', $words) : __(':name declined :one :title', $words),
-                $approve ? '' : $reason,
-                self::urlOf($model),
-                ['model' => self::resourceOf($model), 'record' => (string) $model->getKey(), 'state' => $approve ? 'approved' : 'declined'],
-            ));
-        }
+    }
 
-        return self::current($model);
+    /** Tell `$asker` that `$user` decided `$records`: the one by its title, many by how many. */
+    private static function tellDecided($asker, $user, array $records, bool $approve, string $reason): void
+    {
+        $first = $records[0];
+        $state = $approve ? 'approved' : 'declined';
+        if (count($records) === 1) {
+            $words = ['name' => self::nameOf($user), 'one' => self::word($first), 'title' => self::titleOf($first)];
+            self::send($asker, $first, new ApprovalDecided(
+                $approve ? __(':name approved :one :title', $words) : __(':name declined :one :title', $words),
+                $reason,
+                self::urlOf($first),
+                ['model' => self::resourceOf($first), 'record' => (string) $first->getKey(), 'state' => $state],
+            ));
+
+            return;
+        }
+        $words = ['name' => self::nameOf($user), 'count' => count($records), 'many' => Str::plural(self::word($first))];
+        self::send($asker, $first, new ApprovalDecided(
+            $approve ? __(':name approved :count :many', $words) : __(':name declined :count :many', $words),
+            $reason,
+            '/'.self::resourceOf($first),
+            ['model' => self::resourceOf($first), 'records' => array_map(fn ($r) => (string) $r->getKey(), $records), 'state' => $state],
+        ));
     }
 
     /** `$user`, who asked, withdraws the waiting approval. */

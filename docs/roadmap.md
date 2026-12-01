@@ -556,7 +556,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: *For me*, one inbox across the app: waiting for my approval,
   assigned to me, reminders due, with a count ([RFC 0099](proposals/0099-for-me.md), done for v0.69.0).
   Next: approving from where you are, in the inbox and many at once from
-  the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), accepted).
+  the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), done for v0.69.0).
   Next: an approval in steps, one after another and by the model's rule,
   a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), accepted).
   Next: teams, a record given to a group and taken by one of them, the
