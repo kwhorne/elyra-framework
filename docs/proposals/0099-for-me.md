@@ -1,6 +1,6 @@
 # RFC 0099 — For me: one inbox across the app
 
-**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md) and [RFC 0098](0098-waiting-for-me.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md) and [RFC 0098](0098-waiting-for-me.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -130,6 +130,44 @@ Accepted 2026-12-01, with the open questions' recommendations:
    it and when the page acts; no polling.
 4. **The first 50 per section,** newest first, with the count of all.
 5. **Over Laravel only.**
+
+## As built
+
+As designed, with these differences:
+
+- **`GET /elyra/inbox` has the counts too** (`counts`), so the page
+  needs one request; `/elyra/inbox/counts` is the navigation's.
+- **An item** is `{ model, record, kind, title, url, since }`: `kind` is
+  the model's word ("customer"), the title the one its notices use. A
+  reminder's has `reminder` (`id`, `at`, `note`); it's done and snoozed
+  at the package's `/elyra/reminders/{id}`, so rata writes
+  `inbox_done(id)` and `inbox_snooze(id, at)`, named apart from
+  `make:reminders`' commands, which an app may have too.
+- ***Since*** is when it was asked for a waiting one, the record's
+  `updated_at` for an assigned one (none without timestamps), when it was
+  due for a reminder.
+- **A reminder on a record that's gone,** or that the user may no longer
+  see, isn't in the inbox; the reminders page still has it.
+- **Counted as listed:** each record is loaded and asked its `view`
+  policy, so a count is never of what the user can't open. An app with
+  thousands assigned to one person narrows them with `scopeInbox`.
+- **`inboxCount(read)`** reads again on a notice whose `action` is
+  `approval` or `assigned`, or that has a `reminder`; a failed read keeps
+  the last count. The generated page reads again when the count changes
+  (`watch={$count}`), and calls its `refresh` after a reminder is done or
+  snoozed (`onchange`).
+- **The words** are the `inbox` group (`inbox`, `waiting`, `assigned`,
+  `reminders`, `nothingWaiting`, `nothingAssigned`, `nothingDue`,
+  `allClear`, `more`, `done`, `snooze`, `anHour`, `tomorrowMorning`,
+  `nextMonday`, `loading`), in English and Norwegian.
+- **Tested** against the test app the Laravel CI job builds (its
+  customers in the inbox, `scopeInbox` leaving out a closed one, a
+  hidden one no one may view): `framework/tests/laravel_inbox.rs` is a
+  step of its own (waiting for the person asked and not the one who
+  asked, assigned as narrowed and through the policy, a reminder due and
+  not one later, the counts from either route, gone once approved and
+  done); `inboxCount` in the runtime's tests; `<Inbox>` in the
+  component's; and `make:inbox --backend` in the smoke.
 
 ## Not in this RFC
 

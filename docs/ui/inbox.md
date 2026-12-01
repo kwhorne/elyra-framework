@@ -1,0 +1,86 @@
+# Inbox
+
+The user's open work across the app ([RFC 0099](../proposals/0099-for-me.md)),
+for a *For me* page: what waits for their approval, what's assigned to
+them, and their reminders that are due. Over Laravel,
+`Route::elyraInbox()` answers it across the models it names, each record
+through its `view` policy ([backend](../backend.md#the-inbox)).
+
+<!-- example: inbox/basic -->
+```svelte
+<script>
+  import { Inbox } from "@elyra/ui";
+
+  const now = Math.floor(Date.now() / 1000);
+  let inbox = {
+    waiting: [{ model: "invoices", record: "2041", kind: "invoice", title: "2041", url: "/invoices/2041", since: now - 3600 }],
+    assigned: [
+      { model: "cases", record: "88", kind: "case", title: "Broken delivery", url: "/cases/88", since: now - 86400 },
+      { model: "cases", record: "91", kind: "case", title: "Refund", url: "/cases/91", since: now - 2 * 86400 },
+    ],
+    reminders: [{ model: "customers", record: "7", kind: "customer", title: "Grace Hopper", url: "/customers/7", since: now - 600, reminder: { id: 3, at: now - 600, note: "Call about the renewal" } }],
+    counts: { waiting: 1, assigned: 2, reminders: 1 },
+  };
+  const without = (item) => {
+    const reminders = inbox.reminders.filter((r) => r.reminder.id !== item.reminder.id);
+    inbox = { ...inbox, reminders, counts: { ...inbox.counts, reminders: reminders.length } };
+  };
+
+  // In an app, the commands: `api.inbox_index()`, `api.reminders_update(id, { done: true })`, …
+  const of = async () => inbox;
+  const ondone = async (item) => without(item);
+  const onsnooze = async (item) => without(item);
+</script>
+
+<Inbox {of} {ondone} {onsnooze} />
+```
+
+- **Three sections,** each with its count: *Waiting for my approval*
+  (RFC 0097), *Assigned to me* (RFC 0096, as the model's `scopeInbox`
+  narrows it) and *Reminders due* (RFC 0095); each the first 50, newest
+  first, and *:count more* beyond them.
+- **An item** is its kind ("Invoice"), its title as a link to the record
+  in the app, and since when: asked, last changed, or due.
+- **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next
+  Monday); after either the inbox reads again and calls `onchange`.
+- **The count in the navigation** is `inboxCount(read)` from
+  `@elyra/runtime`: the sections' sum, read again when a notice that
+  changes it arrives (asked to approve, assigned, a reminder due), not
+  polled. Pass its `refresh` as `onchange`.
+
+```svelte
+<script>
+  import { inboxCount } from "@elyra/runtime";
+  import { NavItem } from "@elyra/ui";
+  import { api } from "./bindings";
+
+  const count = inboxCount(() => api.inbox_counts());
+</script>
+
+<NavItem path="/inbox" {count}>For me</NavItem>
+```
+
+`rata make:inbox --backend /api/elyra/inbox` writes the commands, the
+page and the navigation item ([Resources](../resources.md#the-inbox)).
+
+## Accessibility
+
+- A `<section>` named "For me", each part a `<section>` named by its
+  heading; each time a `<time>` with its `datetime`.
+
+## API
+
+### Inbox
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `of` | `() => Promise<{ waiting, assigned, reminders, counts }>` | — | The user's inbox: `inbox_index()`. |
+| `ondone` | `(item) => Promise<unknown>` | — | A reminder done: `reminders_update(item.reminder.id, { done: true })`. |
+| `onsnooze` | `(item, at: number) => Promise<unknown>` | — | A reminder moved to `at` (unix seconds). |
+| `onchange` | `() => void` | — | After a reminder is done or snoozed: the count's `refresh`. |
+| `models` | `Record<string, { one }>` | `{}` | What a model's record is called, over the server's `kind`. |
+| `watch` | `unknown` | — | Reads again whenever it changes. |
+| `labels` | `object` | `{}` | Its words, translated. |
+| `class` | `string` | `""` | |
+
+Other attributes go to the `<section>`.
