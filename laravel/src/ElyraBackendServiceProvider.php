@@ -16,11 +16,13 @@ use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
+use Elyra\Backend\Http\Controllers\WatchersController;
 use Elyra\Backend\Http\Middleware\Idempotent;
 use Elyra\Backend\Lists\ElyraDestroyMany;
 use Elyra\Backend\Lists\ElyraList;
 use Elyra\Backend\Lists\ElyraRestoreMany;
 use Elyra\Backend\Lists\ElyraUpdateMany;
+use Elyra\Backend\Watchers\Watchers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\Request;
@@ -52,6 +54,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'elyra-history');
         // Comments on a record (RFC 0092).
         $this->publishes([__DIR__.'/../database/migrations/comments' => database_path('migrations')], 'elyra-comments');
+        $this->publishes([__DIR__.'/../database/migrations/watchers' => database_path('migrations')], 'elyra-watchers');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -197,6 +200,25 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
             Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
                 ->where('batch', '[A-Za-z0-9-]+');
+        });
+
+        /*
+         * Who watches a record (RFC 0094), for each model named: `GET
+         * /{resource}/{id}/watchers` (`{ watching, count }`), `PUT` to
+         * watch, `DELETE` to stop; through the model's `view` policy. A
+         * watcher is told when someone else changes the record or comments
+         * on it. Inside `auth:sanctum`:
+         *
+         *     Route::elyraWatchers(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraWatchers', function (array $models) {
+            foreach ($models as $resource => $model) {
+                Watchers::resource($model, $resource);
+                $path = '/'.trim($resource, '/').'/{id}/watchers';
+                Route::get($path, fn (Request $request, string $id) => WatchersController::show($request, $model, $id));
+                Route::put($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, true));
+                Route::delete($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, false));
+            }
         });
 
         /*
