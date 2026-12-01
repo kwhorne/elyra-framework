@@ -268,6 +268,7 @@ async fn comments_in_the_activity_over_laravel() {
         )
         .await;
     let id = made["id"].as_i64().unwrap();
+    let record = id.to_string();
     let first: Value = ada
         .invoke_ok(
             "customers_comment",
@@ -284,7 +285,7 @@ async fn comments_in_the_activity_over_laravel() {
     let found: Vec<Value> = ada.invoke_ok("activity_comments", (query.clone(),)).await;
     let mine: Vec<&Value> = found
         .iter()
-        .filter(|c| c["record"] == id.to_string())
+        .filter(|c| c["record"].as_str() == Some(record.as_str()))
         .collect();
     assert_eq!(mine.len(), 2, "{found:?}");
     assert_eq!(mine[0]["id"], second["id"]);
