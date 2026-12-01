@@ -191,6 +191,7 @@ pub(crate) fn model_from_fields(
         timestamps: true,
         soft_deletes: false,
         history: false,
+        comments: false,
         editable,
         columns,
         generated: true,
@@ -240,6 +241,10 @@ pub(crate) fn render_model(m: &ModelInfo, n: &Names) -> String {
     if m.history {
         // Each write kept (RFC 0089).
         attrs.push_str(", history");
+    }
+    if m.comments {
+        // A record's comments (RFC 0092).
+        attrs.push_str(", comments");
     }
     let mut uses = String::new();
     for f in &m.editable {

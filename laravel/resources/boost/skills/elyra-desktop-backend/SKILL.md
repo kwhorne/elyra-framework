@@ -132,6 +132,14 @@ policies (`403`), and never answer an error with `200`.
   Invoice::class, ...])` inside `auth:sanctum`, each model only for a
   user its policy's `viewAny` lets list them; `$historyTitle` names the
   record in a line (default `name`, `title` or `number`).
+- Comments (RFC 0092): `use \Elyra\Backend\Concerns\ElyraComments;` on
+  the model, `\Elyra\Backend\ElyraBackend::comments()` in a provider's
+  `boot`, `Route::elyraComments(['invoices' => Invoice::class])` inside
+  `auth:sanctum`, and the record's channel `invoices.{id}` in
+  routes/channels.php. A mention notifies (`CommentMentioned`); each
+  comment is broadcast as `ElyraComment` on that channel. Its author, or
+  a user who `can('comments.moderate')`, changes it. Don't write a
+  `notes` table and controller.
 - One record: the model, or an API Resource (`{ data: … }`).
 - Timestamps as Laravel serializes them (ISO 8601).
 

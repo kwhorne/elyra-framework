@@ -1,6 +1,6 @@
 # RFC 0092 — Comments on a record: the conversation beside the history
 
-**Status:** accepted (2026-11-30) · **Target:** 0.68.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -181,6 +181,52 @@ Accepted 2026-11-30, with the open questions' recommendations:
 4. **Locally too**, the same API over `_elyra_comments`; a mention
    notifies only over Laravel.
 5. **No attachments** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **One broadcast, `ElyraComment`**, on `private-{resource}.{id}`, with
+  `{ comment, deleted }` for a comment posted, edited or deleted, instead
+  of `CommentPosted` and `CommentChanged`: `<Comments channel>` listens
+  to one event. It's sent to the others (`toOthers`), and a broadcast
+  that fails doesn't fail the comment.
+- **Who may be mentioned** is a route of its own:
+  `GET /{resource}/{id}/comments/people?search=`, the users whose name or
+  email match and who may `view` the record, eight at most; the generated
+  `{p}_comment_people` command calls it. A mention of someone who may not
+  see the record is kept, but notifies no one; nor does one of the
+  author, or one already notified before an edit.
+- **Locally, a comment is told through the live query:** the generated
+  commands are `live`, so every window with the record open reads them
+  again. No `CommentPosted` is dispatched, and a local app has no people
+  to mention unless it passes its own `people`.
+- **`me={null}`** says the comments are the app's own (a local app
+  without users): a comment without an author may be edited and deleted
+  in the box, and is shown as *The app*'s.
+- **A deleted comment is gone**, without a line in the history: the
+  history keeps a record's writes, which a comment isn't (decision 3).
+- **An empty comment** is refused with Laravel's `required` message over
+  Laravel (its `TrimStrings` makes it null first), and "a comment can't be empty"
+  locally; longer than 10,000 characters is refused both
+  places.
+- **Not yet:** a comment in `<Activity>` (RFC 0090), a comment through
+  the outbox (RFC 0007) when offline, and one *Activity* card for
+  `--history --comments` (the detail view gets a *History* card and a
+  *Comments* card). These come in a follow-up.
+- **The words** are `comments`, `earlier`, `write`, `post`, `edit`,
+  `save`, `cancel`, `delete`, `edited`, `deleteAsk`, `sending`,
+  `noComments`, `theApp`, `loading` and `people`, and the history's
+  `commented(name)`; the notification's `:name mentioned you on :title`
+  is the package's, through `__()`.
+- **Tested** against real SQLite (`framework/tests/comments.rs`: post,
+  list a page at a time, edit and delete by the author or a moderator),
+  in the component's tests (mentions typed, picked and removed whole;
+  links; live), by `make:resource --comments` in the smoke (its commands
+  built, linted, formatted and tested), and against the test app the
+  Laravel CI job builds: `framework/tests/laravel_comments.rs` is a step
+  of its own (a mention that notifies once, another's comment refused,
+  an empty one refused).
 
 ## Not in this RFC
 

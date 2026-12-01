@@ -107,6 +107,20 @@ describe("History", () => {
     expect(said).toContain("#812: Grace changed it since.");
   });
 
+  it("puts the record's comments among its changes, by time", async () => {
+    const comments = [
+      { id: 1, at: now - 30, author: { id: "9", name: "Grace" }, body: "@[Ada](7) why?", mentions: [], edited_at: null },
+      { id: 2, at: now - 7200, author: null, body: "imported", mentions: [], edited_at: null },
+    ];
+    render(History, { of: async () => [line(2, { at: now - 60, changes: { status: ["open", "paid"] } }), line(1, { at: now - 3600, action: "created" })], comments });
+    await settle();
+    const all = items();
+    expect(all[0]).toMatch(/^Grace commented .*@Ada why\?$/);
+    expect(all[1]).toMatch(/^Ada changed it/);
+    expect(all[2]).toMatch(/^Ada created it/);
+    expect(all[3]).toMatch(/^The app commented .*imported$/);
+  });
+
   it("is read-only without onputback", async () => {
     render(History, { of: async () => [line(3, { changes: { status: ["open", "paid"] } })] });
     await settle();

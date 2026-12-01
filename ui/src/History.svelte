@@ -6,11 +6,13 @@
   (RFC 0082), so its keys read as names. *Show more* fetches the next page.
   `watch` (the record, say) reads the newest again whenever it changes.
   `onputback(line, fields)` puts a change back (RFC 0091), `onputbackbatch(line)`
-  a batch's rows; without them the history is read-only.
+  a batch's rows; without them the history is read-only. `comments` (the
+  record's, RFC 0092) are put in the timeline among the changes, by time.
 -->
 <script>
   import { confirm } from "@elyra/runtime";
   import { useAppLocale, useWords } from "./internal/words.js";
+  import { segments } from "./internal/comments.js";
   import { findNames, refOf } from "./internal/refs.js";
   import Button from "./Button.svelte";
   import Spinner from "./Spinner.svelte";
@@ -21,6 +23,7 @@
     refs = {},
     pageSize = 25,
     watch,
+    comments = [],
     onputback = undefined,
     onputbackbatch = undefined,
     labels = {},
@@ -118,6 +121,17 @@
   const exact = (at) => new Date(at * 1000).toLocaleString(appLocale());
   const who = (line) => line.user?.name ?? words.theApp;
 
+  /**
+   * The lines and the comments, newest first. While there are older lines
+   * to fetch, a comment older than the oldest one shown waits for them.
+   */
+  const timeline = $derived.by(() => {
+    const oldest = more ? (lines.at(-1)?.at ?? Infinity) : -Infinity;
+    const notes = (comments ?? []).filter((c) => c.at >= oldest).map((c) => ({ key: `c${c.id}`, at: c.at, comment: c }));
+    const changes = lines.map((l) => ({ key: `l${l.id}`, at: l.at, line: l }));
+    return [...changes, ...notes].sort((a, b) => b.at - a.at || (a.comment ? -1 : 1));
+  });
+
   /** What the last putting back said: what was skipped, or how a batch went. */
   let said = $state(null);
   let putting = $state(false);
@@ -180,7 +194,19 @@
     <p class="none">{words.noHistory}</p>
   {/if}
   <ol>
-    {#each lines as line (line.id)}
+    {#each timeline as item (item.key)}
+      {#if item.comment}
+        <li class="comment">
+          <p class="what">
+            {words.commented(item.comment.author?.name ?? words.theApp)}
+            <time datetime={new Date(item.comment.at * 1000).toISOString()} title={exact(item.comment.at)}>{when(item.comment.at)}</time>
+          </p>
+          <blockquote>
+            {#each segments(item.comment.body) as part, i (i)}{#if part.kind === "mention"}<span class="mention">@{part.name}</span>{:else}{part.text}{/if}{/each}
+          </blockquote>
+        </li>
+      {:else}
+      {@const line = item.line}
       {@const changes = Object.entries(line.changes ?? {})}
       <li>
         <p class="what">
@@ -219,6 +245,7 @@
           </ul>
         {/if}
       </li>
+      {/if}
     {/each}
   </ol>
   {#if loading}
@@ -234,6 +261,8 @@
   .elyra-history time, .elyra-history .batch, .elyra-history .none { color: var(--elyra-muted); font-size: 0.9em; }
   .elyra-history ul { margin: 4px 0 0; padding-inline-start: 18px; color: var(--elyra-text); }
   .elyra-history .failed { color: var(--elyra-danger); }
+  .elyra-history blockquote { margin: 4px 0 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--elyra-border); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .elyra-history .mention { color: var(--elyra-accent); font-weight: 500; }
   .elyra-history .said { margin: 0 0 8px; color: var(--elyra-muted); }
   .elyra-history .said p { margin: 0; }
   .elyra-history :global(.put-back) { margin-inline-start: 6px; opacity: 0; }

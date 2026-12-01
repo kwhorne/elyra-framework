@@ -342,3 +342,25 @@ export const frameworkWords = { subscribe: catalog.subscribe };
 export function speak(locale, messages) {
   catalog.set({ locale, message: (key) => messages[key] });
 }
+
+/** A window's private channels (RFC 0023): what `listen` was given, and `emit` to send one an event. */
+const windowChannels = new Map();
+export const listen = vi.fn((name, eventOrHandler, maybeHandler) => {
+  const [only, handler] = typeof eventOrHandler === "function" ? [null, eventOrHandler] : [eventOrHandler, maybeHandler];
+  const entry = { only, handler };
+  if (!windowChannels.has(name)) windowChannels.set(name, new Set());
+  windowChannels.get(name).add(entry);
+  return () => windowChannels.get(name)?.delete(entry);
+});
+/** An event on `channel`, to the handlers listening. */
+export function emit(channel, event, data) {
+  for (const { only, handler } of windowChannels.get(channel) ?? []) {
+    if (only === null || only === event) handler(data, { channel, event, data });
+  }
+}
+/** How many handlers listen to `channel`. */
+export const listeners_of = (channel) => windowChannels.get(channel)?.size ?? 0;
+export function resetListening() {
+  windowChannels.clear();
+  listen.mockClear();
+}

@@ -313,6 +313,54 @@ protected $historyTitle = 'reference';
 `rata make:activity --backend /api/elyra/activity` writes the commands
 and the page, and prints the route.
 
+## Comments
+
+A record's comments ([RFC 0092](proposals/0092-comments-on-a-record.md)),
+and [`<Comments>`](ui/comments.md) on the desktop:
+
+```php
+use Elyra\Backend\Concerns\ElyraComments;
+
+class Invoice extends Model
+{
+    use ElyraComments;
+}
+
+// app/Providers/AppServiceProvider.php
+\Elyra\Backend\ElyraBackend::comments(); // the elyra_comments table, for `php artisan migrate`
+
+// routes/api.php, inside auth:sanctum
+Route::elyraComments(['invoices' => Invoice::class]);
+
+// routes/channels.php: the record's channel, where comments arrive live
+Broadcast::channel('invoices.{id}', fn ($user, $id) => $user->can('view', Invoice::find($id)));
+```
+
+| Route | Does |
+|---|---|
+| `GET /invoices/{id}/comments` | newest first, 25 a page, `?before=` |
+| `POST /invoices/{id}/comments` | posts `{ body }`; its mentions are notified |
+| `GET /invoices/{id}/comments/people?search=` | who may be mentioned: users who may see the record |
+| `PATCH /invoices/{id}/comments/{comment}` | changes `{ body }`: its author, or a user who `can('comments.moderate')` |
+| `DELETE /invoices/{id}/comments/{comment}` | deletes it, the same |
+
+- **Through the `view` policy:** a user who may see the record reads and
+  comments; a record that isn't there is a 404.
+- **A mention** sends `CommentMentioned` (database and broadcast) to the
+  person mentioned, if they may see the record: "Ada mentioned you on
+  2041", with the record's link, on the web and every desktop
+  ([notifications](#laravels-notifications)). An edit tells only the
+  people it newly mentions; nobody is told of their own mention.
+- **Live:** each comment posted, changed or deleted is broadcast as
+  `ElyraComment` on the record's private channel, `invoices.{id}`, to the
+  other windows that have it open. A broadcast that fails doesn't undo
+  the write.
+- The record's title in a mention is its `name`, `title` or `number`, or
+  `commentTitle()`'s, which a model may override.
+
+`make:resource --backend --comments` writes the commands and the card,
+and prints this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

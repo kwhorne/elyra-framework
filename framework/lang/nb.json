@@ -259,6 +259,23 @@
       "showMore": "Vis flere",
       "loading": "Laster aktiviteten"
     },
+    "comments": {
+      "comments": "Kommentarer",
+      "earlier": "Tidligere kommentarer",
+      "write": "Skriv en kommentar…",
+      "post": "Send",
+      "edit": "Rediger",
+      "save": "Lagre",
+      "cancel": "Avbryt",
+      "delete": "Slett",
+      "edited": "redigert",
+      "deleteAsk": "Slette denne kommentaren?",
+      "sending": "Sender…",
+      "noComments": "Ingen kommentarer ennå",
+      "theApp": "Appen",
+      "loading": "Laster kommentarene",
+      "people": "Personer"
+    },
     "history": {
       "history": "Historikk",
       "created": ":name opprettet den",
@@ -277,6 +294,7 @@
       "no": "Nei",
       "loading": "Laster historikken",
       "putBackLine": ":name satte den tilbake",
+      "commented": ":name kommenterte",
       "putBack": "Sett tilbake",
       "putBackAll": "Sett alle tilbake",
       "putBackOnAll": "Sett tilbake på alle :count",

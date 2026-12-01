@@ -27,6 +27,7 @@ export { default as Pagination } from "./Pagination.svelte";
 export { default as Badge } from "./Badge.svelte";
 export { default as History } from "./History.svelte";
 export { default as Activity } from "./Activity.svelte";
+export { default as Comments } from "./Comments.svelte";
 export { default as Avatar } from "./Avatar.svelte";
 export { default as AvatarGroup } from "./AvatarGroup.svelte";
 export { default as Presence } from "./Presence.svelte";

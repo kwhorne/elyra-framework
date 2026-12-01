@@ -43,6 +43,7 @@ vi.mock("@elyra/runtime", async (importOriginal) => {
     accounts: fake.accounts,
     auth: fake.auth,
     frameworkWords: fake.frameworkWords,
+    listen: fake.listen,
   };
 });
 
@@ -55,6 +56,7 @@ beforeEach(async () => {
   fake.prompt.mockResolvedValue(null);
   fake.resetStores();
   fake.resetMicrophone();
+  fake.resetListening();
 });
 
 afterEach(() => cleanup());

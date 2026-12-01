@@ -118,7 +118,11 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `auth:sanctum`. The many-row macros batch their lines; don't write an
   observer that logs changes. The app's activity (`<Activity>`,
   `make:activity --backend`, RFC 0090) is `Route::elyraActivity([...])`,
-  each model through its `viewAny`.
+  each model through its `viewAny`. A record's comments (`<Comments>`,
+  `make:resource --backend --comments`, RFC 0092) are
+  `Route::elyraComments([...])` with `use ElyraComments;`: a mention is a
+  `CommentMentioned` notification, a comment broadcast on the record's
+  channel.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

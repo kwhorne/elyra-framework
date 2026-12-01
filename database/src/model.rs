@@ -52,6 +52,9 @@ pub trait Model: Sized + Send + Unpin {
     const NO_HISTORY: &'static [&'static str] = &[];
     /// The field a history line names its record by (RFC 0090).
     const HISTORY_TITLE: Option<&'static str> = None;
+    /// Whether its records have comments (RFC 0092), from
+    /// `#[model(comments)]`: `elyra::db::comments` keeps them.
+    const COMMENTS: bool = false;
 
     /// The row as JSON, for its history: generated with `#[model(history)]`.
     fn history_json(&self) -> Option<serde_json::Value> {

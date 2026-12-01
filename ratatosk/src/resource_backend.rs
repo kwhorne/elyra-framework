@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -396,6 +396,88 @@ fn record(body: &serde_json::Value) -> Option<{ty}> {{
             "    /// The trash (RFC 0088): `\"with\"` the deleted rows too, `\"only\"` them;\n    /// `elyraList` takes it with `'trashed' => true`.\n    pub trashed: Option<String>,\n"
         } else {
             ""
+        },
+        comments = if m.comments {
+            format!(
+                r#"/// The {human}'s comments (RFC 0092): `GET {{PATH}}/{{id}}/comments`, kept by the
+/// package's `ElyraComments`, newest first; `before` for the next page.
+{can}
+pub async fn {p}_comments(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<elyra::db::comments::Comment>> {{
+    #[derive(Serialize)]
+    struct Before {{
+        before: Option<i64>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/comments"))
+        .query(&Before {{ before }})
+        .json()
+        .await?)
+}}
+
+/// Comment on the {human} (RFC 0092): `POST {{PATH}}/{{id}}/comments`; a mention
+/// notifies the person mentioned.
+{can}
+pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::comments::Comment> {{
+    #[derive(Serialize)]
+    struct Body {{
+        body: String,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/comments"))
+        .body(&Body {{ body }})
+        .json()
+        .await?)
+}}
+
+/// Change a comment on the {human}: its author's, or with `comments.moderate`.
+{can}
+pub async fn {p}_comment_edit(ctx: Ctx, id: i64, comment: i64, body: String) -> Result<elyra::db::comments::Comment> {{
+    #[derive(Serialize)]
+    struct Body {{
+        body: String,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .patch(format!("{{PATH}}/{{id}}/comments/{{comment}}"))
+        .body(&Body {{ body }})
+        .json()
+        .await?)
+}}
+
+/// Delete a comment on the {human}: its author's, or with `comments.moderate`.
+{can}
+pub async fn {p}_comment_delete(ctx: Ctx, id: i64, comment: i64) -> Result<()> {{
+    ctx.get::<Backend>()
+        .delete(format!("{{PATH}}/{{id}}/comments/{{comment}}"))
+        .send()
+        .await?;
+    Ok(())
+}}
+
+/// Who may be mentioned on the {human}: the users who may see it, by name.
+{can}
+pub async fn {p}_comment_people(ctx: Ctx, id: i64, search: String) -> Result<Vec<elyra::db::history::Actor>> {{
+    #[derive(Serialize)]
+    struct Search {{
+        search: String,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/comments/people"))
+        .query(&Search {{ search }})
+        .json()
+        .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
         },
         history = if m.history {
             format!(

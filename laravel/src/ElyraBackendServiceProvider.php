@@ -10,6 +10,7 @@ use Elyra\Backend\Http\Controllers\AbilitiesController;
 use Elyra\Backend\Http\Controllers\ActivityController;
 use Elyra\Backend\Http\Controllers\AssistantController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
+use Elyra\Backend\Http\Controllers\CommentsController;
 use Elyra\Backend\Http\Controllers\HistoryController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
@@ -49,6 +50,8 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/2026_11_29_000000_create_elyra_views_table.php' => database_path('migrations/2026_11_29_000000_create_elyra_views_table.php')], 'elyra-views');
         // A record's history (RFC 0089).
         $this->publishes([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'elyra-history');
+        // Comments on a record (RFC 0092).
+        $this->publishes([__DIR__.'/../database/migrations/comments' => database_path('migrations')], 'elyra-comments');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -194,6 +197,29 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
             Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
                 ->where('batch', '[A-Za-z0-9-]+');
+        });
+
+        /*
+         * A record's comments (RFC 0092), for each model named: `GET` and
+         * `POST /{resource}/{id}/comments`, `GET .../comments/people` (who
+         * may be mentioned: users who may see the record), `PATCH` and `DELETE
+         * /{resource}/{id}/comments/{comment}`. Read and posted through the
+         * model's `view` policy, changed by their author or a user who may
+         * `comments.moderate`. Inside `auth:sanctum`:
+         *
+         *     Route::elyraComments(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraComments', function (array $models) {
+            foreach ($models as $resource => $model) {
+                $path = '/'.trim($resource, '/').'/{id}/comments';
+                Route::get($path, fn (Request $request, string $id) => CommentsController::index($request, $model, $id));
+                Route::get($path.'/people', fn (Request $request, string $id) => CommentsController::people($request, $model, $id));
+                Route::post($path, fn (Request $request, string $id) => CommentsController::store($request, $resource, $model, $id));
+                Route::patch($path.'/{comment}', fn (Request $request, string $id, string $comment) => CommentsController::update($request, $resource, $model, $id, $comment))
+                    ->whereNumber('comment');
+                Route::delete($path.'/{comment}', fn (Request $request, string $id, string $comment) => CommentsController::destroy($request, $resource, $model, $id, $comment))
+                    ->whereNumber('comment');
+            }
         });
 
         Route::macro('elyraAbilities', function () {

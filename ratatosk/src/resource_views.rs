@@ -1228,8 +1228,8 @@ pub(crate) fn render_show(
 
     format!(
         r#"{header}<script>
-  import {{ {can_import}{show_import}{href_import}navigate, toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {history_import}{presence_import}Spinner }} from "@elyra/ui";
+  import {{ {auth_import}{can_import}{show_import}{href_import}navigate, toast{t} }} from "@elyra/runtime";
+  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1240,7 +1240,7 @@ pub(crate) fn render_show(
   const current = $derived(live.{p}_show(id));
   const record = $derived($current.value ?? null);
   const error = $derived($current.error ? message($current.error) : "");
-{parent_stores}
+{parent_stores}{comments_store}
   // The Delete button has asked already.
   async function remove() {{
     try {{
@@ -1270,7 +1270,7 @@ pub(crate) fn render_show(
       <Button href="/{p}">{back}</Button>
     {{/snippet}}
   </Card>
-{history_card}{{:else}}
+{history_card}{comments_card}{{:else}}
   <Spinner label={{{loading}}} />
 {{/if}}
 
@@ -1284,6 +1284,37 @@ pub(crate) fn render_show(
         header = header("The detail view", n),
         can_import = if gate { "can, " } else { "" },
         history_import = if m.history { "History, " } else { "" },
+        comments_import = if m.comments { "Comments, " } else { "" },
+        auth_import = if m.comments && backend.is_some() {
+            "auth, "
+        } else {
+            ""
+        },
+        // Locally the comments' live query says when to read them again.
+        comments_store = if m.comments && backend.is_none() {
+            format!(
+                "  // The comments: live, so one posted in another window shows here (RFC 0092).\n  \
+                 const talk = $derived(live.{p}_comments(id, null));\n"
+            )
+        } else {
+            String::new()
+        },
+        // The conversation beside the history (RFC 0092).
+        comments_card = if m.comments {
+            let who = if backend.is_some() {
+                format!(
+                    "      people={{(search) => api.{p}_comment_people(id, search)}}\n      me={{$auth.user?.id}}\n      channel={{`{p}.${{id}}`}}\n"
+                )
+            } else {
+                "      me={null}\n      watch={$talk.value}\n".to_string()
+            };
+            format!(
+                "  <Card title={{{}}}>\n    <Comments\n      of={{(before) => api.{p}_comments(id, before)}}\n      onpost={{(body) => api.{p}_comment(id, body)}}\n      onedit={{(comment, body) => api.{p}_comment_edit(id, comment.id, body)}}\n      ondelete={{(comment) => api.{p}_comment_delete(id, comment.id)}}\n{who}    />\n  </Card>\n",
+                l.js("comments", "Comments")
+            )
+        } else {
+            String::new()
+        },
         // Who changed what, and when (RFC 0089).
         history_card = if m.history {
             let fields = m
