@@ -645,6 +645,29 @@ pub async fn {p}_withdraw_approval(ctx: Ctx, id: i64) -> Result<serde_json::Valu
         .await?)
 }}
 
+/// Approve many at once (RFC 0100): the ones waiting for the user, at most
+/// 500 a call; `{{ decided, skipped: [{{ id, why }}] }}`.
+{can}
+pub async fn {p}_approve_many(ctx: Ctx, ids: Vec<i64>) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/approvals/approve"))
+        .body(&serde_json::json!({{ "ids": ids }}))
+        .json()
+        .await?)
+}}
+
+/// Decline many at once, with one reason for all (RFC 0100).
+{can}
+pub async fn {p}_decline_many(ctx: Ctx, ids: Vec<i64>, reason: String) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/approvals/decline"))
+        .body(&serde_json::json!({{ "ids": ids, "reason": reason }}))
+        .json()
+        .await?)
+}}
+
 "#,
                 p = n.plural,
                 human = n.human,
