@@ -1347,7 +1347,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
+  import {{ {approval_ui}Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1388,7 +1388,7 @@ pub(crate) fn render_show(
       <Button href="/{p}">{back}</Button>
     {{/snippet}}
   </Card>
-{activity_card}{{:else}}
+{approval_card}{activity_card}{{:else}}
   <Spinner label={{{loading}}} />
 {{/if}}
 
@@ -1404,6 +1404,16 @@ pub(crate) fn render_show(
         history_import = if m.history { "History, " } else { "" },
         comments_import = if m.comments { "Comments, " } else { "" },
         person_import = if m.editable.iter().any(Field::is_person) { "Person, " } else { "" },
+        approval_ui = if m.approval { "Approval, " } else { "" },
+        // Sent to someone to approve (RFC 0097).
+        approval_card = if m.approval {
+            format!(
+                "  <Card title={{{}}}>\n    <Approval\n      of={{() => api.{p}_approval(id)}}\n      onask={{(person, note) => api.{p}_ask_approval(id, person, note)}}\n      onapprove={{() => api.{p}_approve(id)}}\n      ondecline={{(reason) => api.{p}_decline(id, reason)}}\n      onwithdraw={{() => api.{p}_withdraw_approval(id)}}\n      people={{(search) => api.{p}_people(search)}}\n      watch={{record}}\n    />\n  </Card>\n",
+                l.js("approval", "Approval")
+            )
+        } else {
+            String::new()
+        },
         auth_import = if m.comments && backend.is_some() {
             "auth, "
         } else {

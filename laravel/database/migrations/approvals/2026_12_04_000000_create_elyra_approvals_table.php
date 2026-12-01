@@ -1,0 +1,43 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Approvals (RFC 0097): a record sent to someone to approve, for a model
+ * with `ElyraApprovals`. A record's current approval is its newest row.
+ * Loaded by `ElyraBackend::approvals()`; `vendor:publish
+ * --tag=elyra-approvals` copies it.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('elyra_approvals', function (Blueprint $table) {
+            $table->id();
+            // The model's table and the record's key.
+            $table->string('model', 100);
+            $table->string('record', 100);
+            // Who asked, and who's asked, as they were named then.
+            $table->string('asked_by', 100);
+            $table->string('asked_by_name')->nullable();
+            $table->string('asked_of', 100);
+            $table->string('asked_of_name')->nullable();
+            $table->text('note')->nullable();
+            // `waiting`, `approved`, `declined` or `withdrawn`.
+            $table->string('state', 20);
+            $table->text('reason')->nullable();
+            // Unix seconds.
+            $table->unsignedBigInteger('at');
+            $table->unsignedBigInteger('decided_at')->nullable();
+            $table->index(['model', 'record']);
+            $table->index(['asked_of', 'state']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('elyra_approvals');
+    }
+};

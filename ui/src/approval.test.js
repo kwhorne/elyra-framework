@@ -1,0 +1,63 @@
+/** Approval (RFC 0097): a record's approval, its buttons the server's. */
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { tick } from "svelte";
+import Approval from "./Approval.svelte";
+import History from "./History.svelte";
+
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
+};
+const now = Math.floor(Date.now() / 1000);
+const ada = { id: "7", name: "Ada" };
+const grace = { id: "9", name: "Grace" };
+const waiting = { id: 1, state: "waiting", asked_by: ada, asked_of: grace, note: "The discount", reason: null, at: now - 60, decided_at: null };
+
+describe("Approval", () => {
+  it("is the server's buttons: the person asked approves or declines with a reason", async () => {
+    const of = vi.fn(async () => ({ approval: waiting, can: { ask: false, approve: true, decline: true, withdraw: false } }));
+    const ondecline = vi.fn(async (reason) => ({ approval: { ...waiting, state: "declined", reason, decided_at: now }, can: { ask: false, approve: false, decline: false, withdraw: false } }));
+    render(Approval, { of, onapprove: vi.fn(), ondecline, onwithdraw: vi.fn() });
+    await settle();
+    expect(screen.getByText(/Waiting for Grace/)).toBeTruthy();
+    expect(screen.getByText(/Asked by Ada/).textContent).toContain("The discount");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    expect(screen.getByRole("button", { name: "Decline" }).disabled).toBe(true);
+    await userEvent.type(screen.getByRole("textbox", { name: "Why" }), " Too high ");
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+    await settle();
+    expect(ondecline).toHaveBeenCalledWith("Too high");
+    expect(screen.getByText(/Declined by Grace/)).toBeTruthy();
+    expect(screen.getByText("Too high")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("the one who asked withdraws; not asked, one may ask", async () => {
+    const onwithdraw = vi.fn(async () => ({ approval: { ...waiting, state: "withdrawn" }, can: { ask: true, approve: false, decline: false, withdraw: false } }));
+    render(Approval, { of: async () => ({ approval: waiting, can: { ask: true, approve: false, decline: false, withdraw: true } }), onwithdraw, onask: vi.fn(), people: async () => [grace] });
+    await settle();
+    expect(screen.queryByRole("button", { name: "Ask for approval…" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    await settle();
+    expect(screen.getByText("Not sent for approval")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Ask for approval…" }));
+    expect(screen.getByRole("button", { name: "Ask" }).disabled).toBe(true);
+  });
+
+  it("the history says each step", async () => {
+    const lines = [
+      { id: 3, model: "invoices", record: "1", title: "2041", at: now - 10, user: grace, action: "approved", changes: {}, names: null, batch: null, batch_size: null },
+      { id: 2, model: "invoices", record: "1", title: "2041", at: now - 60, user: ada, action: "asked", changes: { approver: [null, "9"] }, names: { 9: "Grace" }, batch: null, batch_size: null },
+    ];
+    render(History, { of: async () => lines });
+    await settle();
+    const text = document.querySelector(".elyra-history").textContent;
+    expect(text).toContain("Grace approved it");
+    expect(text).toContain("Ada asked for approval");
+    expect(text).toContain("Approver set to Grace");
+  });
+});

@@ -101,6 +101,7 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   is a record watched, its watchers told (RFC 0094). `<Remind>` sets a
   reminder on a record and `<Reminders>` lists the user's (RFC 0095). `<Person
   person>` is a person on a record, avatar and name (RFC 0096).
+  `<Approval>` is a record's approval, the server's buttons (RFC 0097).
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

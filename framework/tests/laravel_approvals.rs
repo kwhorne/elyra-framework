@@ -1,0 +1,270 @@
+//! RFC 0097 against a real Laravel app (scripts/laravel-backend.sh): a
+//! customer sent to someone to approve, through the package's
+//! `Route::elyraApprovals()`: asked of Bob, who is told; approved by him
+//! and not by the one who asked; asked again when its credit changes;
+//! declined with a reason; withdrawn; each step a history line.
+//! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
+#![cfg(feature = "backend")]
+
+use elyra::auth::Auth;
+use elyra::backend::Backend;
+use elyra::testing::TestApp;
+use elyra::{command, commands, App, Ctx};
+use serde_json::{json, Value};
+
+#[command]
+async fn customers_store(ctx: Ctx, input: Value) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post("/api/customers")
+        .body(&input)
+        .resource()
+        .await?)
+}
+
+#[command]
+async fn customers_update_many(ctx: Ctx, ids: Vec<i64>, values: Value) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .patch("/api/customers")
+        .body(&json!({ "ids": ids, "values": values }))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_history(ctx: Ctx, id: i64) -> elyra::Result<Vec<Value>> {
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("/api/customers/{id}/history"))
+        .json()
+        .await?)
+}
+
+/// What `make:resource --backend --approval` generates.
+#[command]
+async fn customers_approval(ctx: Ctx, id: i64) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("/api/customers/{id}/approval"))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_ask_approval(
+    ctx: Ctx,
+    id: i64,
+    person: String,
+    note: String,
+) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/approval"))
+        .body(&json!({ "person": person, "note": note }))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_approve(ctx: Ctx, id: i64) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/approval/approve"))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_decline(ctx: Ctx, id: i64, reason: String) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/approval/decline"))
+        .body(&json!({ "reason": reason }))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_withdraw_approval(ctx: Ctx, id: i64) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .delete(format!("/api/customers/{id}/approval"))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn notifications_index(ctx: Ctx) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .get("/api/notifications")
+        .json()
+        .await?)
+}
+
+fn app(url: &str) -> TestApp {
+    TestApp::new(App::new().backend(Backend::new(url)).commands(commands![
+        customers_store,
+        customers_update_many,
+        customers_history,
+        customers_approval,
+        customers_ask_approval,
+        customers_approve,
+        customers_decline,
+        customers_withdraw_approval,
+        notifications_index
+    ]))
+}
+
+/// The notices about customer `id`.
+async fn told(app: &TestApp, id: i64) -> Vec<Value> {
+    let list: Value = app.invoke_ok("notifications_index", ()).await;
+    let record = id.to_string();
+    list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| {
+            n["data"]["record"].as_str() == Some(record.as_str())
+                && n["data"]["action"]
+                    .as_str()
+                    .is_some_and(|a| a.starts_with("approval"))
+        })
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn approving_a_customer_over_laravel() {
+    let Ok(url) = std::env::var("ELYRA_LARAVEL_URL") else {
+        eprintln!("skipping: set ELYRA_LARAVEL_URL (see scripts/laravel-backend.sh)");
+        return;
+    };
+    let ada = app(&url);
+    let ada_user = ada
+        .get::<Auth>()
+        .sign_in("ada@example.com", "secret")
+        .await
+        .unwrap();
+    let ada_id = ada_user["id"].to_string();
+    let bob = app(&url);
+    let bob_user = bob
+        .get::<Auth>()
+        .sign_in("bob@example.com", "secret")
+        .await
+        .unwrap();
+    let bob_id = bob_user["id"].to_string();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let made: Value = ada
+        .invoke_ok(
+            "customers_store",
+            (json!({
+                "name": format!("Approved {stamp}"),
+                "email": format!("approved-{stamp}@example.com"),
+            }),),
+        )
+        .await;
+    let id = made["id"].as_i64().unwrap();
+
+    // Not asked: Ada may ask (she may update it); Bob may not.
+    let state: Value = ada.invoke_ok("customers_approval", (id,)).await;
+    assert_eq!(state["approval"], Value::Null);
+    assert_eq!(state["can"]["ask"], true);
+    let state: Value = bob.invoke_ok("customers_approval", (id,)).await;
+    assert_eq!(state["can"]["ask"], false);
+
+    // Nobody asks themselves.
+    let refused = ada
+        .invoke_err(
+            "customers_ask_approval",
+            (id, ada_id.clone(), String::new()),
+        )
+        .await;
+    assert!(refused.contains("someone else"), "{refused}");
+
+    // Ada asks Bob: he's told, and may approve; she may withdraw, not approve.
+    let state: Value = ada
+        .invoke_ok(
+            "customers_ask_approval",
+            (
+                id,
+                bob_id.clone(),
+                "Credit for the new contract".to_string(),
+            ),
+        )
+        .await;
+    assert_eq!(state["approval"]["state"], "waiting", "{state}");
+    assert_eq!(
+        state["approval"]["asked_of"],
+        json!({ "id": bob_id, "name": "Bob" })
+    );
+    assert_eq!(state["can"]["withdraw"], true);
+    assert_eq!(state["can"]["approve"], false);
+    let notices = told(&bob, id).await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(
+        notices[0]["data"]["title"],
+        format!("Ada asks you to approve customer Approved {stamp}")
+    );
+    assert!(!ada.invoke_err("customers_approve", (id,)).await.is_empty());
+    let state: Value = bob.invoke_ok("customers_approval", (id,)).await;
+    assert_eq!(state["can"]["approve"], true);
+
+    // Bob approves: Ada is told.
+    let state: Value = bob.invoke_ok("customers_approve", (id,)).await;
+    assert_eq!(state["approval"]["state"], "approved", "{state}");
+    let to_ada = told(&ada, id).await;
+    assert_eq!(to_ada.len(), 1, "{to_ada:?}");
+    assert_eq!(
+        to_ada[0]["data"]["title"],
+        format!("Bob approved customer Approved {stamp}")
+    );
+
+    // Its credit changes: waiting again, Bob asked again.
+    let _: Value = ada
+        .invoke_ok(
+            "customers_update_many",
+            (vec![id], json!({ "credit": 500 })),
+        )
+        .await;
+    let state: Value = ada.invoke_ok("customers_approval", (id,)).await;
+    assert_eq!(state["approval"]["state"], "waiting", "{state}");
+    let notices = told(&bob, id).await;
+    assert_eq!(notices.len(), 2, "{notices:?}");
+    assert!(notices.iter().any(|n| n["data"]["title"]
+        == format!("Customer Approved {stamp} was changed after you approved it")));
+
+    // Bob declines, with a reason; a decline without one is refused.
+    let refused = bob
+        .invoke_err("customers_decline", (id, "  ".to_string()))
+        .await;
+    assert!(refused.contains("reason"), "{refused}");
+    let state: Value = bob
+        .invoke_ok("customers_decline", (id, "Too much credit.".to_string()))
+        .await;
+    assert_eq!(state["approval"]["state"], "declined");
+    assert_eq!(state["approval"]["reason"], "Too much credit.");
+
+    // Asked again, and withdrawn.
+    let _: Value = ada
+        .invoke_ok(
+            "customers_ask_approval",
+            (id, bob_id.clone(), String::new()),
+        )
+        .await;
+    let state: Value = ada.invoke_ok("customers_withdraw_approval", (id,)).await;
+    assert_eq!(state["approval"]["state"], "withdrawn", "{state}");
+
+    // Each step a line in the history.
+    let lines: Vec<Value> = ada.invoke_ok("customers_history", (id,)).await;
+    let actions: Vec<&str> = lines.iter().filter_map(|l| l["action"].as_str()).collect();
+    for step in ["asked", "approved", "reopened", "declined", "withdrawn"] {
+        assert!(actions.contains(&step), "{step}: {actions:?}");
+    }
+    let asked = lines.iter().find(|l| l["action"] == "asked").unwrap();
+    assert_eq!(asked["names"][&bob_id], "Bob", "{asked}");
+}

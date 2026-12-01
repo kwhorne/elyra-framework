@@ -547,7 +547,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: assigned to, a person on a record, picked from the people who
   may see it, told when given it, and *Assigned to me* ([RFC 0096](proposals/0096-assigned-to.md), done for v0.68.0).
   Next: approvals, a record sent to someone to approve, undone by a
-  change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), accepted).
+  change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), done for v0.68.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

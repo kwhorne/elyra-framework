@@ -370,6 +370,23 @@ rata make:resource Case --backend /api/cases --generate title:string handler_id:
 - It's named `<name>_id`, and only over Laravel: locally there's no one
   else to assign. rata prints the server's side.
 
+### Approvals
+
+`--approval` (with `--backend`) sends a record to someone to approve
+([RFC 0097](proposals/0097-approvals.md)):
+
+```sh
+rata make:resource Invoice --backend /api/invoices --generate number:string total:float --history --approval
+```
+
+- `{plural}_approval(id)`, `{plural}_ask_approval(id, person, note)`,
+  `{plural}_approve(id)`, `{plural}_decline(id, reason)` and
+  `{plural}_withdraw_approval(id)`, with `{plural}_people(search)` for who
+  may be asked.
+- The detail view has an *Approval* card: [`<Approval>`](ui/approval.md),
+  its buttons the server's.
+- rata prints the Laravel side.
+
 ### The app's activity
 
 `rata make:activity` gathers every resource that keeps its history, or

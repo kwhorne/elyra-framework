@@ -385,6 +385,8 @@ pub(crate) struct ModelInfo {
     pub(crate) reminders: bool,
     /// `--watch` (RFC 0094), over Laravel: a record's watchers.
     pub(crate) watch: bool,
+    /// `--approval` (RFC 0097), over Laravel: a record sent to someone to approve.
+    pub(crate) approval: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -409,6 +411,8 @@ struct Options {
     presence: bool,
     /// `--watch`: a record watched, its watchers told (RFC 0094).
     watch: bool,
+    /// `--approval`: a record sent to someone to approve (RFC 0097).
+    approval: bool,
     /// `--inline`: the list's cells are edited where they are (RFC 0078).
     inline: bool,
     /// `--history`: each write kept, and shown on the detail view (RFC 0089).
@@ -420,7 +424,7 @@ struct Options {
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--remind] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--remind] [--approval] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -433,6 +437,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         backend: None,
         presence: false,
         watch: false,
+        approval: false,
         inline: false,
         history: false,
         comments: false,
@@ -458,6 +463,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--presence" => opts.presence = true,
             "--watch" => opts.watch = true,
+            "--approval" => opts.approval = true,
             "--inline" => opts.inline = true,
             "--history" => opts.history = true,
             "--comments" => opts.comments = true,
@@ -475,6 +481,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     if opts.backend.is_some() && !opts.generate {
         return Err(format!(
             "--backend goes with `--generate <fields>`: the fields say what the API answers\n{usage}"
+        ));
+    }
+    if opts.approval && opts.backend.is_none() {
+        return Err(format!(
+            "--approval is between two people over Laravel: it goes with `--backend`\n{usage}"
         ));
     }
     if opts.watch && opts.backend.is_none() {
@@ -729,6 +740,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
         comments,
         reminders,
         watch: false,
+        approval: false,
         editable,
         columns,
         generated: false,
@@ -1110,7 +1122,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{people_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{approval_command}{people_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1135,12 +1147,22 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
         } else {
             String::new()
         },
-        // A person field's people (RFC 0096), over the backend.
-        people_command = if backend.is_some() && m.editable.iter().any(Field::is_person) {
-            format!("        {0}_people,\n        {0}_person,\n", n.plural)
+        approval_command = if m.approval {
+            format!(
+                "        {0}_approval,\n        {0}_ask_approval,\n        {0}_approve,\n        {0}_decline,\n        {0}_withdraw_approval,\n",
+                n.plural
+            )
         } else {
             String::new()
         },
+        // A person field's people (RFC 0096), over the backend; an approval
+        // asks one of them (RFC 0097).
+        people_command =
+            if backend.is_some() && (m.approval || m.editable.iter().any(Field::is_person)) {
+                format!("        {0}_people,\n        {0}_person,\n", n.plural)
+            } else {
+                String::new()
+            },
         reminders_command = if m.reminders {
             format!(
                 "        {0}_reminders,\n        {0}_remind,\n        {0}_reminder_done,\n        {0}_reminder_delete,\n",
@@ -2638,6 +2660,7 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     // `--watch` (RFC 0094): Laravel's, nothing on the Rust model.
     let model = ModelInfo {
         watch: opts.watch,
+        approval: opts.approval,
         ..model
     };
 
@@ -2895,6 +2918,17 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  `ElyraBackend::reminders()` in a service provider's `boot` (then `php artisan migrate`;\n\
                  it schedules `elyra:reminders` every minute: run the scheduler), and\n\
                  `Route::elyraReminders(['{route}' => {ty}::class])` inside `auth:sanctum`.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
+        if model.approval {
+            // A record's approval, kept by the package (RFC 0097).
+            println!(
+                "\nAn approval on each {human} (RFC 0097): `use ElyraApprovals;` on the {ty} model (with\n\
+                 `$approvalFields` for the fields whose change asks again), `ElyraBackend::approvals()`\n\
+                 in a service provider's `boot` (then `php artisan migrate`), and, inside `auth:sanctum`,\n\
+                 `Route::elyraApprovals(['{route}' => {ty}::class])` and `Route::elyraPeople()`.",
                 human = n.human,
                 ty = model.name,
             );
@@ -3770,6 +3804,55 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_resource_approved_over_laravel() {
+        // RFC 0097: the flag (with --backend only), the commands with the
+        // people to ask, the registration, the card.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let err = parse_args(&args(&["Customer", "--view", "--approval"])).unwrap_err();
+        assert!(err.contains("--approval is between two people"), "{err}");
+        let m = ModelInfo {
+            approval: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        for command in [
+            "pub async fn customers_approval(ctx: Ctx, id: i64)",
+            "pub async fn customers_ask_approval(ctx: Ctx, id: i64, person: String, note: String)",
+            "pub async fn customers_approve(ctx: Ctx, id: i64)",
+            "pub async fn customers_decline(ctx: Ctx, id: i64, reason: String)",
+            "pub async fn customers_withdraw_approval(ctx: Ctx, id: i64)",
+            "pub async fn customers_people(ctx: Ctx, search: String)",
+        ] {
+            assert!(backend.contains(command), "{command}: {backend}");
+        }
+        let registry = render_mod(&m, &n, true, Some("/api/customers"));
+        assert!(
+            registry.contains("customers_withdraw_approval,\n        customers_people,\n"),
+            "{registry}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("import { Approval, Button, Callout, Card,"),
+            "{show}"
+        );
+        assert!(
+            show.contains("onask={(person, note) => api.customers_ask_approval(id, person, note)}"),
+            "{show}"
+        );
+        assert!(
+            show.contains("people={(search) => api.customers_people(search)}"),
+            "{show}"
+        );
+        assert!(
+            !crate::resource_backend::render_commands(&customer(), &n, true, "/api/customers")
+                .contains("approval")
+        );
+    }
+
+    #[test]
     fn a_resource_with_history_shows_it() {
         // RFC 0089: the flag, the command, the registration, the card.
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -3934,6 +4017,7 @@ pub struct Customer {
             comments: false,
             reminders: false,
             watch: false,
+            approval: false,
             editable: fields,
             columns: vec![],
             generated: true,

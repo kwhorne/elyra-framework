@@ -324,6 +324,11 @@
                   {#if line.action === "created"}{words.createdRecord(who(line), one(line))}
                   {:else if line.action === "deleted"}{words.deletedRecord(who(line), one(line))}
                   {:else if line.action === "restored"}{words.restoredRecord(who(line), one(line))}
+                  {:else if line.action === "asked"}{words.askedRecord(who(line), one(line))}
+                  {:else if line.action === "approved"}{words.approvedRecord(who(line), one(line))}
+                  {:else if line.action === "declined"}{words.declinedRecord(who(line), one(line))}
+                  {:else if line.action === "withdrawn"}{words.withdrawnRecord(who(line), one(line))}
+                  {:else if line.action === "reopened"}{words.reopenedRecord(who(line), one(line))}
                   {:else}{words.changedRecord(who(line), one(line))}{/if}
                 </span>
                 {@render record(line)}
