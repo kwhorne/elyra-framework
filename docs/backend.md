@@ -368,6 +368,53 @@ Broadcast::channel('invoices.{id}', fn ($user, $id) => $user->can('view', Invoic
 `make:resource --backend --comments` writes the commands and the card,
 and prints this.
 
+## Watching a record
+
+A user watches a record, and is told when someone else changes it or
+comments on it ([RFC 0094](proposals/0094-watching-a-record.md)):
+
+```php
+// The model, with its history and comments
+class Invoice extends Model
+{
+    use ElyraHistory, ElyraComments, ElyraWatchers;
+}
+
+// A service provider's boot, then `php artisan migrate`
+ElyraBackend::watchers();
+
+// routes/api.php, inside auth:sanctum
+Route::elyraWatchers(['invoices' => Invoice::class]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /invoices/{id}/watchers` | `{ watching, count }` for the user |
+| `PUT /invoices/{id}/watchers` | watches it; answers the same |
+| `DELETE /invoices/{id}/watchers` | stops; answers the same |
+
+- **Told:** after a history line (`ElyraHistory`) or a comment
+  (`ElyraComments`), each watcher but the one who did it, who may still
+  `view` the record, gets `RecordChanged` (database and broadcast, queued
+  when the app has a queue): "Ada changed invoice 2041" with the fields
+  changed, "Ada commented on invoice 2041" with its first line, "Ada
+  deleted invoice 2041". Someone a comment mentions hears it from the
+  mention, not twice.
+- **A change to many** (`elyraUpdateMany`, `elyraDestroyMany`,
+  `elyraRestoreMany`) is one notice per watcher: "Ada changed 12 invoices
+  you watch", linked to the list.
+- **Watched without asking:** whoever creates a record, comments on it,
+  or is mentioned in it (and may see it) watches it from then on;
+  `config('elyra.watchers.auto.created')`, `.commented` and `.mentioned`
+  (`ELYRA_WATCH_CREATED`, …) turn each off.
+- **The words:** a notice's title is the record's `watchedName()`
+  ("invoice", from the class) and `watchedTitle()` (the comments' and
+  history's title), both a model may override; the sentences go through
+  `__()`, so the app's `lang/*.json` translates them.
+
+`make:resource --backend --watch` writes the commands and the toggle in
+the detail view's header, and prints this.
+
 ## Reminders
 
 A user's reminders on a record ([RFC 0095](proposals/0095-a-reminder-on-a-record.md)),

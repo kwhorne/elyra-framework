@@ -305,6 +305,13 @@
       "due": "Reminder: :title",
       "loading": "Loading the reminders"
     },
+    "watch": {
+      "watch": "Watch",
+      "watching": "Watching",
+      "watchers": ":count watching",
+      "watchHint": "Be told when it changes or is commented on",
+      "stopHint": "Stop being told"
+    },
     "history": {
       "history": "History",
       "created": ":name created it",

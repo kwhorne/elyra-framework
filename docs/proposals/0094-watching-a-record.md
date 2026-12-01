@@ -1,6 +1,6 @@
 # RFC 0094 — Watching a record: told when it changes or is commented on
 
-**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -139,6 +139,43 @@ Accepted 2026-12-01, with the open questions' recommendations:
 3. **A notice per act,** one per batch; no digest.
 4. **Over Laravel only;** a local `--watch` is refused.
 5. **The count** of watchers is shown, not who they are.
+
+## As built
+
+As designed, with these differences:
+
+- **The notices come from the package's own hooks:** a change, delete or
+  restore from `History::record` (so a model's changes are told when it
+  uses `ElyraHistory` too), a comment from `CommentsController::store`
+  (`ElyraComments`). An edited comment tells no one; a new one does.
+- **Sent as the write happens,** not after the response: `RecordChanged`
+  is `ShouldQueue`, so an app with a queue sends it there, and one
+  without sends it at once. A notice that fails is reported and doesn't
+  undo the write.
+- **A notice's data** is `title`, `body`, `url`, `model` (the resource),
+  `record`, `action` (`updated`, `deleted`, `restored`, `commented`), and
+  `comment` or `count`. A change to many has `record: null` and links to
+  the list (`/{resource}`), not the activity's batch, which a user may not
+  have a page for.
+- **The words in a notice** come from the model: `watchedName()` and
+  `watchedNames()` ("invoice", "invoices", from the class) and
+  `watchedTitle()` (the comments' title, else the history's), each one a
+  model may override. The sentences go through `__()`: the package has
+  no translations of its own, so the app's `lang/*.json` has them.
+- **A link's resource** is the name `Route::elyraWatchers()` gives the
+  model, else its table.
+- **The generated commands** answer `Watching { watching, count }`, a
+  struct in the resource's commands.
+- **The UI's words** are `watch`, `watching`, `watchers(count)`,
+  `watchHint` and `stopHint`.
+- **Tested** in the component's tests (watch, stop, a failed write put
+  back, read again on `watch`), by `make:resource --backend --watch` in
+  the smoke (its commands built, linted, formatted and tested), and
+  against the test app the Laravel CI job builds:
+  `framework/tests/laravel_watchers.rs` is a step of its own (its maker
+  watches it, another user asks to; told of a change and a comment, not
+  of their own, not twice for a mention, once for a change to many, and
+  no more after stopping).
 
 ## Not in this RFC
 

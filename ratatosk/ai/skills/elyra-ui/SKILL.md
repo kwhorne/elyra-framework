@@ -97,7 +97,8 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   people me channel>` is a record's conversation with `@mentions`
   (RFC 0092); `<History comments>` puts them in the timeline,
   `<Activity comments>` in the app's activity, and `<Comments queued>`
-  shows the ones waiting in the outbox (RFC 0093). `<Remind>` sets a
+  shows the ones waiting in the outbox (RFC 0093). `<Watch of onwatch>`
+  is a record watched, its watchers told (RFC 0094). `<Remind>` sets a
   reminder on a record and `<Reminders>` lists the user's (RFC 0095).
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives

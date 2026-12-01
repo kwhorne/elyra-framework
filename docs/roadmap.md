@@ -532,7 +532,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: comments in the activity, offline through the outbox, and one
   *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), done for v0.68.0).
   Next: watching a record, told when it changes or is commented on, one
-  notice per act ([RFC 0094](proposals/0094-watching-a-record.md), accepted).
+  notice per act ([RFC 0094](proposals/0094-watching-a-record.md), done for v0.69.0).
   Next: a reminder on a record, "remind me about this on Friday", told by
   the OS locally and by Laravel's notifications ([RFC 0095](proposals/0095-a-reminder-on-a-record.md), done for v0.69.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the

@@ -205,6 +205,13 @@ export const WORDS = {
     due: ["Reminder: :title", "title"],
     loading: "Loading the reminders",
   },
+  watch: {
+    watch: "Watch",
+    watching: "Watching",
+    watchers: [":count watching", "count"],
+    watchHint: "Be told when it changes or is commented on",
+    stopHint: "Stop being told",
+  },
   history: {
     history: "History",
     created: [":name created it", "name"],

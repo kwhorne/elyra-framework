@@ -53,6 +53,7 @@ export const GROUPS = [
       { slug: "activity", title: "Activity", components: ["Activity"] },
       { slug: "comments", title: "Comments", components: ["Comments"] },
       { slug: "remind", title: "Remind and Reminders", components: ["Remind", "Reminders"] },
+      { slug: "watch", title: "Watch", components: ["Watch"] },
       { slug: "kbd", title: "Kbd", components: ["Kbd"] },
       { slug: "stat", title: "Stat and Sparkline", components: ["Stat", "Sparkline"] },
       { slug: "report", title: "Report", components: ["Report"] },

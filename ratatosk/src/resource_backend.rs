@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}{reminders}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{watch}{reminders}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -474,6 +474,44 @@ pub async fn {p}_comment_people(ctx: Ctx, id: i64, search: String) -> Result<Vec
         .query(&Search {{ search }})
         .json()
         .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        watch = if m.watch {
+            format!(
+                r#"/// Whether the user watches the {human}, and how many do (RFC 0094):
+/// `GET {{PATH}}/{{id}}/watchers`, kept by the package's `ElyraWatchers`.
+{can}
+pub async fn {p}_watching(ctx: Ctx, id: i64) -> Result<Watching> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/watchers"))
+        .json()
+        .await?)
+}}
+
+/// Watch the {human}, or stop (RFC 0094): told in the app's notifications when
+/// someone else changes it or comments on it.
+{can}
+pub async fn {p}_watch(ctx: Ctx, id: i64, on: bool) -> Result<Watching> {{
+    let backend = ctx.get::<Backend>();
+    let path = format!("{{PATH}}/{{id}}/watchers");
+    let request = if on {{ backend.put(path) }} else {{ backend.delete(path) }};
+    Ok(request.json().await?)
+}}
+
+/// Whether the user watches a record, and how many do.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct Watching {{
+    pub watching: bool,
+    pub count: i64,
 }}
 
 "#,

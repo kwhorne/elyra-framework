@@ -128,6 +128,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   --remind`, RFC 0095) are `Route::elyraReminders([...])` with `use
   ElyraReminders;`; `ElyraBackend::reminders()` schedules
   `elyra:reminders`, which sends `ReminderDue`.
+  Who watches a record (`<Watch>`, `make:resource --backend --watch`,
+  RFC 0094) is `Route::elyraWatchers([...])` with `use ElyraWatchers;`:
+  a watcher gets `RecordChanged` when someone else changes or comments
+  on it; don't write an observer that notifies.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

@@ -58,4 +58,14 @@ final class ElyraBackend
         $schedules = \Illuminate\Console\Scheduling\Schedule::class;
         app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
     }
+
+    /**
+     * Let users watch records (RFC 0094): the `elyra_watchers` table's
+     * migration, for `php artisan migrate`. With `use ElyraWatchers;` on the
+     * models and `Route::elyraWatchers([...])` in routes/api.php.
+     */
+    public static function watchers(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/watchers');
+    }
 }

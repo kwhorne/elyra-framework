@@ -4,6 +4,7 @@ namespace Elyra\Backend\History;
 
 use BackedEnum;
 use Closure;
+use Elyra\Backend\Watchers\Watchers;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -44,10 +45,17 @@ final class History
             return $write();
         }
         self::$batch = [(string) Str::uuid(), $size];
+        // Its watchers are told once, when it's all written (RFC 0094).
+        Watchers::collect();
         try {
-            return $write();
+            $done = $write();
+            self::$batch = null;
+            Watchers::flush();
+
+            return $done;
         } finally {
             self::$batch = null;
+            Watchers::discard();
         }
     }
 
@@ -95,6 +103,8 @@ final class History
             'put_back' => self::$puttingBack,
             'at' => time(),
         ]);
+        // Who watches it is told (RFC 0094).
+        Watchers::changed($model, $action, $changes);
     }
 
     /**
