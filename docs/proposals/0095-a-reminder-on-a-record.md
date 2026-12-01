@@ -1,6 +1,6 @@
 # RFC 0095 — A reminder on a record: "remind me about this on Friday"
 
-**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.67.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -169,6 +169,56 @@ Accepted 2026-12-01, with the open questions' recommendations:
 4. **A record that's gone** opens the *Reminders* page, the reminder
    marked so.
 5. **Quick times by the user's clock,** sent as unix seconds.
+
+## As built
+
+As designed, with these differences:
+
+- **The model layer's API:** `reminders::set(db, model, record, title,
+  at, note)`, `of_record`, `mine(db, done, limit)`, `done`, `snooze`,
+  `delete`, and for telling them `due(db, now)` and `told(db, id)`;
+  `reminders::title_of(&record)` reads the title as the history does.
+- **`RemindersProvider` keeps its own minute,** a tokio interval that
+  ticks once at start, instead of the app's `Scheduler`: it needs no
+  other provider, and an interval counts only awake time, so after a
+  sleep it ticks within a minute. It tells every reminder due on this
+  machine, whoever's (a local database is one machine's).
+- **A record that's gone:** over Laravel, `ReminderDue` links to
+  `/reminders` with `gone: true`. Locally the provider doesn't know the
+  models, so a click opens the record's page, which says it isn't
+  found.
+- **Each resource's commands change its own reminders:**
+  `{p}_reminder_done(id, reminder)` and `{p}_reminder_delete(id,
+  reminder)` beside `{p}_reminders` and `{p}_remind`, so `<Remind>` works
+  without `make:reminders`. Over Laravel they ask the package's
+  `/elyra/reminders/{id}`.
+- **A reminder's `model`** is the table locally and the resource's name
+  over Laravel (with the model's class kept as `type`, to see whether
+  the record is gone); `make:reminders` keys its links by the resource's
+  plural, which `make:resource` makes the table too.
+- **`make:reminders`** finds the resources by their `{p}_remind`
+  command, local or over Laravel.
+- **`ElyraBackend::reminders()` schedules `elyra:reminders`** every
+  minute itself; the app only runs the scheduler.
+- **The quick times** are *Later today* (three hours on, at the hour),
+  *Tomorrow morning*, *Next Monday* and *In a week* (09:00); a snooze is
+  *In an hour*, *Tomorrow morning* or *Next Monday*.
+- **The words** are the `reminders` group: `reminders`, `remind`,
+  `laterToday`, `tomorrowMorning`, `nextMonday`, `inAWeek`, `pickTime`,
+  `note`, `notePlaceholder`, `set`, `done`, `snooze`, `anHour`,
+  `delete`, `overdue`, `today`, `upcoming`, `finished`, `showDone`,
+  `noReminders`, `open(count)`, `gone`, `due(title)` (the OS's
+  notification) and `loading`.
+- **Tested** against real SQLite (`framework/tests/reminders.rs`: the
+  user's own, a record's open ones, done, snoozed, due and told once),
+  the provider with `Notifier::fake` (shown once, a click opening the
+  record), the components' tests (the quick times by the local clock,
+  set with a note, grouped, snoozed, done), by `make:resource --remind`
+  and `make:reminders` in the smoke (built, linted, formatted and
+  tested, `RemindersProvider` wired), and against the test app the
+  Laravel CI job builds: `framework/tests/laravel_reminders.rs` is a
+  step of its own (another user's refused, told once and again after a
+  snooze, a gone record's to `/reminders`).
 
 ## Not in this RFC
 

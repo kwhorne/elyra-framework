@@ -20,6 +20,7 @@ mod icon;
 mod make;
 mod make_activity;
 mod make_notifications;
+mod make_reminders;
 mod make_resource;
 mod make_ui;
 mod mcp_dev;
@@ -81,6 +82,7 @@ COMMANDS:
     make:notifications      The page for Laravel's notifications, and Laravel's side
                               [--dry-run] [--force]
     make:activity           Every record's history in one place, an #/activity page
+    make:reminders          The user's reminders on records, a #/reminders page
                               [--backend /api/elyra/activity] [--dry-run] [--force]
     make:ui <Component>     Copy one of @elyra/ui's components into the app, to change
                               [--force] [--list]
@@ -126,6 +128,7 @@ fn main() {
         "make:resource" => run(make_resource::make_resource),
         "make:notifications" => run(make_notifications::make_notifications),
         "make:activity" => run(make_activity::make_activity),
+        "make:reminders" => run(make_reminders::make_reminders),
         "make:ui" => run(make_ui::make_ui),
         "mcp" => run(mcp),
         "assistant" => run(assistant),

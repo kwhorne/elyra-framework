@@ -124,6 +124,14 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `CommentMentioned` notification, a comment broadcast on the record's
   channel; `elyraActivity` answers `/elyra/activity/comments` too, and
   the generated comment writes wait in the outbox offline (RFC 0093).
+  A user's reminders on a record (`<Remind>`, `make:resource --backend
+  --remind`, RFC 0095) are `Route::elyraReminders([...])` with `use
+  ElyraReminders;`; `ElyraBackend::reminders()` schedules
+  `elyra:reminders`, which sends `ReminderDue`.
+  Who watches a record (`<Watch>`, `make:resource --backend --watch`,
+  RFC 0094) is `Route::elyraWatchers([...])` with `use ElyraWatchers;`:
+  a watcher gets `RecordChanged` when someone else changes or comments
+  on it; don't write an observer that notifies.
   A person field (`make:resource --backend --generate handler_id:user`,
   RFC 0096) is `use ElyraAssignments;` with `$assignees`, and
   `Route::elyraPeople()`: the person assigned gets `RecordAssigned`;

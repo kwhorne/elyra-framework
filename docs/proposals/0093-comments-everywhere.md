@@ -1,6 +1,6 @@
 # RFC 0093 — Comments everywhere: in the activity, offline, and one card
 
-**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.67.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 

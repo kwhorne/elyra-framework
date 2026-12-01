@@ -1,6 +1,6 @@
 # RFC 0092 — Comments on a record: the conversation beside the history
 
-**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.67.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0015](0015-presence.md), [RFC 0023](0023-window-channels.md) and [RFC 0089](0089-a-records-history.md) · see [Decisions](#decisions)
 
 ## Summary
 

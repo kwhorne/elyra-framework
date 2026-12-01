@@ -11,7 +11,7 @@ namespace Elyra\Backend;
 final class ElyraBackend
 {
     /** The Elyra release this package is from, bumped with the rest at a release. */
-    public const VERSION = '0.66.0';
+    public const VERSION = '0.67.0';
 
     /**
      * Keep a list's saved views on the server (RFC 0076): its table's
@@ -42,5 +42,30 @@ final class ElyraBackend
     public static function comments(): void
     {
         app('migrator')->path(__DIR__.'/../database/migrations/comments');
+    }
+
+    /**
+     * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
+     * migration, for `php artisan migrate`, and `elyra:reminders` in the
+     * schedule every minute (`php artisan schedule:work`, or the server's
+     * cron). With `use ElyraReminders;` on the models and
+     * `Route::elyraReminders([...])` in routes/api.php.
+     */
+    public static function reminders(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/reminders');
+        $schedule = fn ($schedule) => $schedule->command('elyra:reminders')->everyMinute()->withoutOverlapping();
+        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
+        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
+    }
+
+    /**
+     * Let users watch records (RFC 0094): the `elyra_watchers` table's
+     * migration, for `php artisan migrate`. With `use ElyraWatchers;` on the
+     * models and `Route::elyraWatchers([...])` in routes/api.php.
+     */
+    public static function watchers(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/watchers');
     }
 }

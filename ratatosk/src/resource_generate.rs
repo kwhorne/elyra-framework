@@ -199,6 +199,8 @@ pub(crate) fn model_from_fields(
         soft_deletes: false,
         history: false,
         comments: false,
+        reminders: false,
+        watch: false,
         editable,
         columns,
         generated: true,
@@ -252,6 +254,10 @@ pub(crate) fn render_model(m: &ModelInfo, n: &Names) -> String {
     if m.comments {
         // A record's comments (RFC 0092).
         attrs.push_str(", comments");
+    }
+    if m.reminders {
+        // A user's reminders on a record (RFC 0095).
+        attrs.push_str(", reminders");
     }
     let mut uses = String::new();
     for f in &m.editable {

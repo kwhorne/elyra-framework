@@ -314,6 +314,45 @@ rata make:resource Invoice --generate number:string status:string --history --co
   waits in the outbox, and the card shows it (`queued`) until it's
   sent. rata prints the Laravel side.
 
+### Watching a record
+
+`--watch` (with `--backend`) lets a user watch a record
+([RFC 0094](proposals/0094-watching-a-record.md)):
+
+```sh
+rata make:resource Invoice --backend /api/invoices --generate number:string --history --comments --watch
+```
+
+- `{plural}_watching(id)` and `{plural}_watch(id, on)`, with the `view`
+  ability, answer `Watching { watching, count }`.
+- The detail view's header has [`<Watch>`](ui/watch.md), beside
+  `<Presence>`.
+- rata prints the Laravel side: `use ElyraWatchers;`,
+  `ElyraBackend::watchers()` and `Route::elyraWatchers()`. Locally there's
+  no one else to tell, so `--watch` goes with `--backend`.
+
+### A reminder on a record
+
+`--remind` lets a user set reminders on a record
+([RFC 0095](proposals/0095-a-reminder-on-a-record.md)):
+
+```sh
+rata make:resource Invoice --generate number:string --remind
+rata make:reminders                                  # the user's #/reminders page
+rata make:reminders --backend /api/elyra/reminders   # over Laravel
+```
+
+- The model gets `reminders` ([reminders](models.md#reminders)), and
+  the commands `{plural}_reminders(id)` (live), `{plural}_remind(id, at,
+  note)`, `{plural}_reminder_done(id, reminder)` and
+  `{plural}_reminder_delete(id, reminder)`, with the `view` ability.
+- The detail view's header has [`<Remind>`](ui/remind.md).
+- `make:reminders` writes `reminders_index(done)`, `reminders_done(id)`,
+  `reminders_snooze(id, at)` and `reminders_delete(id)`, and `#/reminders`
+  with [`<Reminders>`](ui/remind.md), each linked to its record's page.
+- Locally, add `.provider(elyra::RemindersProvider::new())` to the `App`
+  so the OS tells them; over Laravel, rata prints the server's side.
+
 ### A person on a record
 
 A `user` field over a backend is a person

@@ -1,6 +1,6 @@
 # RFC 0096 — Assigned to: a person on a record
 
-**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 

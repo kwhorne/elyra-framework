@@ -99,6 +99,8 @@ mod proof;
 pub mod provider;
 pub mod queue;
 pub mod ratelimit;
+#[cfg(feature = "database")]
+pub mod reminders;
 pub mod scheduler;
 #[cfg(feature = "secrets")]
 pub mod secrets;
@@ -193,6 +195,9 @@ pub use elyra_db::model::{Model, Query, Value};
 pub use elyra_db::{Database, Driver};
 #[cfg(feature = "database")]
 pub use elyra_macros::Model;
+/// Reminders told on this machine (RFC 0095).
+#[cfg(feature = "database")]
+pub use reminders::RemindersProvider;
 
 /// Composite keys (RFC 0044), as the derive checks them. Two `#[model(id)]`
 /// fields make the key `(order_id, line_no)`:

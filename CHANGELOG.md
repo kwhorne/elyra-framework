@@ -9,6 +9,26 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.67.0] — 2026-12-01
+
+**A record's story.** A model with `history` keeps who changed what, and
+when, with a many-row write as one batch (RFC 0089); the app's activity
+shows every record's history in one place (RFC 0090), and a change is put
+back from it, only where nobody changed it since (RFC 0091). A record has
+its comments beside its history, with mentions that notify (RFC 0092),
+in the activity and offline too (RFC 0093). Over Laravel, a user watches
+a record and is told when someone else changes it or comments on it
+(RFC 0094), and anyone sets a reminder on a record, told by the OS
+locally or by the server's notifications (RFC 0095). `make:resource`
+(`--history`, `--comments`, `--watch`, `--remind`), `make:activity` and
+`make:reminders` write all of it, and the Laravel package answers each.
+
+**Upgrading:** nothing has to change. Each part is opted into: a model's
+`history`, `comments` or `reminders`, and on the server `ElyraHistory`,
+`ElyraComments`, `ElyraWatchers` and `ElyraReminders` with their
+`ElyraBackend::history()`, `comments()`, `watchers()` and `reminders()`
+migrations, then `php artisan migrate`.
+
 ### Added
 
 - **A person on a record** (`@elyra/ui`, `rata make:resource`, the
@@ -21,6 +41,29 @@ called out under **Changed** with a migration note.
   history's lines keep their names (`names`), so `<History>` and
   `<Activity>` say "Handler from Ada to Grace". Tested against a real
   Laravel app in CI.
+
+- **A reminder on a record** (`elyra-db`, `elyra`, `@elyra/ui`, `rata`,
+  the Laravel package, RFC 0095). `#[model(reminders)]` and
+  `elyra::db::reminders` keep a user's own reminders, a time and a note;
+  `RemindersProvider` shows the ones due in the OS, and a click opens the
+  record. Over Laravel, `use ElyraReminders;`,
+  `ElyraBackend::reminders()` (with `elyra:reminders` in the schedule)
+  and `Route::elyraReminders([...])` send `ReminderDue`. `<Remind>` sets
+  one from quick times by the user's clock; `<Reminders>` lists them,
+  overdue first, to mark done, snooze or delete. `make:resource --remind`
+  puts the button in the detail view's header; `rata make:reminders`
+  writes the `#/reminders` page. Tested against a real Laravel app in CI.
+
+- **Watching a record** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0094). Over Laravel, `use ElyraWatchers;`,
+  `ElyraBackend::watchers()` and `Route::elyraWatchers([...])`: a watcher
+  gets `RecordChanged` in the app's notifications when someone else
+  changes, deletes, restores or comments on the record, once for a
+  change to many, and not again for a mention. Its maker, a commenter
+  and the people mentioned watch it without asking, each one config
+  away. `<Watch of onwatch>` is the toggle with the count;
+  `make:resource --backend --watch` writes the commands and puts it in
+  the detail view's header. Tested against a real Laravel app in CI.
 
 - **Comments everywhere** (`elyra-db`, `@elyra/ui`, `rata`, the Laravel
   package, RFC 0093). A comment keeps its record's title
@@ -5631,7 +5674,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/kwhorne/elyra-framework/compare/v0.63.0...v0.64.0

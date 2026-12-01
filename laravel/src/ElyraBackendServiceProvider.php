@@ -5,6 +5,7 @@ namespace Elyra\Backend;
 use Elyra\Backend\Console\ContractCommand;
 use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
+use Elyra\Backend\Console\SendRemindersCommand;
 use Elyra\Backend\Events\AbilitiesChanged;
 use Elyra\Backend\Http\Controllers\AbilitiesController;
 use Elyra\Backend\Http\Controllers\ActivityController;
@@ -14,14 +15,17 @@ use Elyra\Backend\Http\Controllers\CommentsController;
 use Elyra\Backend\Http\Controllers\HistoryController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\PeopleController;
+use Elyra\Backend\Http\Controllers\RemindersController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
+use Elyra\Backend\Http\Controllers\WatchersController;
 use Elyra\Backend\Http\Middleware\Idempotent;
 use Elyra\Backend\Lists\ElyraDestroyMany;
 use Elyra\Backend\Lists\ElyraList;
 use Elyra\Backend\Lists\ElyraRestoreMany;
 use Elyra\Backend\Lists\ElyraUpdateMany;
+use Elyra\Backend\Watchers\Watchers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\Request;
@@ -54,6 +58,8 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'elyra-history');
         // Comments on a record (RFC 0092).
         $this->publishes([__DIR__.'/../database/migrations/comments' => database_path('migrations')], 'elyra-comments');
+        $this->publishes([__DIR__.'/../database/migrations/reminders' => database_path('migrations')], 'elyra-reminders');
+        $this->publishes([__DIR__.'/../database/migrations/watchers' => database_path('migrations')], 'elyra-watchers');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -98,7 +104,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class]);
+            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class]);
             // `php artisan about`: which Elyra release this is (RFC 0057).
             AboutCommand::add('Elyra', fn () => ['Version' => ElyraBackend::VERSION]);
         }
@@ -216,6 +222,47 @@ class ElyraBackendServiceProvider extends ServiceProvider
                 Gate::define('elyra.people', fn ($user, $person = null) => true);
             }
             Route::get('/elyra/people', fn (Request $request) => PeopleController::index($request));
+        });
+
+        /*
+         * Reminders on records (RFC 0095), for each model named: `GET` and
+         * `POST /{resource}/{id}/reminders` (the user's own on the record,
+         * through the model's `view` policy); and the user's own, `GET
+         * /elyra/reminders`, `PATCH` (`{ at }` to snooze, `{ done: true }`)
+         * and `DELETE /elyra/reminders/{id}`. Inside `auth:sanctum`:
+         *
+         *     Route::elyraReminders(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraReminders', function (array $models) {
+            foreach ($models as $resource => $model) {
+                $path = '/'.trim($resource, '/').'/{id}/reminders';
+                Route::get($path, fn (Request $request, string $id) => RemindersController::index($request, $resource, $model, $id));
+                Route::post($path, fn (Request $request, string $id) => RemindersController::store($request, $resource, $model, $id));
+            }
+            Route::get('/elyra/reminders', fn (Request $request) => RemindersController::mine($request));
+            Route::patch('/elyra/reminders/{id}', fn (Request $request, string $id) => RemindersController::update($request, $id))
+                ->whereNumber('id');
+            Route::delete('/elyra/reminders/{id}', fn (Request $request, string $id) => RemindersController::destroy($request, $id))
+                ->whereNumber('id');
+        });
+
+        /*
+         * Who watches a record (RFC 0094), for each model named: `GET
+         * /{resource}/{id}/watchers` (`{ watching, count }`), `PUT` to
+         * watch, `DELETE` to stop; through the model's `view` policy. A
+         * watcher is told when someone else changes the record or comments
+         * on it. Inside `auth:sanctum`:
+         *
+         *     Route::elyraWatchers(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraWatchers', function (array $models) {
+            foreach ($models as $resource => $model) {
+                Watchers::resource($model, $resource);
+                $path = '/'.trim($resource, '/').'/{id}/watchers';
+                Route::get($path, fn (Request $request, string $id) => WatchersController::show($request, $model, $id));
+                Route::put($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, true));
+                Route::delete($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, false));
+            }
         });
 
         /*

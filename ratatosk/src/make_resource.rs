@@ -381,6 +381,10 @@ pub(crate) struct ModelInfo {
     pub(crate) history: bool,
     /// `#[model(comments)]` (RFC 0092), or `--comments`: a record's comments.
     pub(crate) comments: bool,
+    /// `#[model(reminders)]` (RFC 0095), or `--remind`: a user's reminders on a record.
+    pub(crate) reminders: bool,
+    /// `--watch` (RFC 0094), over Laravel: a record's watchers.
+    pub(crate) watch: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -403,16 +407,20 @@ struct Options {
     backend: Option<String>,
     /// `--presence`: the views show who else has a record open (RFC 0015).
     presence: bool,
+    /// `--watch`: a record watched, its watchers told (RFC 0094).
+    watch: bool,
     /// `--inline`: the list's cells are edited where they are (RFC 0078).
     inline: bool,
     /// `--history`: each write kept, and shown on the detail view (RFC 0089).
     history: bool,
     /// `--comments`: a record's comments, on the detail view (RFC 0092).
     comments: bool,
+    /// `--remind`: a user's reminders on a record, in its header (RFC 0095).
+    remind: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--remind] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -424,9 +432,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         fields: Vec::new(),
         backend: None,
         presence: false,
+        watch: false,
         inline: false,
         history: false,
         comments: false,
+        remind: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -447,9 +457,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--no-abilities" => opts.abilities = false,
             "--view" => opts.view = true,
             "--presence" => opts.presence = true,
+            "--watch" => opts.watch = true,
             "--inline" => opts.inline = true,
             "--history" => opts.history = true,
             "--comments" => opts.comments = true,
+            "--remind" => opts.remind = true,
             // Everything: the model and its migration, and the views.
             "--generate" => {
                 opts.generate = true;
@@ -463,6 +475,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     if opts.backend.is_some() && !opts.generate {
         return Err(format!(
             "--backend goes with `--generate <fields>`: the fields say what the API answers\n{usage}"
+        ));
+    }
+    if opts.watch && opts.backend.is_none() {
+        return Err(format!(
+            "--watch tells a record's watchers through Laravel's notifications: it goes with `--backend`\n{usage}"
         ));
     }
     if opts.presence && opts.backend.is_none() {
@@ -596,6 +613,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
     let mut soft_deletes = false;
     let mut history = false;
     let mut comments = false;
+    let mut reminders = false;
     for attr in item.attrs.iter().filter(|a| a.path().is_ident("model")) {
         let _ = attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("table") {
@@ -609,6 +627,8 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
                 history = true;
             } else if meta.path.is_ident("comments") {
                 comments = true;
+            } else if meta.path.is_ident("reminders") {
+                reminders = true;
             } else if meta.input.peek(syn::Token![=]) {
                 let _: syn::Expr = meta.value()?.parse()?;
             } else if meta.input.peek(syn::token::Paren) {
@@ -707,6 +727,8 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
         soft_deletes,
         history,
         comments,
+        reminders,
+        watch: false,
         editable,
         columns,
         generated: false,
@@ -1088,7 +1110,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{people_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{people_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1116,6 +1138,19 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
         // A person field's people (RFC 0096), over the backend.
         people_command = if backend.is_some() && m.editable.iter().any(Field::is_person) {
             format!("        {0}_people,\n        {0}_person,\n", n.plural)
+        } else {
+            String::new()
+        },
+        reminders_command = if m.reminders {
+            format!(
+                "        {0}_reminders,\n        {0}_remind,\n        {0}_reminder_done,\n        {0}_reminder_delete,\n",
+                n.plural
+            )
+        } else {
+            String::new()
+        },
+        watch_command = if m.watch {
+            format!("        {0}_watching,\n        {0}_watch,\n", n.plural)
         } else {
             String::new()
         },
@@ -1537,7 +1572,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     }}
     Ok({ty}DestroyMany {{ deleted, failed }})
 }}
-{restore_many}{history}{comments}
+{restore_many}{history}{comments}{reminders}
 async fn find(db: &Database, id: i64) -> Result<{ty}> {{
     {ty}::find(db, id)
         .await?
@@ -1616,6 +1651,56 @@ async fn {p}_comment_of(db: &Database, id: i64, comment: i64) -> Result<elyra::d
         Some(c) if c.model == <{ty} as elyra::Model>::TABLE && c.record == id.to_string() => Ok(c),
         _ => Err(Error::command(format!("{human} {{id}} has no comment {{comment}}"))),
     }}
+}}
+"#,
+                can_live = attr("view", true, None),
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        reminders = if m.reminders {
+            format!(
+                r#"
+/// The user's open reminders on the {human} (RFC 0095), soonest first.
+{can_live}
+pub async fn {p}_reminders(ctx: Ctx, id: i64) -> Result<Vec<elyra::db::reminders::Reminder>> {{
+    let db = ctx.get::<Database>();
+    Ok(elyra::db::reminders::of_record(&db, <{ty} as elyra::Model>::TABLE, &id.to_string()).await?)
+}}
+
+/// Remind the user of the {human} at `at` (unix seconds), with `note` (RFC 0095).
+{can}
+pub async fn {p}_remind(ctx: Ctx, id: i64, at: i64, note: String) -> Result<elyra::db::reminders::Reminder> {{
+    let db = ctx.get::<Database>();
+    let record = find(&db, id).await?;
+    let title = elyra::db::reminders::title_of(&record);
+    Ok(elyra::db::reminders::set(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), at, &note).await?)
+}}
+
+/// Mark the user's reminder `reminder` on the {human} done.
+{can}
+pub async fn {p}_reminder_done(ctx: Ctx, id: i64, reminder: i64) -> Result<elyra::db::reminders::Reminder> {{
+    let db = ctx.get::<Database>();
+    {p}_reminder_of(&db, id, reminder).await?;
+    Ok(elyra::db::reminders::done(&db, reminder).await?)
+}}
+
+/// Delete the user's reminder `reminder` on the {human}.
+{can}
+pub async fn {p}_reminder_delete(ctx: Ctx, id: i64, reminder: i64) -> Result<()> {{
+    let db = ctx.get::<Database>();
+    {p}_reminder_of(&db, id, reminder).await?;
+    Ok(elyra::db::reminders::delete(&db, reminder).await?)
+}}
+
+/// The {human} `id`'s open reminder `reminder`, the user's own, or an error.
+async fn {p}_reminder_of(db: &Database, id: i64, reminder: i64) -> Result<elyra::db::reminders::Reminder> {{
+    elyra::db::reminders::of_record(db, <{ty} as elyra::Model>::TABLE, &id.to_string())
+        .await?
+        .into_iter()
+        .find(|r| r.id == reminder)
+        .ok_or_else(|| Error::command(format!("{human} {{id}} has no reminder {{reminder}}")))
 }}
 "#,
                 can_live = attr("view", true, None),
@@ -2535,6 +2620,26 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     } else {
         model
     };
+    // `--remind` (RFC 0095), the same way.
+    let model = if opts.remind && !model.reminders {
+        if !opts.generate {
+            println!(
+                "Add `reminders` to `{}`'s #[model(...)] so a user can set reminders on its records (RFC 0095).",
+                model.name
+            );
+        }
+        ModelInfo {
+            reminders: true,
+            ..model
+        }
+    } else {
+        model
+    };
+    // `--watch` (RFC 0094): Laravel's, nothing on the Rust model.
+    let model = ModelInfo {
+        watch: opts.watch,
+        ..model
+    };
 
     let manifest = std::fs::read_to_string(cfg.root.join("Cargo.toml"))
         .map_err(|e| format!("Cargo.toml: {e}"))?;
@@ -2783,6 +2888,29 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 list = people.iter().map(|c| format!("'{c}'")).collect::<Vec<_>>().join(", "),
             );
         }
+        if model.reminders {
+            // A user's reminders, kept and told by the package (RFC 0095).
+            println!(
+                "\nReminders on each {human} (RFC 0095): `use ElyraReminders;` on the {ty} model,\n\
+                 `ElyraBackend::reminders()` in a service provider's `boot` (then `php artisan migrate`;\n\
+                 it schedules `elyra:reminders` every minute: run the scheduler), and\n\
+                 `Route::elyraReminders(['{route}' => {ty}::class])` inside `auth:sanctum`.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
+        if model.watch {
+            // A record's watchers, kept by the package (RFC 0094).
+            println!(
+                "\nWho watches each {human} (RFC 0094): `use ElyraWatchers;` on the {ty} model (with\n\
+                 `ElyraHistory` for its changes, `ElyraComments` for its comments),\n\
+                 `ElyraBackend::watchers()` in a service provider's `boot` (then `php artisan migrate`),\n\
+                 and `Route::elyraWatchers(['{route}' => {ty}::class])` inside `auth:sanctum`;\n\
+                 a watcher is told in the app's notifications.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
         if views.is_some() {
             // The list's saved views, kept on the server (RFC 0076).
             println!(
@@ -2866,6 +2994,14 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     }
     if opts.presence {
         println!("\n{}", presence_hint(&n.plural));
+    }
+    if model.reminders && opts.backend.is_none() {
+        // Told by the OS when they're due (RFC 0095).
+        println!(
+            "\nA reminder is told by the OS when it's due (RFC 0095): add\n\n  \
+             .provider(elyra::RemindersProvider::new())\n\n\
+             to the App in main.rs, and `rata make:reminders` for the user's #/reminders page."
+        );
     }
     let router = cfg
         .root
@@ -3517,6 +3653,123 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_resource_with_reminders_has_them() {
+        // RFC 0095: the flag, the commands (local and over Laravel), the
+        // registration, the model's attribute, the header's Remind.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(
+            parse_args(&args(&["Customer", "--view", "--remind"]))
+                .unwrap()
+                .remind
+        );
+        let m = ModelInfo {
+            reminders: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let src = render_commands(&m, &n, true);
+        assert!(src.contains("#[command(live, can = \"customers.view\")]\npub async fn customers_reminders(ctx: Ctx, id: i64)"), "{src}");
+        assert!(
+            src.contains("elyra::db::reminders::set(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), at, &note)"),
+            "{src}"
+        );
+        assert!(
+            src.contains("async fn customers_reminder_of(db: &Database, id: i64, reminder: i64)"),
+            "{src}"
+        );
+        let registry = render_mod(&m, &n, true, None);
+        assert!(
+            registry.contains("customers_reminders,\n        customers_remind,\n        customers_reminder_done,\n        customers_reminder_delete,\n"),
+            "{registry}"
+        );
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains(".post(format!(\"{PATH}/{id}/reminders\"))"),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(".patch(format!(\"/api/elyra/reminders/{reminder}\"))"),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(".delete(format!(\"/api/elyra/reminders/{reminder}\"))"),
+            "{backend}"
+        );
+        let model = crate::resource_generate::render_model(&m, &n);
+        assert!(model.contains("timestamps, reminders)]"), "{model}");
+        let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(show.contains("Card, Remind, Spinner }"), "{show}");
+        assert!(
+            show.contains("{#snippet actions()}<Remind of={() => api.customers_reminders(id)} onremind={(at, note) => api.customers_remind(id, at, note)}"),
+            "{show}"
+        );
+        // Without it, none of it.
+        assert!(!render_commands(&customer(), &n, true).contains("reminder"));
+    }
+
+    #[test]
+    fn a_resource_watched_over_laravel() {
+        // RFC 0094: the flag (with --backend only), the commands, the
+        // registration, the toggle in the detail view's header.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let err = parse_args(&args(&["Customer", "--view", "--watch"])).unwrap_err();
+        assert!(err.contains("--watch tells a record's watchers"), "{err}");
+        assert!(
+            parse_args(&args(&[
+                "Customer",
+                "--generate",
+                "name:string",
+                "--backend",
+                "/api/customers",
+                "--watch"
+            ]))
+            .unwrap()
+            .watch
+        );
+        let m = ModelInfo {
+            watch: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains(
+                "pub async fn customers_watching(ctx: Ctx, id: i64) -> Result<Watching> {"
+            ),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(
+                "pub async fn customers_watch(ctx: Ctx, id: i64, on: bool) -> Result<Watching> {"
+            ),
+            "{backend}"
+        );
+        assert!(backend.contains("backend.put(path)"), "{backend}");
+        assert!(backend.contains("pub struct Watching {"), "{backend}");
+        let registry = render_mod(&m, &n, true, Some("/api/customers"));
+        assert!(
+            registry.contains("customers_watching,\n        customers_watch,\n"),
+            "{registry}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("Spinner, Watch } from \"@elyra/ui\""),
+            "{show}"
+        );
+        assert!(
+            show.contains("{#snippet actions()}<Watch of={() => api.customers_watching(id)} onwatch={(on) => api.customers_watch(id, on)} />{/snippet}"),
+            "{show}"
+        );
+        // Without it, none of it.
+        let plain =
+            crate::resource_backend::render_commands(&customer(), &n, true, "/api/customers");
+        assert!(!plain.contains("watch"), "{plain}");
+    }
+
+    #[test]
     fn a_resource_with_history_shows_it() {
         // RFC 0089: the flag, the command, the registration, the card.
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -3679,6 +3932,8 @@ pub struct Customer {
             soft_deletes: false,
             history: false,
             comments: false,
+            reminders: false,
+            watch: false,
             editable: fields,
             columns: vec![],
             generated: true,
