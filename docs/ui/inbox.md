@@ -45,6 +45,9 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
   (RFC 0097), *Assigned to me* (RFC 0096, as the model's `scopeInbox`
   narrows it) and *Reminders due* (RFC 0095); each the first 50, newest
   first, and *:count more* beyond them.
+- ***For my teams*** (RFC 0102): what's given to a team of the user's
+  and taken by nobody yet, each with its team and *Take it*; shown when
+  the server answers it.
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.
 - **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next
@@ -87,6 +90,7 @@ page and the navigation item ([Resources](../resources.md#the-inbox)).
 | `onsnooze` | `(item, at: number) => Promise<unknown>` | — | A reminder moved to `at` (unix seconds). |
 | `onapprove` | `(item) => Promise<unknown>` | — | Approves a waiting item: its model's `{p}_approve(item.record)`. |
 | `ondecline` | `(item, reason: string) => Promise<unknown>` | — | Declines it, saying why: `{p}_decline(item.record, reason)`. |
+| `ontake` | `(item) => Promise<unknown>` | — | Takes an item given to a team of the user's: its model's `{p}_take(item.record)`. |
 | `onchange` | `() => void` | — | After an item is acted on: the count's `refresh`. |
 | `models` | `Record<string, { one }>` | `{}` | What a model's record is called, over the server's `kind`. |
 | `watch` | `unknown` | — | Reads again whenever it changes. |

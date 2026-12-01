@@ -4,6 +4,7 @@ namespace Elyra\Backend\Inbox;
 
 use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Reminders\Reminders;
+use Elyra\Backend\Teams\Teams;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -13,7 +14,8 @@ use Illuminate\Support\Str;
 /**
  * A user's open work across the models an app names (RFC 0099): the
  * records waiting for their approval (`ElyraApprovals`), the ones assigned
- * to them (`ElyraAssignments`, narrowed by a model's `scopeInbox`), and
+ * to them (`ElyraAssignments`, narrowed by a model's `scopeInbox`), the
+ * ones given to a team of theirs and taken by nobody (RFC 0102), and
  * their reminders that are due and not done; each record through its
  * `view` policy, newest first.
  */
@@ -23,7 +25,7 @@ final class Inbox
     public const LIMIT = 50;
 
     /** The sections, in their order. */
-    public const SECTIONS = ['waiting', 'assigned', 'reminders'];
+    public const SECTIONS = ['waiting', 'assigned', 'team', 'reminders'];
 
     /**
      * `{ waiting, assigned, reminders, counts }` for `$user` over `$models`
@@ -56,6 +58,11 @@ final class Inbox
         $sections = array_fill_keys(self::SECTIONS, []);
         $gate = Gate::forUser($user);
         $seen = fn (Model $record) => $gate->allows('view', $record);
+        // The user's teams (RFC 0102): an approval asked of one, a record given to one.
+        $teams = Teams::of($user);
+        $teamIds = array_column($teams, 'id');
+        $teamNames = array_column($teams, 'name', 'id');
+        $askedOf = [$me, ...array_map(fn ($id) => 'team:'.$id, $teamIds)];
         foreach ($models as $resource => $class) {
             $resource = trim($resource, '/');
             $model = new $class;
@@ -63,7 +70,7 @@ final class Inbox
             // Waiting for my approval (RFC 0097, 0098).
             if (method_exists($model, 'scopeApprovalState')) {
                 $since = Approvals::currentRows($model->getTable())
-                    ->where('state', 'waiting')->where('asked_of', $me)
+                    ->where('state', 'waiting')->whereIn('asked_of', $askedOf)->where('asked_by', '!=', $me)
                     ->pluck('at', 'record')->all();
                 foreach (self::records($class, array_keys($since)) as $record) {
                     if ($seen($record)) {
@@ -87,6 +94,30 @@ final class Inbox
                     if ($seen($record)) {
                         $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;
                         $sections['assigned'][] = self::item($resource, $record, $at ? $at->getTimestamp() : null);
+                    }
+                }
+            }
+
+            // For my teams (RFC 0102): given to one of them, taken by nobody yet.
+            $teamFields = method_exists($model, 'teamFields') ? $model->teamFields() : [];
+            if ($teamFields && $fields && $teamIds) {
+                $person = $fields[0];
+                $query = $class::query()
+                    ->where(function ($q) use ($teamFields, $teamIds) {
+                        foreach ($teamFields as $field) {
+                            $q->orWhereIn($field, $teamIds);
+                        }
+                    })
+                    ->where(fn ($q) => $q->whereNull($person)->orWhere($person, ''));
+                if (method_exists($model, 'scopeInbox')) {
+                    $query->inbox();
+                }
+                foreach ($query->cursor() as $record) {
+                    if ($seen($record)) {
+                        $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;
+                        $team = (string) $record->getAttribute($teamFields[0]);
+                        $sections['team'][] = self::item($resource, $record, $at ? $at->getTimestamp() : null)
+                            + ['team' => ['id' => $team, 'name' => $teamNames[$team] ?? '#'.$team]];
                     }
                 }
             }

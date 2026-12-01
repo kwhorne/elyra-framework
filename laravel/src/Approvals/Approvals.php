@@ -5,6 +5,7 @@ namespace Elyra\Backend\Approvals;
 use Elyra\Backend\History\History;
 use Elyra\Backend\Notifications\ApprovalAsked;
 use Elyra\Backend\Notifications\ApprovalDecided;
+use Elyra\Backend\Teams\Teams;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -50,7 +51,11 @@ final class Approvals
             ? self::of($model)->where('chain', $approval['chain'])->where('state', 'approved')
                 ->where('step', '<', $approval['step'])
                 ->orderBy('step')->get()
-                ->map(fn ($r) => ['id' => (string) $r->asked_of, 'name' => (string) $r->asked_of_name, 'at' => (int) $r->decided_at])->all()
+                ->map(fn ($r) => [
+                    'id' => (string) ($r->decided_by ?? $r->asked_of),
+                    'name' => (string) ($r->decided_by_name ?? $r->asked_of_name),
+                    'at' => (int) $r->decided_at,
+                ])->all()
             : [];
 
         return $approval;
@@ -90,7 +95,8 @@ final class Approvals
                 if ($userId === null) {
                     $where->orWhereRaw('1 = 0');
                 } else {
-                    $where->orWhereIn($key, self::currentRows($table)->where('state', 'waiting')->where('asked_of', $userId)->select('record'));
+                    $where->orWhereIn($key, self::currentRows($table)->where('state', 'waiting')
+                        ->whereIn('asked_of', self::askedOfKeys($userId))->where('asked_by', '!=', $userId)->select('record'));
                 }
             }
             if (in_array('none', $states, true)) {
@@ -136,8 +142,8 @@ final class Approvals
             'approval' => $approval,
             'can' => [
                 'ask' => $user !== null && Gate::forUser($user)->allows('update', $model),
-                'approve' => $waiting && $approval['asked_of']['id'] === $me && $approval['asked_by']['id'] !== $me,
-                'decline' => $waiting && $approval['asked_of']['id'] === $me && $approval['asked_by']['id'] !== $me,
+                'approve' => $waiting && $me !== null && self::whyNot($approval, $me, $user) === null,
+                'decline' => $waiting && $me !== null && self::whyNot($approval, $me, $user) === null,
                 'withdraw' => $waiting && $approval['asked_by']['id'] === $me,
             ],
         ];
@@ -166,6 +172,12 @@ final class Approvals
             $persons[$id] = $users::find($id) ?? throw ValidationException::withMessages(['person' => [__('No such person.')]]);
         }
         foreach (method_exists($model, 'approvalSteps') ? (array) $model->approvalSteps() : [] as $step) {
+            // A team (RFC 0102): any one of it decides the step.
+            if (Teams::is($step)) {
+                $persons['team:'.$step->getKey()] ??= $step;
+
+                continue;
+            }
             $id = is_object($step) ? (string) $step->getAuthIdentifier() : (string) $step;
             if ($id === '' || $id === $me || isset($persons[$id])) {
                 continue;
@@ -179,7 +191,7 @@ final class Approvals
             self::of($model)->where('id', $current['id'])->update(['state' => 'withdrawn', 'decided_at' => time()]);
         }
         $note = trim((string) $note);
-        $chain = array_map(fn ($id, $p) => ['id' => (string) $id, 'name' => self::nameOf($p)], array_keys($persons), $persons);
+        $chain = array_map(fn ($id, $p) => ['id' => (string) $id, 'name' => Teams::is($p) ? Teams::nameOf($p) : self::nameOf($p)], array_keys($persons), $persons);
         $id = self::insertStep($model, ['id' => $me, 'name' => self::nameOf($user)], $chain, 1, $note === '' ? null : $note, null);
         $first = reset($persons);
         $firstId = (string) array_key_first($persons);
@@ -231,14 +243,14 @@ final class Approvals
     {
         $current = self::current($model);
         $me = (string) $user->getAuthIdentifier();
-        match (self::whyNot($current, $me)) {
+        match (self::whyNot($current, $me, $user)) {
             'not-waiting' => abort(409, __('Nothing waits for approval.')),
             'not-asked' => abort(403, __('Only the person asked may approve it.')),
             'own' => abort(403, __('Nobody approves their own request.')),
             default => null,
         };
         $reason = self::reasonFor($approve, $reason);
-        $next = self::apply($model, $current, $approve, $reason);
+        $next = self::apply($model, $current, $approve, $reason, $user);
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         $asker = $users::find($current['asked_by']['id']);
         if ($asker && $next !== null) {
@@ -291,14 +303,14 @@ final class Approvals
             };
             if ($why === null) {
                 $current = self::current($record);
-                $why = self::whyNot($current, $me);
+                $why = self::whyNot($current, $me, $user);
             }
             if ($why !== null) {
                 $skipped[] = ['id' => $id, 'why' => $why];
 
                 continue;
             }
-            DB::transaction(fn () => self::apply($record, $current, $approve, $reason));
+            DB::transaction(fn () => self::apply($record, $current, $approve, $reason, $user));
             $decided[] = $id;
             $byAsker[$current['asked_by']['id']][] = $record;
         }
@@ -312,15 +324,31 @@ final class Approvals
         return ['decided' => $decided, 'skipped' => $skipped];
     }
 
-    /** Why `$me` can't decide the approval `$current` now, or null. */
-    private static function whyNot(?array $current, string $me): ?string
+    /**
+     * Why `$me` (`$user`) can't decide the approval `$current` now, or null:
+     * it's asked of them, or of a team they're in (RFC 0102), and they
+     * didn't ask for it.
+     */
+    private static function whyNot(?array $current, string $me, $user = null): ?string
     {
+        $of = $current['asked_of']['id'] ?? '';
+        $asked = $of === $me || (str_starts_with($of, 'team:') && Teams::isMember($user, substr($of, 5)));
+
         return match (true) {
             ($current['state'] ?? null) !== 'waiting' => 'not-waiting',
-            $current['asked_of']['id'] !== $me => 'not-asked',
+            ! $asked => 'not-asked',
             $current['asked_by']['id'] === $me => 'own',
             default => null,
         };
+    }
+
+    /** What an approval asked of `$userId` has as `asked_of`: them, or a team of theirs (`team:3`). */
+    public static function askedOfKeys(string $userId): array
+    {
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        $user = $users::find($userId);
+
+        return [$userId, ...array_map(fn ($id) => 'team:'.$id, Teams::idsOf($user))];
     }
 
     /** A decline's reason, required; none for an approval. */
@@ -339,12 +367,15 @@ final class Approvals
      * approval of a step before the last (RFC 0101) asks the next person,
      * who's told: `{ id, name }` of them, or null when it's decided.
      */
-    private static function apply(Model $model, array $current, bool $approve, string $reason): ?array
+    private static function apply(Model $model, array $current, bool $approve, string $reason, $user): ?array
     {
         self::of($model)->where('id', $current['id'])->update([
             'state' => $approve ? 'approved' : 'declined',
             'reason' => $approve ? null : $reason,
             'decided_at' => time(),
+            // Who did: the person asked, or one of the team asked (RFC 0102).
+            'decided_by' => (string) $user->getAuthIdentifier(),
+            'decided_by_name' => self::nameOf($user),
         ]);
         $steps = $current['steps'] > 1 ? ['step' => [null, $current['step'].'/'.$current['steps']]] : [];
         History::note($model, $approve ? 'approved' : 'declined', ($approve ? [] : ['reason' => [null, $reason]]) + $steps, []);
@@ -354,7 +385,8 @@ final class Approvals
         $next = $current['people'][$current['step']];
         self::insertStep($model, $current['asked_by'], $current['people'], $current['step'] + 1, $current['note'], $current['chain']);
         $users = config('auth.providers.users.model', 'App\\Models\\User');
-        if ($person = $users::find($next['id'])) {
+        // A team's step (RFC 0102) isn't told to each of it: the inbox shows it.
+        if (! str_starts_with($next['id'], 'team:') && ($person = $users::find($next['id']))) {
             self::tellAsked($model, $person, __(':name asks you to approve :one :title', [
                 'name' => $current['asked_by']['name'], 'one' => self::word($model), 'title' => self::titleOf($model),
             ]), (string) $current['note']);
@@ -499,6 +531,10 @@ final class Approvals
             'reason' => $row->reason,
             'at' => (int) $row->at,
             'decided_at' => $row->decided_at === null ? null : (int) $row->decided_at,
+            // Who decided it (RFC 0102): the person asked, or one of the team.
+            'decided_by' => isset($row->decided_by) && $row->decided_by !== null
+                ? ['id' => (string) $row->decided_by, 'name' => (string) $row->decided_by_name]
+                : null,
             // In steps (RFC 0101); a row from before them is a request of one.
             'chain' => (int) ($row->chain ?? $row->id),
             'step' => (int) ($row->step ?? 1),

@@ -134,6 +134,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraWatchers(['customers' => \App\Models\Customer::class]);
     // RFC 0096: who a customer may be assigned to.
     Route::elyraPeople();
+    // RFC 0102: the teams, and a customer taken from its queue.
+    Route::elyraTeams(['customers' => \App\Models\Customer::class]);
     // RFC 0099: the user's inbox, across the customers.
     Route::elyraInbox(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
@@ -224,7 +226,7 @@ python3 - "$migration" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->softDeletes();", 1)
+s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->string('queue_id')->nullable();\n            $table->softDeletes();", 1)
 p.write_text(s)
 PY
 cat >app/Models/Customer.php <<'PHP'
@@ -250,6 +252,11 @@ class Customer extends Model
     // RFC 0101: over 10 000 of credit, Cy (finance) approves it too, after.
     public function approvalSteps(): array
     {
+        // RFC 0102: over 100 000, the Finance team instead, any one of it.
+        if ($this->credit > 100000) {
+            return [\Elyra\Backend\Teams\Team::where('name', 'Finance')->first()];
+        }
+
         return $this->credit > 10000 ? [\App\Models\User::where('email', 'cy@example.com')->first()] : [];
     }
 
@@ -260,10 +267,12 @@ class Customer extends Model
     // RFC 0094: watched, and its watchers told.
     use \Elyra\Backend\Concerns\ElyraWatchers;
 
-    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id'];
+    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id'];
     // RFC 0096: who handles it, told when given it.
     use \Elyra\Backend\Concerns\ElyraAssignments;
     protected $assignees = ['handler_id'];
+    // RFC 0102: a team's queue, taken by one of it.
+    protected $teamFields = ['queue_id'];
 
     /** RFC 0099: a closed customer isn't work in the inbox. */
     public function scopeInbox($query)
@@ -321,6 +330,7 @@ class CustomerController extends Controller
             'credit' => 'sometimes|integer',
             'since' => 'sometimes|nullable|date_format:Y-m-d',
             'handler_id' => 'sometimes|nullable|exists:users,id',
+            'queue_id' => 'sometimes|nullable|exists:elyra_teams,id',
         ]));
         $this->contract($request, $customer);
         $customer->save();
@@ -363,8 +373,9 @@ class CustomerController extends Controller
                 'credit' => 'sometimes|integer',
                 'since' => 'sometimes|nullable|date_format:Y-m-d',
                 'handler_id' => 'sometimes|nullable|exists:users,id',
+                'queue_id' => 'sometimes|nullable|exists:elyra_teams,id',
             ],
-            'columns' => ['name', 'email', 'credit', 'since', 'handler_id'],
+            'columns' => ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id'],
         ]);
     }
 
@@ -555,6 +566,12 @@ use App\Models\User;
 
 class CustomerPolicy
 {
+    /** RFC 0102: one of its team takes it, who may only see customers otherwise. */
+    public function take(User $user, Customer $customer): bool
+    {
+        return $user->can('customers.view');
+    }
+
     public function view(User $user, Customer $customer): bool
     {
         // RFC 0099: a customer named "(hidden)" is one nobody may see, for the inbox's tests.
@@ -648,7 +665,7 @@ PY
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }
@@ -666,10 +683,13 @@ foreach (["customers.view", "customers.create", "customers.update", "customers.d
 }
 App\Models\User::factory()->create(["name" => "Ada", "email" => "ada@example.com", "password" => "secret"])
     ->givePermissionTo(["customers.view", "customers.create", "customers.update", "customers.delete", "elyra.views.share"]);
-App\Models\User::factory()->create(["name" => "Bob", "email" => "bob@example.com", "password" => "secret"])
-    ->givePermissionTo("customers.view");
-App\Models\User::factory()->create(["name" => "Cy", "email" => "cy@example.com", "password" => "secret"])
-    ->givePermissionTo("customers.view");
+$bob = App\Models\User::factory()->create(["name" => "Bob", "email" => "bob@example.com", "password" => "secret"]);
+$bob->givePermissionTo("customers.view");
+$cy = App\Models\User::factory()->create(["name" => "Cy", "email" => "cy@example.com", "password" => "secret"]);
+$cy->givePermissionTo("customers.view");
+// RFC 0102: Support is Bob and Cy; Finance is Cy.
+Elyra\Backend\Teams\Team::create(["name" => "Support"])->users()->attach([$bob->id, $cy->id]);
+Elyra\Backend\Teams\Team::create(["name" => "Finance"])->users()->attach([$cy->id]);
 ' >/dev/null
 # RFC 0024: a release to offer, 2.0.0 for every platform, as
 # `php artisan elyra:release` puts it on the disk.

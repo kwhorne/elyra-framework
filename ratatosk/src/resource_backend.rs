@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}{watch}{reminders}{approval}{people}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{watch}{reminders}{approval}{people}{teams}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -727,6 +727,77 @@ pub async fn {p}_person(ctx: Ctx, id: String) -> Result<elyra::db::history::Acto
 }}
 
 "#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        teams = if m.editable.iter().any(|f| f.is_team()) {
+            // The package's `/elyra/teams`, beside the API (RFC 0102).
+            let teams = format!(
+                "{}/elyra/teams",
+                path.rsplit_once('/').map(|(root, _)| root).unwrap_or("")
+            );
+            let take = if m.editable.iter().any(|f| f.is_person()) {
+                format!(
+                    r#"/// Take the {human} from its team (RFC 0102): its person field set to the
+/// user, who's in the team, when nobody has it; someone who took it
+/// meanwhile is an error. The open lists and the record follow.
+{can}
+pub async fn {p}_take(ctx: Ctx, id: i64) -> Result<{ty}> {{
+    let {var}: {ty} = ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/take"))
+        .json()
+        .await?;
+    ctx.dispatch({ty}Updated {{
+        {var}: {var}.clone(),
+    }})
+    .await?;
+    Ok({var})
+}}
+
+"#,
+                    p = n.plural,
+                    human = n.human,
+                    ty = n.ty,
+                    var = n.module,
+                    can = attr("view", false, None),
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                r#"/// The teams a {human} may be given to (RFC 0102): `GET {teams}`, the teams
+/// the server lets the user see, by name, 20 at most.
+{can}
+pub async fn {p}_teams(ctx: Ctx, search: String) -> Result<Vec<elyra::db::history::Actor>> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get("{teams}")
+        .query(&serde_json::json!({{ "search": search }}))
+        .json()
+        .await?)
+}}
+
+/// The team with this key, by name (RFC 0102).
+{can}
+pub async fn {p}_team(ctx: Ctx, id: String) -> Result<elyra::db::history::Actor> {{
+    let found: Vec<elyra::db::history::Actor> = ctx
+        .get::<Backend>()
+        .get("{teams}")
+        .query(&serde_json::json!({{ "ids": [id] }}))
+        .json()
+        .await?;
+    found
+        .into_iter()
+        .next()
+        .ok_or_else(|| elyra::Error::command(format!("no team {{id}}")))
+}}
+
+{take}"#,
                 p = n.plural,
                 human = n.human,
                 can = attr("view", false, None),

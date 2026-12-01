@@ -150,7 +150,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   with `{ ids }`: the package's rules for each; don't loop over the
   single route. Several approvers one after another (RFC 0101) are
   `{ people }` when asking and the model's `approvalSteps()`; don't ask
-  the next person in an `ApprovalDecided` listener.
+  the next person in an `ApprovalDecided` listener. A record given to a
+  team (`queue_id:team`, RFC 0102) is `$teamFields` and
+  `Route::elyraTeams([...])`; one of it takes it (`POST .../take`); don't
+  write a "claim" endpoint of your own.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

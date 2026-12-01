@@ -727,6 +727,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_inbox -- --nocapture
+      # RFC 0102: the teams, a customer in a team's queue taken by one of it,
+      # the inbox's section for the user's teams, a team's approval step.
+      - name: Teams over Laravel (elyraTeams)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_teams -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)

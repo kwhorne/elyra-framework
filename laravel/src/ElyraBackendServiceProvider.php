@@ -19,6 +19,7 @@ use Elyra\Backend\Http\Controllers\InboxController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\PeopleController;
 use Elyra\Backend\Http\Controllers\RemindersController;
+use Elyra\Backend\Http\Controllers\TeamsController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
@@ -211,6 +212,25 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
             Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
                 ->where('batch', '[A-Za-z0-9-]+');
+        });
+
+        /*
+         * Teams (RFC 0102): `GET /elyra/teams?search=` (20 at most), `?ids[]=`
+         * to name them, `?mine=1` the user's own, the ones the `elyra.teams`
+         * gate lets the user see (any, unless the app defines it); and for
+         * each model named, `POST /{resource}/{id}/take`: one of its team
+         * takes it. Inside `auth:sanctum`:
+         *
+         *     Route::elyraTeams(['cases' => CaseFile::class]);
+         */
+        Route::macro('elyraTeams', function (array $models = []) {
+            if (! Gate::has('elyra.teams')) {
+                Gate::define('elyra.teams', fn ($user, $team = null) => true);
+            }
+            Route::get('/elyra/teams', fn (Request $request) => TeamsController::index($request));
+            foreach ($models as $resource => $model) {
+                Route::post('/'.trim($resource, '/').'/{id}/take', fn (Request $request, string $id) => TeamsController::take($request, $model, $id));
+            }
         });
 
         /*

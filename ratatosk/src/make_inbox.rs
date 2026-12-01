@@ -69,6 +69,9 @@ pub(crate) struct Kept {
     /// Whether it has approvals (`--approval`): approved and declined from
     /// the inbox (RFC 0100).
     pub(crate) approval: bool,
+    /// Whether it's taken from a team (a `team` and a `user` field): taken
+    /// from the inbox's *For my teams* (RFC 0102).
+    pub(crate) take: bool,
 }
 
 /// The backend resources under `layout` with approvals (`--approval`), a
@@ -103,12 +106,14 @@ fn kept(layout: &Layout) -> Vec<Kept> {
             format!("pub async fn {p}_ask_approval("),
             format!("pub async fn {p}_person("),
             format!("pub async fn {p}_remind("),
+            format!("pub async fn {p}_take("),
         ];
         if !works.iter().any(|w| commands.contains(w.as_str())) {
             continue;
         }
         out.push(Kept {
             approval: commands.contains(works[0].as_str()),
+            take: commands.contains(works[3].as_str()),
             ty,
             one: n.human.clone(),
             plural: n.plural,
@@ -259,6 +264,20 @@ pub(crate) fn page(models: &[Kept]) -> String {
     // Approved and declined where it waits (RFC 0100), through each model's
     // own commands; the item's record is its key as text.
     let approved: Vec<&Kept> = models.iter().filter(|m| m.approval).collect();
+    // Taken from a team where it waits (RFC 0102).
+    let taken: Vec<&Kept> = models.iter().filter(|m| m.take).collect();
+    let (take_script, take_props) = if taken.is_empty() {
+        (String::new(), String::new())
+    } else {
+        let take: String = taken
+            .iter()
+            .map(|m| format!("    {0}: (id) => api.{0}_take(id),\n", m.plural))
+            .collect();
+        (
+            format!("\n  /** Each model's *Take it*, for an item given to a team of the user's (RFC 0102). */\n  const take = {{\n{take}  }};\n"),
+            "    ontake={(item) => take[item.model](Number(item.record))}\n".to_string(),
+        )
+    };
     let (approval_script, approval_props) = if approved.is_empty() {
         (String::new(), String::new())
     } else {
@@ -298,7 +317,7 @@ pub(crate) fn page(models: &[Kept]) -> String {
   /** What each model calls a record, by its name. */
   const models = {{
 {entries}  }};
-{approval_script}</script>
+{approval_script}{take_script}</script>
 
 <section class="inbox">
   <h2>For me</h2>
@@ -307,7 +326,7 @@ pub(crate) fn page(models: &[Kept]) -> String {
     of={{() => api.inbox_index()}}
     ondone={{(item) => api.inbox_done(item.reminder.id)}}
     onsnooze={{(item, at) => api.inbox_snooze(item.reminder.id, at)}}
-{approval_props}    onchange={{() => count.refresh()}}
+{approval_props}{take_props}    onchange={{() => count.refresh()}}
     {{models}}
     watch={{$count}}
   />
@@ -335,6 +354,7 @@ mod tests {
             plural: "invoices".into(),
             one: "invoice".into(),
             approval: true,
+            take: false,
         }
     }
 
@@ -384,9 +404,19 @@ mod tests {
             plural: "case_files".into(),
             one: "case file".into(),
             approval: false,
+            take: true,
         };
         let page = super::page(&[cases]);
         assert!(!page.contains("onapprove"), "{page}");
+        // Taken from a team in the inbox (RFC 0102).
+        assert!(
+            page.contains("case_files: (id) => api.case_files_take(id),"),
+            "{page}"
+        );
+        assert!(
+            page.contains("ontake={(item) => take[item.model](Number(item.record))}"),
+            "{page}"
+        );
     }
 
     #[test]

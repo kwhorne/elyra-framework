@@ -138,7 +138,11 @@ if "$rata" make:resource Note --generate 'owner_id:user' >out.txt 2>&1; then
   fail "a person field was accepted without --backend (RFC 0096)"
 fi
 grep -q 'a person on the Laravel backend' out.txt || fail "no reason for refusing the person field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --watch --remind --approval --generate number:string handler_id:user? total:float \
+if "$rata" make:resource Note --generate 'queue_id:team' >out.txt 2>&1; then
+  fail "a team field was accepted without --backend (RFC 0102)"
+fi
+grep -q 'a team on the Laravel backend' out.txt || fail "no reason for refusing the team field: $(cat out.txt)"
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --watch --remind --approval --generate number:string handler_id:user? queue_id:team? total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
 grep -q "Route::elyraWatchers(\['invoices'" out.txt || fail "no watchers hint (RFC 0094): $(cat out.txt)"
@@ -163,6 +167,9 @@ grep -q 'let people: Vec<String> = std::iter::once(person).chain(then).collect()
 grep -qF 'onask={(person, note, then) => api.invoices_ask_approval(id, person, note, then)}' app/src/resources/invoices/Show.svelte || fail "the invoice's Approval card doesn't ask in steps (RFC 0101)"
 grep -qF '<ApproveMany {ids} onapprove={(ids) => api.invoices_approve_many(ids)}' app/src/resources/invoices/Index.svelte || fail "the invoices can't be approved many at once (RFC 0100)"
 grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svelte || fail "the invoice's handler isn't a Person (RFC 0096)"
+grep -q 'pub async fn invoices_take(' src/resources/invoice/commands.rs || fail "no invoices_take command (RFC 0102)"
+grep -qF '<TakeIt can={record.queue_id != null && !record.handler_id} ontake={() => api.invoices_take(id)} />' app/src/resources/invoices/Show.svelte || fail "the invoice can't be taken from its team (RFC 0102)"
+grep -q "protected \$teamFields = \['queue_id'\];" out.txt || fail "no team hint (RFC 0102): $(cat out.txt)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"
@@ -269,6 +276,7 @@ grep -q '"./inbox/index.js"' app/src/resources/index.js || fail "the inbox not i
 grep -q 'export const count = inboxCount(() => api.inbox_counts());' app/src/resources/inbox/index.js || fail "the inbox has no count for the navigation"
 grep -q 'invoices: { one: "invoice" }' app/src/resources/inbox/Index.svelte || fail "the inbox doesn't name the invoices"
 grep -qF 'invoices: (id) => api.invoices_approve(id),' app/src/resources/inbox/Index.svelte || fail "the inbox can't approve an invoice (RFC 0100)"
+grep -qF 'invoices: (id) => api.invoices_take(id),' app/src/resources/inbox/Index.svelte || fail "the inbox can't take an invoice from its team (RFC 0102)"
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 

@@ -10,9 +10,23 @@ called out under **Changed** with a migration note.
 ## [Unreleased]
 
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
-migrate` once: the approvals table gains the columns for steps.
+migrate` once: the approvals table gains the columns for steps and who
+decided.
 
 ### Added
+
+- **Teams** (`@elyra/ui`, `rata make:resource`, `rata make:inbox`, the
+  Laravel package, RFC 0102). `ElyraBackend::teams()` reads the app's
+  teams (`teams(Team::class, of:, members:)`) or keeps the package's own;
+  `Route::elyraTeams([...])` answers them and *Take it*
+  (`POST /{resource}/{id}/take`: one of its team, through the policy's
+  `take` or `update`, a 409 when someone was first). A model's
+  `$teamFields` are named in the history; the inbox has *For my teams*;
+  a team can be an approval step, decided by any one of it, the row
+  keeping who (`decided_by`). `<Team>` and `<TakeIt>`; `queue_id:team` in
+  `make:resource --backend --generate` (the picker, the column, the
+  filter, *Take it*), and `make:inbox` takes from the inbox. Tested
+  against a real Laravel app in CI.
 
 - ***Done* and *Snooze* in a reminder's notice** (`elyra`, the Laravel
   package, `rata make:reminders`, RFC 0104). A due reminder's notice in

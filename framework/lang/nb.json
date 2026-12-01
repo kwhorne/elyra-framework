@@ -322,6 +322,12 @@
       "watchHint": "Få beskjed når den endres eller kommenteres",
       "stopHint": "Slutt å få beskjed"
     },
+    "team": {
+      "team": "Team",
+      "noTeam": "Uten team",
+      "takeIt": "Ta den",
+      "taking": "Tar den"
+    },
     "inbox": {
       "inbox": "Til meg",
       "waiting": "Venter på min godkjenning",
@@ -337,7 +343,10 @@
       "anHour": "Om en time",
       "tomorrowMorning": "I morgen tidlig",
       "nextMonday": "Neste mandag",
-      "loading": "Laster arbeidet ditt"
+      "loading": "Laster arbeidet ditt",
+      "team": "For mine team",
+      "nothingForTeams": "Ingenting venter på teamene dine",
+      "takeIt": "Ta den"
     },
     "approval": {
       "approval": "Godkjenning",

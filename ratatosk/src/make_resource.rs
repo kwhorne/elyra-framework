@@ -59,6 +59,9 @@ pub(crate) enum Format {
     /// `user` — a person on the Laravel backend (RFC 0096): a user's id,
     /// picked from `Route::elyraPeople()`, shown by name.
     Person,
+    /// `team` — a team on the Laravel backend (RFC 0102): its key, picked
+    /// from `Route::elyraTeams()`, shown by name, taken by one of it.
+    Team,
     /// `file` — a file on the Laravel backend (RFC 0009): the record has its
     /// name, the commands take a `ChosenFile`, and one downloads it.
     File,
@@ -259,7 +262,7 @@ impl Field {
                 Some(Filter::Keys)
             }
             // A person: picked by searching the people (RFC 0096).
-            (_, Format::Person) => Some(Filter::Keys),
+            (_, Format::Person | Format::Team) => Some(Filter::Keys),
             (_, Format::File | Format::Reference) => None,
             (Kind::Text, Format::Date) => Some(Filter::Dates),
             (Kind::Text, _) => Some(Filter::Text),
@@ -279,11 +282,19 @@ impl Field {
         self.format == Format::Person
     }
 
+    /// A `team` field (RFC 0102): a team's key, named by the teams.
+    pub(crate) fn is_team(&self) -> bool {
+        self.format == Format::Team
+    }
+
     /// Its editor in a list edited in place (RFC 0078, `--inline`): not a
     /// file, a parent, long text or JSON.
     pub(crate) fn edit(&self) -> Option<&'static str> {
         match (self.kind, self.format) {
-            (_, Format::File | Format::Reference | Format::Person | Format::Long) => None,
+            (
+                _,
+                Format::File | Format::Reference | Format::Person | Format::Team | Format::Long,
+            ) => None,
             (Kind::Text, Format::Date) => Some("date"),
             (Kind::Text, _) => Some("text"),
             (Kind::Int | Kind::Float, _) => Some("number"),
@@ -1042,6 +1053,8 @@ fn rules(field: &Field, table: &str) -> String {
             format!("|integer|exists:{},{}", r.table, r.pk)
         }
         (_, Format::Person) => "|exists:users,id".to_string(),
+        // The app's teams are its own table, or the package's.
+        (_, Format::Team) => "|string|max:100".to_string(),
         (Kind::Text, _) => "|string".to_string(),
         (Kind::Int, _) => "|integer".to_string(),
         (Kind::Float, _) => "|numeric".to_string(),
@@ -1136,7 +1149,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{approval_command}{people_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{approval_command}{people_command}{teams_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1177,6 +1190,17 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
             } else {
                 String::new()
             },
+        // A team field's teams, and taking a record from one (RFC 0102).
+        teams_command = if backend.is_some() && m.editable.iter().any(Field::is_team) {
+            let take = if m.editable.iter().any(Field::is_person) {
+                format!("        {0}_take,\n", n.plural)
+            } else {
+                String::new()
+            };
+            format!("        {0}_teams,\n        {0}_team,\n{take}", n.plural)
+        } else {
+            String::new()
+        },
         reminders_command = if m.reminders {
             format!(
                 "        {0}_reminders,\n        {0}_remind,\n        {0}_reminder_done,\n        {0}_reminder_delete,\n",
@@ -2687,6 +2711,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 .into(),
         );
     }
+    if model.editable.iter().any(Field::is_team) && opts.backend.is_none() {
+        return Err(
+            "a `team` field is a team on the Laravel backend (RFC 0102): use it with `--backend /api/<plural>`"
+                .into(),
+        );
+    }
     if files && opts.backend.is_none() {
         return Err(
             "a `file` field is a file on the Laravel backend: use it with `--backend /api/<plural>`"
@@ -2923,6 +2953,28 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 ty = model.name,
                 cols = people.join(", "),
                 list = people.iter().map(|c| format!("'{c}'")).collect::<Vec<_>>().join(", "),
+            );
+        }
+        let teams: Vec<&str> = model
+            .editable
+            .iter()
+            .filter(|f| f.is_team())
+            .map(|f| f.column.as_str())
+            .collect();
+        if !teams.is_empty() {
+            // A team field, the app's teams (RFC 0102).
+            println!(
+                "\nA team on each {human} (RFC 0102): `ElyraBackend::teams()` in a service provider's `boot`\n\
+                 (the app's own teams: `teams(Team::class, of: ..., members: ...)`; without, the package's,\n\
+                 then `php artisan migrate`), a nullable string column for {cols}, and\n\
+                 `Route::elyraTeams(['{route}' => {ty}::class])` inside `auth:sanctum` (the teams, and\n\
+                 *Take it*), and on the {ty} model:\n\n  \
+                 use ElyraAssignments;\n  \
+                 protected $teamFields = [{list}];",
+                human = n.human,
+                ty = model.name,
+                cols = teams.join(", "),
+                list = teams.iter().map(|c| format!("'{c}'")).collect::<Vec<_>>().join(", "),
             );
         }
         if model.reminders {
@@ -3618,6 +3670,81 @@ pub struct Customer {
         );
         assert!(show.contains("{:else}\n          <History\n"), "{show}");
         assert_eq!(show.matches("<Card title=").count(), 2, "{show}");
+    }
+
+    #[test]
+    fn a_team_on_a_record_over_laravel() {
+        // RFC 0102: `queue_id:team`, picked from the teams, shown by name,
+        // filtered, and taken by one of it; refused without --backend.
+        let field = |name: &str, format: Format| Field {
+            name: name.into(),
+            column: name.into(),
+            kind: Kind::Text,
+            nullable: true,
+            ty: "Option<String>".into(),
+            format,
+            unique: false,
+            index: false,
+            default: None,
+            references: None,
+        };
+        let mut m = customer();
+        m.editable.insert(1, field("queue_id", Format::Team));
+        m.editable.insert(2, field("handler_id", Format::Person));
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        for part in [
+            "pub async fn customers_teams(ctx: Ctx, search: String) -> Result<Vec<elyra::db::history::Actor>> {",
+            ".get(\"/api/elyra/teams\")",
+            "pub async fn customers_team(ctx: Ctx, id: String)",
+            "pub async fn customers_take(ctx: Ctx, id: i64) -> Result<Customer> {",
+            ".post(format!(\"{PATH}/{id}/take\"))",
+        ] {
+            assert!(backend.contains(part), "{part}: {backend}");
+        }
+        let registry = render_mod(&m, &n, true, Some("/api/customers"));
+        assert!(
+            registry
+                .contains("customers_teams,\n        customers_team,\n        customers_take,\n"),
+            "{registry}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
+        let index = file("Index.svelte");
+        assert!(
+            index.contains("ref: { search: (search) => api.customers_teams(search), find: (id) => api.customers_team(id), value: \"id\", label: \"name\" }"),
+            "{index}"
+        );
+        let form = file("Form.svelte");
+        assert!(
+            form.contains("queue_id: (search) => api.customers_teams(search),"),
+            "{form}"
+        );
+        assert!(
+            form.contains(
+                "api.customers_team(record.queue_id).then((p) => (names.queue_id = p.name))"
+            ),
+            "{form}"
+        );
+        let show = file("Show.svelte");
+        assert!(
+            show.contains(", TakeIt, Team } from \"@elyra/ui\""),
+            "{show}"
+        );
+        assert!(
+            show.contains("<Team team={record.queue_id == null ? null : { id: record.queue_id, name: names.queue_id ?? `#${record.queue_id}` }} />"),
+            "{show}"
+        );
+        assert!(
+            show.contains("<TakeIt can={record.queue_id != null && !record.handler_id} ontake={() => api.customers_take(id)} />"),
+            "{show}"
+        );
+        // Without a person field, a team and no taking.
+        let mut only = customer();
+        only.editable.insert(1, field("queue_id", Format::Team));
+        let backend = crate::resource_backend::render_commands(&only, &n, true, "/api/customers");
+        assert!(!backend.contains("customers_take"), "{backend}");
     }
 
     #[test]

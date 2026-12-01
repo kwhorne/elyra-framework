@@ -370,6 +370,24 @@ rata make:resource Case --backend /api/cases --generate title:string handler_id:
 - It's named `<name>_id`, and only over Laravel: locally there's no one
   else to assign. rata prints the server's side.
 
+### A team on a record
+
+A `team` field over a backend is a team the record is given to, until one
+of it takes it ([RFC 0102](proposals/0102-teams.md)):
+
+```sh
+rata make:resource Case --backend /api/cases --generate title:string queue_id:team? handler_id:user?
+```
+
+- `{plural}_teams(search)` and `{plural}_team(id)` ask the package's
+  `/elyra/teams`; with a person field too, `{plural}_take(id)` takes it.
+- The form picks the team in a `Combobox`; the list shows it by name,
+  picks it in place and filters by it; the detail view shows
+  [`<Team>`](ui/team.md), and [`<TakeIt>`](ui/team.md) while nobody has
+  it.
+- It's named `<name>_id`, and only over Laravel. rata prints the server's
+  side; `make:inbox` takes from the inbox's *For my teams*.
+
 ### Approvals
 
 `--approval` (with `--backend`) sends a record to someone to approve

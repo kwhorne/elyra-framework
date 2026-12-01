@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
  *
  *     use ElyraAssignments;
  *     protected $assignees = ['handler_id'];
+ *     protected $teamFields = ['queue_id']; // RFC 0102: a team's, taken by one of it
  */
 trait ElyraAssignments
 {
@@ -27,6 +28,12 @@ trait ElyraAssignments
     public function assigneeFields(): array
     {
         return property_exists($this, 'assignees') ? (array) $this->assignees : [];
+    }
+
+    /** The team fields (RFC 0102): `$teamFields`, a team's key each. */
+    public function teamFields(): array
+    {
+        return property_exists($this, 'teamFields') ? (array) $this->teamFields : [];
     }
 
     /** What a notice calls one record of the model: "case". */

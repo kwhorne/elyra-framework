@@ -30,6 +30,8 @@ export { default as Approval } from "./Approval.svelte";
 export { default as ApprovalBadge } from "./ApprovalBadge.svelte";
 export { default as ApproveMany } from "./ApproveMany.svelte";
 export { default as Person } from "./Person.svelte";
+export { default as Team } from "./Team.svelte";
+export { default as TakeIt } from "./TakeIt.svelte";
 export { default as Inbox } from "./Inbox.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";

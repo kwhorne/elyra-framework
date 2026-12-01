@@ -21,7 +21,7 @@ fn parent(f: &Field) -> Option<(&ParentView, &str)> {
 /// A field the views show by a name they find: a parent with its own
 /// resource, or a person (RFC 0096).
 fn named(f: &Field) -> bool {
-    parent(f).is_some() || f.is_person()
+    parent(f).is_some() || f.is_person() || f.is_team()
 }
 
 /// Rows per page the list asks for.
@@ -373,6 +373,10 @@ pub(crate) fn render_index(
                     // A person: the people the server lets the user see (RFC 0096).
                     None if f.is_person() => format!(
                         ", ref: {{ search: (search) => api.{p}_people(search), find: (id) => api.{p}_person(id), value: \"id\", label: \"name\" }}"
+                    ),
+                    // A team: the teams the server lets the user see (RFC 0102).
+                    None if f.is_team() => format!(
+                        ", ref: {{ search: (search) => api.{p}_teams(search), find: (id) => api.{p}_team(id), value: \"id\", label: \"name\" }}"
                     ),
                     None => String::new(),
                 };
@@ -961,8 +965,8 @@ pub(crate) fn render_form(
                     label = view.label,
                 );
             }
-            if f.is_person() {
-                // A person, from the people (RFC 0096).
+            if f.is_person() || f.is_team() {
+                // A person, from the people (RFC 0096); a team, from the teams (RFC 0102).
                 return format!(
                     "    <Field name=\"{name}\" label={{{label_js}}}{required}>\n      <Combobox bind:value={{form.{name}}} bind:label={{names.{name}}} options={{parents.{name}}} optionValue=\"id\" optionLabel=\"name\" />\n    </Field>\n"
                 );
@@ -1031,6 +1035,9 @@ pub(crate) fn render_form(
                     "    {}: (search) => api.{}_index({{ search, per_page: 20 }}),\n",
                     f.name, v.plural
                 ),
+                None if f.is_team() => {
+                    format!("    {}: (search) => api.{p}_teams(search),\n", f.name)
+                }
                 None => format!("    {}: (search) => api.{p}_people(search),\n", f.name),
             })
             .collect::<String>();
@@ -1058,8 +1065,9 @@ pub(crate) fn render_form(
                     f.name, v.plural, v.label
                 ),
                 None => format!(
-                    "\n        if (record.{0} != null)\n          api.{p}_person(record.{0}).then((p) => (names.{0} = p.name)).catch(() => {{}});",
-                    f.name
+                    "\n        if (record.{0} != null)\n          api.{p}_{1}(record.{0}).then((p) => (names.{0} = p.name)).catch(() => {{}});",
+                    f.name,
+                    if f.is_team() { "team" } else { "person" }
                 ),
             })
             .collect::<String>();
@@ -1251,6 +1259,12 @@ pub(crate) fn render_show(
                     "{{#if record.{0} == null}}—{{:else}}<a href={{href(`/{1}/${{record.{0}}}`)}}>{{names.{0} ?? `#${{record.{0}}}`}}</a>{{/if}}",
                     f.name, view.plural
                 )
+            } else if f.is_team() {
+                // A team: its initial and name (RFC 0102).
+                format!(
+                    "<Team team={{record.{0} == null ? null : {{ id: record.{0}, name: names.{0} ?? `#${{record.{0}}}` }}}} />",
+                    f.name
+                )
             } else if f.is_person() {
                 // A person: their avatar and name (RFC 0096).
                 format!(
@@ -1266,6 +1280,9 @@ pub(crate) fn render_show(
             )
         })
         .collect();
+    // A record given to a team, taken by one of it (RFC 0102): the first of each.
+    let team_field = m.editable.iter().find(|f| f.is_team());
+    let person_field = m.editable.iter().find(|f| f.is_person());
     let file_fields: Vec<&Field> = m.editable.iter().filter(|f| f.is_file()).collect();
     let (show_import, download_fn, link_css) = if file_fields.is_empty() {
         ("", String::new(), "")
@@ -1309,10 +1326,11 @@ pub(crate) fn render_show(
                 "  const {0} = $derived(error ? null : (record?.{0} ?? null));\n  $effect(() => {{\n    if ({0} === null) return;\n    return live.{1}_show({0}).subscribe((s) => (names.{0} = s.value?.{2}));\n  }});\n",
                 f.name, view.plural, view.label
             ),
-            // A person's name, from the people (RFC 0096).
+            // A person's name, from the people (RFC 0096); a team's, from the teams (RFC 0102).
             None => format!(
-                "  const {0} = $derived(error ? null : (record?.{0} ?? null));\n  $effect(() => {{\n    if ({0} === null) return;\n    api.{p}_person({0}).then((p) => (names.{0} = p.name)).catch(() => {{}});\n  }});\n",
-                f.name
+                "  const {0} = $derived(error ? null : (record?.{0} ?? null));\n  $effect(() => {{\n    if ({0} === null) return;\n    api.{p}_{1}({0}).then((p) => (names.{0} = p.name)).catch(() => {{}});\n  }});\n",
+                f.name,
+                if f.is_team() { "team" } else { "person" }
             ),
         })
         .collect();
@@ -1413,7 +1431,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ {approval_ui}Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
+  import {{ {approval_ui}Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{team_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1448,7 +1466,7 @@ pub(crate) fn render_show(
   <Card title={{{heading}}}>
 {presence_actions}    <dl>
 {rows}    </dl>
-    {{#snippet footer()}}
+{take_it}    {{#snippet footer()}}
       {edit_open}<Button variant="primary" href={{`/{p}/${{id}}/edit`}}>{edit}</Button>{edit_close}
       {delete_open}<Button variant="danger" confirm={{{confirm_delete}}} confirmLabel={{{delete_js}}} onclick={{remove}}>{delete_m}</Button>{delete_close}
       <Button href="/{p}">{back}</Button>
@@ -1470,6 +1488,19 @@ pub(crate) fn render_show(
         history_import = if m.history { "History, " } else { "" },
         comments_import = if m.comments { "Comments, " } else { "" },
         person_import = if m.editable.iter().any(Field::is_person) { "Person, " } else { "" },
+        // A team field (RFC 0102): its name, and *Take it* when there's a person field too.
+        team_import = match (team_field, person_field) {
+            (Some(_), Some(_)) => ", TakeIt, Team",
+            (Some(_), None) => ", Team",
+            _ => "",
+        },
+        take_it = match (team_field, person_field) {
+            (Some(t), Some(pf)) => format!(
+                "    <TakeIt can={{record.{0} != null && !record.{1}}} ontake={{() => api.{p}_take(id)}} />\n",
+                t.name, pf.name
+            ),
+            _ => String::new(),
+        },
         approval_ui = if m.approval { "Approval, " } else { "" },
         // Sent to someone to approve (RFC 0097).
         approval_card = if m.approval {
