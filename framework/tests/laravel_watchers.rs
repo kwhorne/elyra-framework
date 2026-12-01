@@ -87,11 +87,28 @@ fn app(url: &str) -> TestApp {
 /// The notifications about customer `id` saying `action`.
 async fn told(app: &TestApp, id: i64, action: &str) -> Vec<Value> {
     let list: Value = app.invoke_ok("notifications_index", ()).await;
+    let record = id.to_string();
     list["data"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|n| n["data"]["record"] == id.to_string() && n["data"]["action"] == action)
+        .filter(|n| {
+            n["data"]["record"].as_str() == Some(record.as_str()) && n["data"]["action"] == action
+        })
+        .cloned()
+        .collect()
+}
+
+/// The notices of a change to two customers at once.
+async fn many(app: &TestApp) -> Vec<Value> {
+    let list: Value = app.invoke_ok("notifications_index", ()).await;
+    list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| {
+            n["data"]["count"] == 2 && n["data"]["title"] == "Ada changed 2 customers you watch"
+        })
         .cloned()
         .collect()
 }
@@ -184,23 +201,20 @@ async fn watching_a_customer_over_laravel() {
     for other in &ids[1..] {
         let _: Value = bob.invoke_ok("customers_watch", (*other, true)).await;
     }
+    let before = many(&bob).await;
     let _: Value = ada
         .invoke_ok(
             "customers_update_many",
             (ids[1..].to_vec(), json!({ "credit": 90 })),
         )
         .await;
-    let list: Value = bob.invoke_ok("notifications_index", ()).await;
-    let many: Vec<&Value> = list["data"]
-        .as_array()
-        .unwrap()
+    let after = many(&bob).await;
+    let new: Vec<&Value> = after
         .iter()
-        .filter(|n| {
-            n["data"]["count"] == 2 && n["data"]["title"] == "Ada changed 2 customers you watch"
-        })
+        .filter(|n| !before.iter().any(|b| b["id"] == n["id"]))
         .collect();
-    assert_eq!(many.len(), 1, "{list}");
-    assert_eq!(many[0]["data"]["url"], "/customers");
+    assert_eq!(new.len(), 1, "{after:?}");
+    assert_eq!(new[0]["data"]["url"], "/customers");
     assert!(told(&bob, ids[1], "updated").await.is_empty());
 
     // Bob stops: he isn't told any more.
