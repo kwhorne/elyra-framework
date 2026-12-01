@@ -195,6 +195,7 @@ export const WORDS = {
     today: "Today",
     upcoming: "Upcoming",
     finished: "Done",
+    showDone: "Show done",
     noReminders: "No reminders",
     open: [":count open", "count"],
     gone: "Its record is gone",

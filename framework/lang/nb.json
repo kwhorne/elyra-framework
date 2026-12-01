@@ -295,6 +295,7 @@
       "today": "I dag",
       "upcoming": "Kommende",
       "finished": "Ferdige",
+      "showDone": "Vis ferdige",
       "noReminders": "Ingen påminnelser",
       "open": ":count åpne",
       "gone": "Posten finnes ikke lenger",
