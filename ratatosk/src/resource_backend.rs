@@ -604,12 +604,15 @@ pub async fn {p}_approval(ctx: Ctx, id: i64) -> Result<serde_json::Value> {{
 }}
 
 /// Ask `person` to approve the {human}, with `note` (RFC 0097); they're told.
+/// `then`, the people after them in order (RFC 0101): each asked when the
+/// one before approves; the model's own steps come after.
 {can}
-pub async fn {p}_ask_approval(ctx: Ctx, id: i64, person: String, note: String) -> Result<serde_json::Value> {{
+pub async fn {p}_ask_approval(ctx: Ctx, id: i64, person: String, note: String, then: Vec<String>) -> Result<serde_json::Value> {{
+    let people: Vec<String> = std::iter::once(person).chain(then).collect();
     Ok(ctx
         .get::<Backend>()
         .post(format!("{{PATH}}/{{id}}/approval"))
-        .body(&serde_json::json!({{ "person": person, "note": note }}))
+        .body(&serde_json::json!({{ "people": people, "note": note }}))
         .json()
         .await?)
 }}

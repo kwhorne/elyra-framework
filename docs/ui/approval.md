@@ -84,6 +84,15 @@ a cell.
   with the words `waitingForMe`, `waiting`, `approved`, `declined` and
   `notAsked`.
 
+## In steps
+
+An approval with more than one approver
+([RFC 0101](../proposals/0101-approval-in-steps.md),
+[backend](../backend.md#in-steps)) shows the steps approved before it
+and *Step 2 of 2*; the badge says *Waiting for Linus (2/2)*. Its form
+asks several in order: pick one, *Then…*, pick the next; `onask(person,
+note, then)` gets the first and the rest.
+
 ## Many at once
 
 With rows selected in a list, `<ApproveMany>` in the table's `bulk`
@@ -159,7 +168,7 @@ and skips the rest.
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `of` | `() => Promise<{ approval, can }>` | — | The record's approval and what the user may do: `{p}_approval(id)`. |
-| `onask` | `(person: string, note: string) => Promise<{ approval, can }>` | — | Asks someone: `{p}_ask_approval(id, person, note)`. |
+| `onask` | `(person: string, note: string, then: string[]) => Promise<{ approval, can }>` | — | Asks someone, and `then` after them in order: `{p}_ask_approval(id, person, note, then)`. |
 | `onapprove` | `() => Promise<{ approval, can }>` | — | Approves: `{p}_approve(id)`. |
 | `ondecline` | `(reason: string) => Promise<{ approval, can }>` | — | Declines: `{p}_decline(id, reason)`. |
 | `onwithdraw` | `() => Promise<{ approval, can }>` | — | Withdraws: `{p}_withdraw_approval(id)`. |
@@ -174,7 +183,7 @@ Other attributes go to the `<section>`.
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `approval` | `{ state, asked_of, asked_of_name } \| null` | `null` | A row's approval: a page's `approvals[key]`, or `<Approval>`'s current one. |
+| `approval` | `{ state, asked_of, asked_of_name, step?, steps? } \| null` | `null` | A row's approval: a page's `approvals[key]`, or `<Approval>`'s current one. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 

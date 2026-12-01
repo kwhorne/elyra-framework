@@ -564,6 +564,42 @@ return Invoice::query()->elyraList($request, [
   in `meta`. `Page::approvals` reads it, and
   [`<ApprovalBadge>`](ui/approval.md#in-a-list) shows one.
 
+### In steps
+
+An approval can have more than one approver, one after another
+([RFC 0101](proposals/0101-approval-in-steps.md)): the people the asker
+picks, in order (`POST .../approval` with `{ people, note }`), then the
+model's own:
+
+```php
+class Invoice extends Model
+{
+    use ElyraApprovals;
+
+    // After the people asked: finance, when it's large.
+    public function approvalSteps(): array
+    {
+        return $this->total > 10_000 ? [User::role('finance')->first()] : [];
+    }
+}
+```
+
+- **The next is asked when the one before approves,** told and watching
+  it; the one who asked hears "Grace approved invoice 2041, now waiting
+  for Linus". The record is approved when the last one approves.
+- **Nobody twice, and never the one who asked;** a model's step that is
+  them is left out.
+- **A decline at any step ends it.** A change to `$approvalFields` after a
+  yes, or part way (a step approved, a later one waiting), asks again
+  from the first step, with the same people.
+- **The current step is the approval:** `state`, *Waiting for me*, the
+  inbox and approving many see the step that waits. The answer has
+  `step`, `steps`, `people` and `done` (the steps approved before), and a
+  list's `approvals` each row's `step` and `steps`.
+- **Upgrading from 0.69:** `php artisan migrate` adds the columns
+  (`chain`, `step`, `steps`, `people`); the rows there are requests of one
+  step.
+
 ### Many at once
 
 `Route::elyraApprovals()` also decides many records at once

@@ -6,7 +6,9 @@
 //! list by its approvals (RFC 0098): *Waiting for me*, each state, and
 //! each row's beside the page. And many at once (RFC 0100): the ones
 //! waiting for the user decided, the rest skipped and said, the one who
-//! asked told once for many.
+//! asked told once for many. And in steps (RFC 0101): the people asked
+//! in order and the model's rule after, the next asked when one approves,
+//! a decline ending it, a change starting it again.
 //! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
@@ -99,6 +101,17 @@ async fn customers_decline(ctx: Ctx, id: i64, reason: String) -> elyra::Result<V
         .await?)
 }
 
+/// Asking several, in order (RFC 0101).
+#[command]
+async fn customers_ask_people(ctx: Ctx, id: i64, people: Vec<String>) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/approval"))
+        .body(&json!({ "people": people, "note": "" }))
+        .json()
+        .await?)
+}
+
 /// What `make:resource --backend --approval` generates for many (RFC 0100).
 #[command]
 async fn customers_approve_many(ctx: Ctx, ids: Vec<i64>) -> elyra::Result<Value> {
@@ -151,8 +164,14 @@ fn app(url: &str) -> TestApp {
         customers_withdraw_approval,
         customers_approve_many,
         customers_decline_many,
+        customers_ask_people,
         notifications_index
     ]))
+}
+
+/// Customer `id`'s approval and what the user may do with it.
+async fn approval_of(app: &TestApp, id: i64) -> Value {
+    app.invoke_ok("customers_approval", (id,)).await
 }
 
 /// This run's customers whose approval is any of `states` (RFC 0098).
@@ -562,4 +581,167 @@ async fn approving_many_over_laravel() {
             .any(|n| n["data"]["title"] == format!("Bob declined customer Many{stamp} C")),
         "{told_c:?}"
     );
+}
+
+#[tokio::test]
+async fn an_approval_in_steps_over_laravel() {
+    let Ok(url) = std::env::var("ELYRA_LARAVEL_URL") else {
+        eprintln!("skipping: set ELYRA_LARAVEL_URL (see scripts/laravel-backend.sh)");
+        return;
+    };
+    let sign_in = |email: &'static str| {
+        let url = url.clone();
+        async move {
+            let app = app(&url);
+            let user = app.get::<Auth>().sign_in(email, "secret").await.unwrap();
+            (app, user["id"].to_string())
+        }
+    };
+    let (ada, ada_id) = sign_in("ada@example.com").await;
+    let (bob, bob_id) = sign_in("bob@example.com").await;
+    let (cy, cy_id) = sign_in("cy@example.com").await;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let store = |name: &str, credit: i64| {
+        let input = json!({
+            "name": format!("Steps{stamp} {name}"),
+            "email": format!("steps-{}-{stamp}@example.com", name.to_lowercase()),
+            "credit": credit,
+        });
+        let ada = &ada;
+        async move {
+            let made: Value = ada.invoke_ok("customers_store", (input,)).await;
+            made["id"].as_i64().unwrap()
+        }
+    };
+
+    // Over 10 000 of credit: Bob, whom Ada asks, then Cy, by the model's rule.
+    let big = store("Big", 20_000).await;
+    let asked: Value = ada
+        .invoke_ok(
+            "customers_ask_approval",
+            (big, bob_id.clone(), String::new()),
+        )
+        .await;
+    let approval = &asked["approval"];
+    assert_eq!(
+        (approval["step"].as_i64(), approval["steps"].as_i64()),
+        (Some(1), Some(2)),
+        "{asked}"
+    );
+    assert_eq!(
+        approval["people"],
+        json!([{ "id": bob_id, "name": "Bob" }, { "id": cy_id, "name": "Cy" }])
+    );
+    // Cy isn't asked yet: nothing for her to approve.
+    assert_eq!(approval_of(&cy, big).await["can"]["approve"], false);
+
+    // Bob approves step 1: waiting for Cy, Bob's step done, Ada told.
+    let after: Value = bob.invoke_ok("customers_approve", (big,)).await;
+    let approval = &after["approval"];
+    assert_eq!(approval["state"], "waiting", "{after}");
+    assert_eq!(approval["step"], 2);
+    assert_eq!(approval["asked_of"]["name"], "Cy");
+    assert_eq!(approval["done"][0]["name"], "Bob", "{after}");
+    let to_ada = told(&ada, big).await;
+    assert!(
+        to_ada.iter().any(|n| n["data"]["title"]
+            == format!("Bob approved customer Steps{stamp} Big, now waiting for Cy")),
+        "{to_ada:?}"
+    );
+    assert_eq!(told(&cy, big).await.len(), 1);
+    assert_eq!(approval_of(&cy, big).await["can"]["approve"], true);
+    // The list's *Waiting for me*: Cy's now, not Bob's.
+    let search = format!("steps{stamp}");
+    assert_eq!(
+        by_approval(&cy, &search, json!(["mine"])).await.data.len(),
+        1
+    );
+    assert_eq!(
+        by_approval(&bob, &search, json!(["mine"])).await.data.len(),
+        0
+    );
+
+    // Cy approves the last: approved.
+    let after: Value = cy.invoke_ok("customers_approve", (big,)).await;
+    assert_eq!(after["approval"]["state"], "approved", "{after}");
+    assert_eq!(after["approval"]["done"][0]["name"], "Bob");
+
+    // A change after the yes: from step 1, Bob again.
+    let _: Value = ada
+        .invoke_ok(
+            "customers_update_many",
+            (vec![big], json!({ "credit": 30_000 })),
+        )
+        .await;
+    let now = approval_of(&ada, big).await;
+    assert_eq!(
+        (
+            now["approval"]["state"].as_str(),
+            now["approval"]["step"].as_i64()
+        ),
+        (Some("waiting"), Some(1)),
+        "{now}"
+    );
+    assert_eq!(now["approval"]["asked_of"]["name"], "Bob");
+
+    // Part way (Bob's yes, Cy's waiting), a change starts it again too.
+    let _: Value = bob.invoke_ok("customers_approve", (big,)).await;
+    assert_eq!(approval_of(&ada, big).await["approval"]["step"], 2);
+    let _: Value = ada
+        .invoke_ok(
+            "customers_update_many",
+            (vec![big], json!({ "credit": 40_000 })),
+        )
+        .await;
+    let now = approval_of(&ada, big).await;
+    assert_eq!(
+        (
+            now["approval"]["step"].as_i64(),
+            now["approval"]["asked_of"]["name"].as_str()
+        ),
+        (Some(1), Some("Bob")),
+        "{now}"
+    );
+    assert_eq!(now["approval"]["done"], json!([]));
+
+    // A decline at step 2 ends it.
+    let _: Value = bob.invoke_ok("customers_approve", (big,)).await;
+    let after: Value = cy
+        .invoke_ok("customers_decline", (big, "Too much.".to_string()))
+        .await;
+    assert_eq!(after["approval"]["state"], "declined", "{after}");
+    assert_eq!(after["approval"]["step"], 2);
+    let lines: Vec<Value> = ada.invoke_ok("customers_history", (big,)).await;
+    assert!(
+        lines
+            .iter()
+            .any(|l| l["action"] == "approved" && l["changes"]["step"][1] == "1/2"),
+        "{lines:?}"
+    );
+
+    // The people picked, in order; under the limit, no rule's step.
+    let small = store("Small", 100).await;
+    let asked: Value = ada
+        .invoke_ok(
+            "customers_ask_people",
+            (small, vec![cy_id.clone(), bob_id.clone()]),
+        )
+        .await;
+    assert_eq!(
+        asked["approval"]["people"],
+        json!([{ "id": cy_id, "name": "Cy" }, { "id": bob_id, "name": "Bob" }]),
+        "{asked}"
+    );
+    assert_eq!(asked["approval"]["asked_of"]["name"], "Cy");
+    // Nobody asks themselves, not among others either.
+    let refused = ada
+        .invoke_err(
+            "customers_ask_people",
+            (small, vec![bob_id.clone(), ada_id.clone()]),
+        )
+        .await;
+    assert!(refused.contains("someone else"), "{refused}");
 }

@@ -270,6 +270,10 @@ export const WORDS = {
     skippedOwn: "your own request",
     skippedMissing: "gone",
     skippedHidden: "not yours to see",
+    stepOf: ["Step :step of :steps", "step", "steps"],
+    waitingForStep: ["Waiting for :name (:step/:steps)", "name", "step", "steps"],
+    then: "Then\u2026",
+    removeStep: ["Remove :name", "name"],
   },
   history: {
     history: "History",

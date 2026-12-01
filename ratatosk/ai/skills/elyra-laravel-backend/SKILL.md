@@ -148,7 +148,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   build a "my work" query per model. Many approved or declined at once
   (`<ApproveMany>`, RFC 0100) is `POST /{resource}/approvals/approve`
   with `{ ids }`: the package's rules for each; don't loop over the
-  single route.
+  single route. Several approvers one after another (RFC 0101) are
+  `{ people }` when asking and the model's `approvalSteps()`; don't ask
+  the next person in an `ApprovalDecided` listener.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

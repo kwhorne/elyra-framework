@@ -369,7 +369,11 @@
       "skippedNotAsked": "asked of someone else",
       "skippedOwn": "your own request",
       "skippedMissing": "gone",
-      "skippedHidden": "not yours to see"
+      "skippedHidden": "not yours to see",
+      "stepOf": "Step :step of :steps",
+      "waitingForStep": "Waiting for :name (:step/:steps)",
+      "then": "Then…",
+      "removeStep": "Remove :name"
     },
     "history": {
       "history": "History",

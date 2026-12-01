@@ -1474,7 +1474,7 @@ pub(crate) fn render_show(
         // Sent to someone to approve (RFC 0097).
         approval_card = if m.approval {
             format!(
-                "  <Card title={{{}}}>\n    <Approval\n      of={{() => api.{p}_approval(id)}}\n      onask={{(person, note) => api.{p}_ask_approval(id, person, note)}}\n      onapprove={{() => api.{p}_approve(id)}}\n      ondecline={{(reason) => api.{p}_decline(id, reason)}}\n      onwithdraw={{() => api.{p}_withdraw_approval(id)}}\n      people={{(search) => api.{p}_people(search)}}\n      watch={{record}}\n    />\n  </Card>\n",
+                "  <Card title={{{}}}>\n    <Approval\n      of={{() => api.{p}_approval(id)}}\n      onask={{(person, note, then) => api.{p}_ask_approval(id, person, note, then)}}\n      onapprove={{() => api.{p}_approve(id)}}\n      ondecline={{(reason) => api.{p}_decline(id, reason)}}\n      onwithdraw={{() => api.{p}_withdraw_approval(id)}}\n      people={{(search) => api.{p}_people(search)}}\n      watch={{record}}\n    />\n  </Card>\n",
                 l.js("approval", "Approval")
             )
         } else {

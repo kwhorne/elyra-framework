@@ -21,16 +21,19 @@ class ApprovalsController
         return Approvals::state(self::record($model, $id), $request->user());
     }
 
-    /** POST /{resource}/{id}/approval: `{ person, note }`. */
+    /** POST /{resource}/{id}/approval: `{ person, note }`, or `{ people, note }` in order (RFC 0101). */
     public static function ask(Request $request, string $model, string $id): array
     {
         $request->validate([
-            'person' => ['required', 'string', 'max:100'],
+            'person' => ['required_without:people', 'nullable', 'string', 'max:100'],
+            'people' => ['required_without:person', 'nullable', 'array', 'max:10'],
+            'people.*' => ['string', 'max:100'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
         $record = self::record($model, $id);
         Gate::authorize('update', $record);
-        Approvals::ask($record, $request->user(), (string) $request->input('person'), $request->input('note'));
+        $people = $request->input('people') ?: (string) $request->input('person');
+        Approvals::ask($record, $request->user(), $people, $request->input('note'));
 
         return Approvals::state($record, $request->user());
     }

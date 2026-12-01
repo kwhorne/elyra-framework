@@ -31,6 +31,12 @@ return new class extends Migration
             // Unix seconds.
             $table->unsignedBigInteger('at');
             $table->unsignedBigInteger('decided_at')->nullable();
+            // An approval in steps (RFC 0101): its request (the first step's
+            // id), this row's step of how many, and everyone in it, in order.
+            $table->unsignedBigInteger('chain')->nullable();
+            $table->unsignedSmallInteger('step')->default(1);
+            $table->unsignedSmallInteger('steps')->default(1);
+            $table->json('people')->nullable();
             $table->index(['model', 'record']);
             $table->index(['asked_of', 'state']);
         });
