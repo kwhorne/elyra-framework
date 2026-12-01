@@ -4,6 +4,7 @@ namespace Elyra\Backend\History;
 
 use BackedEnum;
 use Closure;
+use Elyra\Backend\Assignments\Assignments;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -44,10 +45,17 @@ final class History
             return $write();
         }
         self::$batch = [(string) Str::uuid(), $size];
+        // Each person assigned is told once, when it's all written (RFC 0096).
+        Assignments::collect();
         try {
-            return $write();
+            $done = $write();
+            self::$batch = null;
+            Assignments::flush();
+
+            return $done;
         } finally {
             self::$batch = null;
+            Assignments::discard();
         }
     }
 
@@ -79,6 +87,14 @@ final class History
             }
         }
 
+        // A person field's ids, named, so the line reads after they leave (RFC 0096).
+        $people = [];
+        foreach (Assignments::assigns($model) ? $model->assigneeFields() : [] as $field) {
+            if (isset($changes[$field])) {
+                array_push($people, ...array_filter($changes[$field], fn ($id) => $id !== null));
+            }
+        }
+        $names = Assignments::names($people);
         $user = auth()->user();
         $title = method_exists($model, 'historyTitle') ? $model->historyTitle() : null;
         $titleValue = $title === null ? null : self::plain($model->getAttribute($title));
@@ -88,6 +104,7 @@ final class History
             'title' => $titleValue === null ? null : mb_substr((string) $titleValue, 0, 255),
             'action' => $action,
             'changes' => json_encode((object) $changes),
+            'names' => $names === [] ? null : json_encode((object) $names),
             'user_id' => $user ? (string) $user->getAuthIdentifier() : null,
             'user_name' => $user ? ($user->name ?? $user->email ?? null) : null,
             'batch' => self::$batch[0] ?? null,
@@ -181,6 +198,7 @@ final class History
                     : ['id' => $row->user_id, 'name' => (string) $row->user_name],
                 'action' => $row->action,
                 'changes' => json_decode($row->changes) ?: (object) [],
+                'names' => isset($row->names) && $row->names !== null ? json_decode($row->names) : null,
                 'batch' => $row->batch,
                 'batch_size' => $row->batch_size === null ? null : (int) $row->batch_size,
                 'put_back' => $row->put_back === null ? null : (int) $row->put_back,

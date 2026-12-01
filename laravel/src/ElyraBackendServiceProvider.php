@@ -13,6 +13,7 @@ use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\CommentsController;
 use Elyra\Backend\Http\Controllers\HistoryController;
 use Elyra\Backend\Http\Controllers\NotificationController;
+use Elyra\Backend\Http\Controllers\PeopleController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
 use Elyra\Backend\Http\Controllers\ViewsController;
@@ -26,6 +27,7 @@ use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -199,6 +201,21 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
             Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
                 ->where('batch', '[A-Za-z0-9-]+');
+        });
+
+        /*
+         * The people a record may be assigned to (RFC 0096): `GET
+         * /elyra/people?search=` (20 at most) or `?ids[]=` (to name them),
+         * the users the `elyra.people` gate lets the user see (any, unless
+         * the app defines it). Inside `auth:sanctum`:
+         *
+         *     Route::elyraPeople();
+         */
+        Route::macro('elyraPeople', function () {
+            if (! Gate::has('elyra.people')) {
+                Gate::define('elyra.people', fn ($user, $person = null) => true);
+            }
+            Route::get('/elyra/people', fn (Request $request) => PeopleController::index($request));
         });
 
         /*
