@@ -9,6 +9,23 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.68.0] — 2026-12-01
+
+**People on a record.** A record has a person on it: `handler_id:user`
+is picked from the people the server lets the user see, shown by name and
+avatar, filtered by with *Assigned to me*, and the person assigned is told
+(RFC 0096). A record is sent to someone to approve: approved or declined
+by them with a reason, never by the one who asked, and asked again when
+it changes after (RFC 0097). The history names the people and keeps each
+step. Over Laravel; `make:resource` writes both.
+
+**Upgrading:** an app on 0.67.0 that keeps history (`ElyraHistory`) runs
+`php artisan migrate` once: the history's lines keep the people's names
+now (`names`), and a migration adds the column to a table made by
+0.67.0's. Everything else is opted into: `use ElyraAssignments;` with
+`$assignees` and `Route::elyraPeople()`, and `use ElyraApprovals;` with
+`ElyraBackend::approvals()` and `Route::elyraApprovals([...])`.
+
 ### Added
 
 - **Approvals** (`@elyra/ui`, `rata make:resource`, the Laravel package,
@@ -5687,7 +5704,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...v0.65.0
