@@ -1,6 +1,6 @@
 # RFC 0100 — Approve from where you are: the inbox and many at once
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -103,6 +103,18 @@ This RFC lets them approve where they are:
    assignment does for many; each record still has its history line.
 5. **"Every match" (RFC 0077)?** *Recommendation:* yes, in calls of 500,
    as setting a value for every match does; the bar says how many.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Decline many at once,** with one reason for all.
+2. **Decide the rest** and say how many were skipped, and why.
+3. **Ask before approving more than one;** one from the inbox is a single
+   press.
+4. **One notice per person who asked, per call;** each record still has
+   its history line.
+5. **Every match,** in calls of 500.
 
 ## Not in this RFC
 
