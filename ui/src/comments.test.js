@@ -143,4 +143,41 @@ describe("Comments", () => {
     expect(screen.getByRole("alert").textContent).toBe("offline");
     expect(box.value).toBe("hello");
   });
+
+  it("shows what waits in the outbox, and reads again once it's sent", async () => {
+    const of = vi.fn(async () => [comment(2, { body: "second" }), comment(1, { body: "first" })]);
+    const offline = Object.assign(new Error("Saved — it will be sent"), { kind: "queued" });
+    const onpost = vi.fn(async () => {
+      throw offline;
+    });
+    const queued = [
+      { id: 31, method: "PATCH", path: "/api/invoices/1/comments/1", body: { body: "first, changed" }, status: "pending" },
+      { id: 32, method: "DELETE", path: "/api/invoices/1/comments/2", body: null, status: "pending" },
+      { id: 33, method: "POST", path: "/api/invoices/1/comments", body: { body: "@[Ada](7) written offline" }, status: "pending" },
+    ];
+    const { rerender } = render(Comments, { of, onpost, onedit: vi.fn(), ondelete: vi.fn(), me: "7", queued });
+    await settle();
+    // The edit's text, the delete hidden, the post below; none to change meanwhile.
+    expect(shown()).toEqual(["first, changed", "@Ada written offline"]);
+    expect(screen.getAllByText("Waiting to be sent")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+
+    // Posted offline: saved, not put back in the box, no error.
+    await userEvent.type(screen.getByRole("textbox", { name: "Write a comment…" }), "another");
+    await userEvent.click(screen.getByRole("button", { name: "Post" }));
+    await settle();
+    expect(screen.getByRole("textbox", { name: "Write a comment…" }).value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Sent: gone from the outbox, the newest page read again.
+    of.mockClear();
+    await rerender({ queued: [] });
+    await settle();
+    expect(of).toHaveBeenCalledWith(null);
+
+    // Refused once back: its reason, in place of waiting.
+    await rerender({ queued: [{ ...queued[2], id: 34, status: "failed", error: "The invoice is gone." }] });
+    await settle();
+    expect(screen.getByText("The invoice is gone.")).toBeTruthy();
+  });
 });

@@ -11,6 +11,18 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Comments everywhere** (`elyra-db`, `@elyra/ui`, `rata`, the Laravel
+  package, RFC 0093). A comment keeps its record's title
+  (`comments::title_of`), and `comments::activity` and
+  `comments::authors` read them across records; `<Activity comments>`
+  shows them among the lines, with *Commented* in its filter, and `rata
+  make:activity` writes `activity_comments` when a model has comments.
+  Over Laravel, `Route::elyraActivity()` answers
+  `/elyra/activity/comments`. The generated comment writes over a
+  backend wait in the outbox offline, and `<Comments queued>` shows them
+  until they're sent. `make:resource --history --comments` gives the
+  detail view one *Activity* card with a tab each.
+
 - **Comments on a record** (`elyra-db`, `@elyra/ui`, `rata
   make:resource`, the Laravel package, RFC 0092). The conversation beside
   a record's history: `#[model(comments)]` and `elyra::db::comments`

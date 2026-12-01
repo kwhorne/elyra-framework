@@ -45,6 +45,14 @@ mentioned, and a comment posted elsewhere shows at once.
   a delete asks first. Others' have none.
 - **Sending:** a comment shows as *Sending…* until `onpost` answers; if
   it fails, its text is back in the box and the error is said.
+- **Offline** ([RFC 0093](../proposals/0093-comments-everywhere.md)):
+  over Laravel, a write the network didn't take answers kind `queued`
+  and waits in the outbox. `queued` is the outbox's writes for these
+  comments (`$outbox` from `@elyra/runtime`, filtered by their path): a
+  post shows as *Waiting to be sent*, an edit its new text, a delete
+  hides the comment, and none of them can be changed meanwhile. When one
+  is sent, the newest page is read again; one the server refused says
+  why, and the outbox drawer retries or drops it.
 - **Live:** `channel` (the record's private channel, `invoices.12`) hears
   `ElyraComment` events from `Route::elyraComments()`: a comment posted,
   changed or deleted on the web or another desktop. Locally, `watch` the
@@ -73,6 +81,7 @@ mentioned, and a comment posted elsewhere shows at once.
 | `me` | `string \| number \| null` | — | The signed-in user's id: their comments have *Edit* and *Delete*. `null` in an app without sign-in: the app's own comments are. |
 | `channel` | `string` | — | The record's private channel, to hear comments posted elsewhere. |
 | `watch` | `unknown` | — | Reads the newest page again whenever it changes. |
+| `queued` | `OutboxItem[]` | `[]` | The outbox's writes for these comments, saved offline: `POST …/comments`, `PATCH` and `DELETE …/comments/{id}`. |
 | `pageSize` | `number` | `25` | A page's size: a page as long as this has more before it. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |

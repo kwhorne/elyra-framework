@@ -46,7 +46,9 @@ struct Post {
   `put_back_batch`, RFC 0091); don't copy old values back by hand.
 - `comments` in `#[model(..)]` and `elyra::db::comments` (`post`, `list`,
   `edit`, `delete`, RFC 0092) keep a record's comments, by the command's
-  user, `@[name](id)` for a mention. Don't add a `notes` table.
+  user, `@[name](id)` for a mention, with the record's title
+  (`comments::title_of`); `comments::activity` reads them across records
+  (RFC 0093). Don't add a `notes` table.
 - Relations: `has_many`, `has_one`, `belongs_to`, `belongs_to_many` on the
   struct (lazy accessor + `load_<name>` for a batch) or on a field
   (`with_<field>` hydrates). Avoid N+1: load in batches.
