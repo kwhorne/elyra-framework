@@ -665,6 +665,47 @@ class CaseFile extends Model
 `rata make:inbox --backend /api/elyra/inbox` writes the commands and the
 page, and prints this.
 
+## Teams
+
+A record given to a team, and taken by one of it
+([RFC 0102](proposals/0102-teams.md)):
+
+```php
+// A service provider's boot: the app's own teams…
+ElyraBackend::teams(Team::class, of: fn (User $user) => $user->teams, members: fn (Team $team) => $team->users);
+// …or, with no model, the package's `elyra_teams` (then `php artisan migrate`).
+ElyraBackend::teams();
+
+class CaseFile extends Model
+{
+    use ElyraAssignments;
+    protected $assignees = ['handler_id'];
+    protected $teamFields = ['queue_id'];
+}
+
+// routes/api.php, inside auth:sanctum
+Route::elyraTeams(['cases' => CaseFile::class]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/teams` | `?search=` (20 at most), `?ids[]=` to name them, `?mine=1` the user's own: the teams the `elyra.teams` gate lets the user see |
+| `POST /cases/{id}/take` | its person field set to the user, who's in its team, when nobody has it; 409 when someone took it meanwhile |
+
+- **Who may take it:** one of its team, through the policy's `take` when
+  it has one (a queue's people often may take what they may not
+  otherwise change), else its `update`.
+- **Not told:** a team isn't told of each record; the inbox's *For my
+  teams* (`team`, records of the user's teams that nobody has taken) and
+  its count are where a team's work shows.
+- **In the history** a team field's change names the team, as a person
+  field's names the person.
+- **A team as an approval step:** `approvalSteps()` returns a team; any
+  one of it decides the step, not the one who asked; the row keeps who
+  did (`decided_by`), and the inbox and *Waiting for me* show it to each
+  of the team. Upgrading from 0.69: `php artisan migrate` adds the
+  column.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

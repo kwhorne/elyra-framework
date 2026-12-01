@@ -565,7 +565,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: an approval in steps, one after another and by the model's rule,
   a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), done for v0.70.0).
   Next: teams, a record given to a group and taken by one of them, the
-  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), accepted).
+  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), done for v0.70.0).
   Next: acting from the notification, *Approve* in the OS's notice, the
   app's own actions by the notice's kind ([RFC 0103](proposals/0103-act-from-the-notification.md), done for v0.70.0).
   Next: *Done* and *Snooze* in a reminder's notice, locally and over

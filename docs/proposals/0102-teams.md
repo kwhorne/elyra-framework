@@ -1,6 +1,6 @@
 # RFC 0102 — Teams: a record given to a group, and taken by one of them
 
-**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0101](0101-approval-in-steps.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0101](0101-approval-in-steps.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -134,6 +134,47 @@ Accepted 2026-12-01, with the open questions' recommendations:
    person field, through the `update` policy.
 5. **A team's approval step** is decided by any one member, not the one
    who asked.
+
+## As built
+
+As designed, with these differences:
+
+- **The resolver** is `ElyraBackend::teams(Team::class, of:, members:)`:
+  the model as well, to find and search the teams; without one, the
+  package's `Team` (`elyra_teams`, `elyra_team_user`, its migration).
+- **`GET /elyra/teams?mine=1`** answers the user's own teams too.
+- **Who may take it** is the policy's `take` when it has one, else its
+  `update`: a queue's people often may only see the records otherwise.
+- **The history's names** hold a team's next to the people's, by key; a
+  person's name wins a key both share.
+- **The inbox's section is `team`**, each item with its `team` (`{ id,
+  name }`); `<Inbox>` shows *For my teams* only when the server answers
+  it, and *Take it* through `ontake(item)`.
+- **A team step's row** has `asked_of` `team:<key>` and the team's name,
+  so `<Approval>` and the badge say *Waiting for Finance* as they are;
+  `decided_by` (and its name) is a new column, added by
+  `2026_12_06_000000_add_decided_by_to_elyra_approvals_table` for a table
+  made before it. A team's step isn't told to each of it.
+- **The rule for a team field** is `string|max:100`: the app's teams are
+  its own table.
+- **`make:resource`** writes `{p}_teams`, `{p}_team` and, with a person
+  field too, `{p}_take`, which dispatches the record's update so the
+  lists and the detail view follow; `make:inbox` takes through each
+  model's `{p}_take`.
+- **The words** are the `team` group (`team`, `noTeam`, `takeIt`,
+  `taking`) and the inbox's `team`, `nothingForTeams`, `takeIt`, in
+  English and Norwegian.
+- **Tested** against the test app the Laravel CI job builds (the
+  package's teams: Support is Bob and Cy, Finance is Cy; a customer's
+  `queue_id`; over 100 000 of credit, Finance as a step):
+  `framework/tests/laravel_teams.rs` is a step of its own (the teams by
+  name and the user's own, the queue in the team's inboxes and not
+  another's, the history naming the team, taken by one of it and not by
+  someone outside it nor after someone else, Finance's step decided by
+  Cy and not by Bob, `decided_by`); the upgrade migration by dropping the
+  columns and migrating again; the components' tests; and
+  `make:resource --backend --generate ... queue_id:team?` and `make:inbox`
+  in the smoke.
 
 ## Not in this RFC
 

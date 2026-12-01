@@ -56,6 +56,21 @@ final class ElyraBackend
     }
 
     /**
+     * Teams (RFC 0102): the app's own, `teams(Team::class, of: fn ($user)
+     * => $user->teams, members: fn ($team) => $team->users)`; or, with no
+     * model, the package's `elyra_teams` (its migration, for `php artisan
+     * migrate`). With `$teamFields` on the models and
+     * `Route::elyraTeams([...])` in routes/api.php.
+     */
+    public static function teams(?string $model = null, ?\Closure $of = null, ?\Closure $members = null): void
+    {
+        if ($model === null) {
+            app('migrator')->path(__DIR__.'/../database/migrations/teams');
+        }
+        \Elyra\Backend\Teams\Teams::use($model, $of, $members);
+    }
+
+    /**
      * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
      * migration, for `php artisan migrate`, and `elyra:reminders` in the
      * schedule every minute (`php artisan schedule:work`, or the server's

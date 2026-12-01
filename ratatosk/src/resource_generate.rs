@@ -16,6 +16,7 @@
 //! | `json` | `serde_json::Value` (`cast = "json"`) | `json` (`JSONB` on Postgres) | — |
 //! | `references:Team` | `i64` + `belongs_to(Team)` | `foreign_id` | `integer\|exists:teams,id` |
 //! | `user` (with `--backend`) | `String`, a user's id | Laravel's | `exists:users,id` |
+//! | `team` (with `--backend`) | `String`, a team's key | Laravel's | `string\|max:100` |
 //!
 //! Modifiers: `unique`, `index`; `?` makes the field nullable; `=value` a
 //! default. Nothing is inferred from a field's *name*.
@@ -84,10 +85,11 @@ fn parse_field(
         "references" => (Kind::Int, "i64", Format::Reference),
         "file" => (Kind::Text, "String", Format::File),
         "user" => (Kind::Text, "String", Format::Person),
+        "team" => (Kind::Text, "String", Format::Team),
         other => {
             return Err(bad(&format!(
                 "unknown type `{other}` — expected string, text, email, integer, bigint, float, \
-                 bool, date, json, file, user or references:<Model>"
+                 bool, date, json, file, user, team or references:<Model>"
             )))
         }
     };
@@ -95,6 +97,11 @@ fn parse_field(
     if format == Format::Person && !name.ends_with("_id") {
         return Err(bad(
             "a person is named `<name>_id`, e.g. `handler_id:user` (RFC 0096)",
+        ));
+    }
+    if format == Format::Team && !name.ends_with("_id") {
+        return Err(bad(
+            "a team is named `<name>_id`, e.g. `queue_id:team` (RFC 0102)",
         ));
     }
     let mut references = None;
@@ -140,7 +147,8 @@ fn parse_field(
     }
     if let Some(value) = &default {
         let ok = match (kind, format) {
-            (_, Format::Reference | Format::File | Format::Person) | (Kind::Other, _) => false,
+            (_, Format::Reference | Format::File | Format::Person | Format::Team)
+            | (Kind::Other, _) => false,
             (Kind::Bool, _) => matches!(value.as_str(), "true" | "false"),
             (Kind::Int, _) => value.parse::<i64>().is_ok(),
             (Kind::Float, _) => value.parse::<f64>().is_ok(),
@@ -551,6 +559,8 @@ mod tests {
             ("team_id:references", "names its model"),
             ("team_id:references:Team", "no model Team"),
             ("handler:user", "`<name>_id`"),
+            ("queue:team", "`<name>_id`"),
+            ("queue_id:team=1", "isn't a default"),
             ("handler_id:user=7", "isn't a default"),
         ] {
             let err = field(spec).unwrap_err();

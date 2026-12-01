@@ -6,8 +6,9 @@
   and since when. A reminder has *Done* and *Snooze*: `ondone(item)`,
   `onsnooze(item, at)`; an item waiting for approval has *Approve* and
   *Decline…* (RFC 0100): `onapprove(item)`, `ondecline(item, reason)`.
-  After any of them it reads again and calls `onchange()` (the
-  navigation's count's `refresh`). `models` names a model's record
+  An item given to a team of the user's (RFC 0102, *For my teams*) has
+  *Take it*: `ontake(item)`. After any of them it reads again and calls
+  `onchange()` (the navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
 -->
 <script>
@@ -25,6 +26,7 @@
     onsnooze = undefined,
     onapprove = undefined,
     ondecline = undefined,
+    ontake = undefined,
     onchange = undefined,
     models = {},
     watch = undefined,
@@ -68,6 +70,7 @@
   const SECTIONS = [
     ["waiting", "nothingWaiting"],
     ["assigned", "nothingAssigned"],
+    ["team", "nothingForTeams"],
     ["reminders", "nothingDue"],
   ];
   const SNOOZE = [
@@ -78,6 +81,8 @@
   const itemsOf = (name) => inbox?.[name] ?? [];
   const countOf = (name) => inbox?.counts?.[name] ?? itemsOf(name).length;
   const empty = $derived(inbox !== null && SECTIONS.every(([name]) => countOf(name) === 0));
+  // A section the server answers: an app without teams has no `team`.
+  const shown = $derived(SECTIONS.filter(([name]) => name !== "team" || inbox?.team !== undefined));
 
   async function act(write) {
     failed = null;
@@ -107,7 +112,7 @@
   {:else if empty}
     <p class="none">{words.allClear}</p>
   {:else if inbox}
-    {#each SECTIONS as [name, none] (name)}
+    {#each shown as [name, none] (name)}
       {@const items = itemsOf(name)}
       <section class="part" aria-labelledby="elyra-inbox-{name}">
         <h3 id="elyra-inbox-{name}">{words[name]} <span class="count">{countOf(name)}</span></h3>
@@ -121,6 +126,7 @@
                   <p class="title">
                     <span class="kind">{kindOf(item)}</span>
                     <a href={href(item.url)}>{item.title}</a>
+                    {#if item.team}<span class="kind">· {item.team.name}</span>{/if}
                     {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
                   </p>
                   {#if item.reminder?.note}<p class="note">{item.reminder.note}</p>{/if}
@@ -135,6 +141,7 @@
                   {#if onapprove}<Button size="sm" variant="primary" onclick={() => act(() => onapprove(item))}>{approvalWords.approve}</Button>{/if}
                   {#if ondecline}<Button size="sm" variant="ghost" onclick={() => ((declining = keyOf(name, item)), (reason = ""))}>{approvalWords.decline}</Button>{/if}
                 {/if}
+                {#if name === "team" && ontake}<Button size="sm" variant="primary" onclick={() => act(() => ontake(item))}>{words.takeIt}</Button>{/if}
                 {#if item.reminder && ondone}<Button size="sm" variant="ghost" onclick={() => act(() => ondone(item))}>{words.done}</Button>{/if}
                 {#if item.reminder && onsnooze}
                   <Dropdown label={words.snooze} size="sm" variant="ghost">

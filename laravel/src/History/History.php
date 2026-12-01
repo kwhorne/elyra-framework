@@ -100,6 +100,14 @@ final class History
             }
         }
         $names = Assignments::names($people);
+        // A team field's ids, named too (RFC 0102); a person's name wins a shared id.
+        $teams = [];
+        foreach (Assignments::assigns($model) && method_exists($model, 'teamFields') ? $model->teamFields() : [] as $field) {
+            if (isset($changes[$field])) {
+                array_push($teams, ...array_filter($changes[$field], fn ($id) => $id !== null));
+            }
+        }
+        $names += $teams === [] ? [] : \Elyra\Backend\Teams\Teams::names($teams);
         $user = auth()->user();
         $title = method_exists($model, 'historyTitle') ? $model->historyTitle() : null;
         $titleValue = $title === null ? null : self::plain($model->getAttribute($title));

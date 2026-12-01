@@ -37,6 +37,9 @@ return new class extends Migration
             $table->unsignedSmallInteger('step')->default(1);
             $table->unsignedSmallInteger('steps')->default(1);
             $table->json('people')->nullable();
+            // Who decided it: the person asked, or one of the team asked (RFC 0102).
+            $table->string('decided_by', 100)->nullable();
+            $table->string('decided_by_name')->nullable();
             $table->index(['model', 'record']);
             $table->index(['asked_of', 'state']);
         });

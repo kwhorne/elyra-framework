@@ -222,6 +222,12 @@ export const WORDS = {
     watchHint: "Be told when it changes or is commented on",
     stopHint: "Stop being told",
   },
+  team: {
+    team: "Team",
+    noTeam: "No team",
+    takeIt: "Take it",
+    taking: "Taking it",
+  },
   inbox: {
     inbox: "For me",
     waiting: "Waiting for my approval",
@@ -238,6 +244,9 @@ export const WORDS = {
     tomorrowMorning: "Tomorrow morning",
     nextMonday: "Next Monday",
     loading: "Loading your work",
+    team: "For my teams",
+    nothingForTeams: "Nothing waits for your teams",
+    takeIt: "Take it",
   },
   approval: {
     approval: "Approval",
