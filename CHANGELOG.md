@@ -9,6 +9,22 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.69.0] — 2026-12-01
+
+**What waits for me.** A list filters by its records' approvals, with
+*Waiting for me* beside *Assigned to me* and each row's state as a badge
+(RFC 0098). One inbox gathers the user's open work across the app: what
+waits for their approval, what's assigned to them, their reminders that
+are due, with a count in the navigation (RFC 0099). And they approve
+where they are: in the inbox, or many at once from the list, by the same
+rules as one (RFC 0100). Over Laravel; `make:resource` and `make:inbox`
+write it.
+
+**Upgrading:** nothing to migrate. Code that builds a `Page` with a
+struct literal adds `approvals: None` (below); everything else is opted
+into: `'approval' => 'approval'` in a list's `elyraList` filters,
+`Route::elyraInbox([...])` and `rata make:inbox`.
+
 ### Added
 
 - **Approving from where you are** (`@elyra/ui`, `rata make:resource`,
@@ -5751,7 +5767,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0
