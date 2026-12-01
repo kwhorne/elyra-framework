@@ -1,6 +1,6 @@
 # RFC 0101 — An approval in steps: one after another, and by rule
 
-**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md), [RFC 0099](0099-for-me.md) and [RFC 0100](0100-approve-from-where-you-are.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md), [RFC 0099](0099-for-me.md) and [RFC 0100](0100-approve-from-where-you-are.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -136,6 +136,42 @@ Accepted 2026-12-01, with the open questions' recommendations:
    assignees, later.
 5. **Approving many (RFC 0100)** decides each record's current step, if
    it's the user's.
+
+## As built
+
+As designed, with these differences:
+
+- **The steps' people are on each row** (`people`, `{ id, name }` in
+  order), with `step`, `steps` and `chain` (the first step's id); the
+  answer's `done` is the steps approved before the current one, `{ id,
+  name, at }`. A row from before the columns is a request of one step.
+- **`approvalSteps()`** returns users or ids; one that is the asker, one
+  already picked or one that doesn't exist is left out.
+- **The history:** `asked` names everyone in the request; each step's
+  `approved` (and a `declined`) has `step` (`1/2`); the next step being
+  asked isn't a line of its own.
+- **The one who asked** is told of each step's yes ("…, now waiting for
+  Linus") when it's decided alone; approving many (RFC 0100) tells them
+  once per call, as before.
+- **`<Approval>`'s form** keeps the picked people above the picker
+  (*Then…* adds the one picked, × takes one out); `onask(person, note,
+  then)`. `{p}_ask_approval` takes `then: Vec<String>` and sends
+  `people`.
+- **The words** are the `approval` group's `stepOf`, `waitingForStep`,
+  `then` and `removeStep`, and the notice's `:name approved :one :title,
+  now waiting for :next`.
+- **Upgrading:** `2026_12_05_000000_add_steps_to_elyra_approvals_table`
+  adds the columns to a table made by 0.69's migration; the table's own
+  migration has them since.
+- **Tested** against the test app the Laravel CI job builds, with a third
+  user (Cy) and a customer's rule (over 10 000 of credit, Cy after):
+  `framework/tests/laravel_approvals.rs` (two steps by the rule, the next
+  asked and told, *Waiting for me* following the step, approved at the
+  last, a change after the yes and part way starting again, a decline at
+  step 2, the people picked in order, the asker refused among them); the
+  upgrade migration by dropping the columns and migrating again; the
+  steps, the form and the badge in the component's tests; and
+  `make:resource --backend --approval` in the smoke.
 
 ## Not in this RFC
 

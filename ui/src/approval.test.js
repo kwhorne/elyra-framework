@@ -136,3 +136,40 @@ describe("ApproveMany (RFC 0100)", () => {
     expect(ondecline).toHaveBeenCalledWith([1, 2], "Duplicates");
   });
 });
+
+describe("Approval in steps (RFC 0101)", () => {
+  const linus = { id: "11", name: "Linus" };
+  it("shows the steps approved before and the one that waits", async () => {
+    const approval = { ...waiting, asked_of: linus, step: 2, steps: 2, people: [grace, linus], done: [{ id: "9", name: "Grace", at: now - 30 }] };
+    render(Approval, { of: async () => ({ approval, can: {} }) });
+    await settle();
+    const text = document.querySelector(".elyra-approval").textContent;
+    expect(text).toContain("Waiting for Linus");
+    expect(text).toContain("Approved by Grace");
+    expect(text).toContain("Step 2 of 2");
+  });
+
+  it("asks several, in order: one, then the next", async () => {
+    const user = userEvent.setup();
+    const onask = vi.fn(async () => ({ approval: null, can: { ask: true } }));
+    const people = async (search) => [grace, linus].filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
+    render(Approval, { of: async () => ({ approval: null, can: { ask: true } }), onask, people });
+    await settle();
+    await user.click(screen.getByRole("button", { name: "Ask for approval…" }));
+    const box = () => screen.getByRole("combobox", { name: "Who approves" });
+    await user.type(box(), "gr");
+    await user.click(await screen.findByRole("option", { name: "Grace" }));
+    await user.click(screen.getByRole("button", { name: "Then…" }));
+    expect(screen.getByRole("button", { name: "Remove Grace" })).toBeTruthy();
+    await user.type(box(), "li");
+    await user.click(await screen.findByRole("option", { name: "Linus" }));
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await settle();
+    expect(onask).toHaveBeenCalledWith("9", "", ["11"]);
+  });
+
+  it("the badge says the step", () => {
+    const { container } = render(ApprovalBadge, { approval: { state: "waiting", asked_of: "11", asked_of_name: "Linus", step: 2, steps: 2 } });
+    expect(container.textContent.trim()).toBe("Waiting for Linus (2/2)");
+  });
+});

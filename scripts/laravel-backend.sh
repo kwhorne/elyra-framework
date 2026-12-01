@@ -247,6 +247,12 @@ class Customer extends Model
     // RFC 0092: the conversation beside it.
     use \Elyra\Backend\Concerns\ElyraComments;
     // RFC 0097: approved by someone else; a change to its credit asks again.
+    // RFC 0101: over 10 000 of credit, Cy (finance) approves it too, after.
+    public function approvalSteps(): array
+    {
+        return $this->credit > 10000 ? [\App\Models\User::where('email', 'cy@example.com')->first()] : [];
+    }
+
     use \Elyra\Backend\Concerns\ElyraApprovals;
     protected $approvalFields = ['credit'];
     // RFC 0095: a user's reminders on it.
@@ -662,6 +668,8 @@ App\Models\User::factory()->create(["name" => "Ada", "email" => "ada@example.com
     ->givePermissionTo(["customers.view", "customers.create", "customers.update", "customers.delete", "elyra.views.share"]);
 App\Models\User::factory()->create(["name" => "Bob", "email" => "bob@example.com", "password" => "secret"])
     ->givePermissionTo("customers.view");
+App\Models\User::factory()->create(["name" => "Cy", "email" => "cy@example.com", "password" => "secret"])
+    ->givePermissionTo("customers.view");
 ' >/dev/null
 # RFC 0024: a release to offer, 2.0.0 for every platform, as
 # `php artisan elyra:release` puts it on the disk.
@@ -673,4 +681,4 @@ for platform in macos-aarch64 macos-x86_64 windows-x86_64 linux-x86_64; do
 done
 rm release.zip
 
-echo "laravel-backend: ready in $dir (ada@example.com / secret, bob@example.com / secret)"
+echo "laravel-backend: ready in $dir (ada@example.com / secret, bob@example.com / secret, cy@example.com / secret)"

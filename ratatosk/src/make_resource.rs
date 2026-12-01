@@ -3835,7 +3835,8 @@ pub struct Customer {
         let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
         for command in [
             "pub async fn customers_approval(ctx: Ctx, id: i64)",
-            "pub async fn customers_ask_approval(ctx: Ctx, id: i64, person: String, note: String)",
+            "pub async fn customers_ask_approval(ctx: Ctx, id: i64, person: String, note: String, then: Vec<String>)",
+            ".body(&serde_json::json!({ \"people\": people, \"note\": note }))",
             "pub async fn customers_approve(ctx: Ctx, id: i64)",
             "pub async fn customers_decline(ctx: Ctx, id: i64, reason: String)",
             "pub async fn customers_withdraw_approval(ctx: Ctx, id: i64)",
@@ -3863,7 +3864,7 @@ pub struct Customer {
             "{show}"
         );
         assert!(
-            show.contains("onask={(person, note) => api.customers_ask_approval(id, person, note)}"),
+            show.contains("onask={(person, note, then) => api.customers_ask_approval(id, person, note, then)}"),
             "{show}"
         );
         assert!(

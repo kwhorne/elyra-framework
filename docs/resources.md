@@ -384,7 +384,9 @@ rata make:resource Invoice --backend /api/invoices --generate number:string tota
   `{plural}_withdraw_approval(id)`, with `{plural}_people(search)` for who
   may be asked.
 - The detail view has an *Approval* card: [`<Approval>`](ui/approval.md),
-  its buttons the server's.
+  its buttons the server's; it asks one person or several in order
+  (`{plural}_ask_approval(id, person, note, then)`,
+  [RFC 0101](proposals/0101-approval-in-steps.md)).
 - `{plural}_notices(actions)` puts *Approve* on its approval notices in
   the OS ([RFC 0103](proposals/0103-act-from-the-notification.md));
   rata prints the line for the `App`.

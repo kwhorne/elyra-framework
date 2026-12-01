@@ -47,7 +47,8 @@ pub struct Group {
 }
 
 /// A row's current approval on a list's page (RFC 0098): its state
-/// (`waiting`, `approved` or `declined`) and who it's asked of.
+/// (`waiting`, `approved` or `declined`), who it's asked of, and its step
+/// (RFC 0101).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -56,6 +57,13 @@ pub struct RowApproval {
     pub asked_of: String,
     #[cfg_attr(feature = "serde", serde(default))]
     pub asked_of_name: Option<String>,
+    /// In steps (RFC 0101): which one waits or was decided, of how many.
+    /// `None` from a server before them: one step.
+    /// `i32`: a step's number is never wide, in the bindings either.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub step: Option<i32>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub steps: Option<i32>,
 }
 
 impl<M> Page<M> {
@@ -218,14 +226,20 @@ mod tests {
                 state: "waiting".into(),
                 asked_of: "7".into(),
                 asked_of_name: Some("Grace".into()),
+                step: None,
+                steps: None,
             }
         );
         assert!(!approvals.contains_key("2"));
         let resource: Page<i32> = serde_json::from_str(
-            r#"{"data":[1],"meta":{"total":1,"per_page":25,"current_page":1,"last_page":1,"approvals":{"1":{"state":"approved","asked_of":"7"}}}}"#,
+            r#"{"data":[1],"meta":{"total":1,"per_page":25,"current_page":1,"last_page":1,"approvals":{"1":{"state":"approved","asked_of":"7","step":2,"steps":2}}}}"#,
         )
         .unwrap();
-        assert_eq!(resource.approvals.unwrap()["1"].state, "approved");
+        let one = &resource.approvals.unwrap()["1"];
+        assert_eq!(
+            (one.state.as_str(), one.step, one.steps),
+            ("approved", Some(2), Some(2))
+        );
         let none: Page<i32> = serde_json::from_str(
             r#"{"data":[],"total":0,"per_page":25,"current_page":1,"last_page":1}"#,
         )

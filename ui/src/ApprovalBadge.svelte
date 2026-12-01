@@ -1,6 +1,7 @@
 <!--
   A row's approval, small enough for a cell (RFC 0098): *Waiting for
-  Grace*, *Approved*, *Declined*; nothing for a row never asked.
+  Grace*, *Approved*, *Declined*; nothing for a row never asked. In steps
+  (RFC 0101): *Waiting for Linus (2/2)*.
   `approval` is `{ state, asked_of, asked_of_name }`, as a list's page
   gives each row's in `approvals`, or `<Approval>`'s current one.
 -->
@@ -19,7 +20,8 @@
 
 {#if variant}
   <Badge {variant} class="elyra-approval-badge {className}" {...rest}>
-    {#if approval.state === "waiting"}{name ? words.waitingFor(name) : words.waiting}
+    {#if approval.state === "waiting" && name && approval.steps > 1}{words.waitingForStep(name, approval.step, approval.steps)}
+    {:else if approval.state === "waiting"}{name ? words.waitingFor(name) : words.waiting}
     {:else if approval.state === "approved"}{words.approved}
     {:else}{words.declined}{/if}
   </Badge>

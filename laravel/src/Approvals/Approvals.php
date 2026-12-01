@@ -35,12 +35,25 @@ final class Approvals
         self::$resources[$class] = trim($resource, '/');
     }
 
-    /** The record's current approval, or null. */
+    /**
+     * The record's current approval, or null. In steps (RFC 0101), `done`
+     * is the steps before this one that were approved: `{ id, name, at }`.
+     */
     public static function current(Model $model): ?array
     {
         $row = self::of($model)->orderByDesc('id')->first();
+        if (! $row) {
+            return null;
+        }
+        $approval = self::shape($row);
+        $approval['done'] = $approval['steps'] > 1
+            ? self::of($model)->where('chain', $approval['chain'])->where('state', 'approved')
+                ->where('step', '<', $approval['step'])
+                ->orderBy('step')->get()
+                ->map(fn ($r) => ['id' => (string) $r->asked_of, 'name' => (string) $r->asked_of_name, 'at' => (int) $r->decided_at])->all()
+            : [];
 
-        return $row ? self::shape($row) : null;
+        return $approval;
     }
 
     /** The states a list filters by (RFC 0098): `mine` is waiting, asked of the user; `none` never asked or withdrawn. */
@@ -104,6 +117,8 @@ final class Approvals
                 'state' => $row->state,
                 'asked_of' => (string) $row->asked_of,
                 'asked_of_name' => $row->asked_of_name,
+                'step' => (int) ($row->step ?? 1),
+                'steps' => (int) ($row->steps ?? 1),
             ];
         }
 
@@ -128,40 +143,87 @@ final class Approvals
         ];
     }
 
-    /** `$user` asks `$personId` to approve `$model`, with `$note`; a waiting one is replaced. */
-    public static function ask(Model $model, $user, string $personId, ?string $note): array
+    /**
+     * `$user` asks `$people` (one id, or several in order) to approve
+     * `$model`, with `$note`; the model's `approvalSteps()` come after
+     * (RFC 0101), without the one who asked or anyone twice. The first is
+     * asked now, each next when the one before approves. A waiting one is
+     * replaced.
+     */
+    public static function ask(Model $model, $user, string|array $people, ?string $note): array
     {
         $me = (string) $user->getAuthIdentifier();
-        if ($personId === $me) {
+        $picked = array_values(array_unique(array_filter(array_map('strval', (array) $people), fn ($p) => $p !== '')));
+        if ($picked === []) {
+            throw ValidationException::withMessages(['person' => [__('Say who approves it.')]]);
+        }
+        if (in_array($me, $picked, true)) {
             throw ValidationException::withMessages(['person' => [__('Ask someone else to approve it.')]]);
         }
         $users = config('auth.providers.users.model', 'App\\Models\\User');
-        $person = $users::find($personId);
-        if (! $person) {
-            throw ValidationException::withMessages(['person' => [__('No such person.')]]);
+        $persons = [];
+        foreach ($picked as $id) {
+            $persons[$id] = $users::find($id) ?? throw ValidationException::withMessages(['person' => [__('No such person.')]]);
+        }
+        foreach (method_exists($model, 'approvalSteps') ? (array) $model->approvalSteps() : [] as $step) {
+            $id = is_object($step) ? (string) $step->getAuthIdentifier() : (string) $step;
+            if ($id === '' || $id === $me || isset($persons[$id])) {
+                continue;
+            }
+            if ($person = is_object($step) ? $step : $users::find($id)) {
+                $persons[$id] = $person;
+            }
         }
         $current = self::current($model);
         if (($current['state'] ?? null) === 'waiting') {
             self::of($model)->where('id', $current['id'])->update(['state' => 'withdrawn', 'decided_at' => time()]);
         }
         $note = trim((string) $note);
-        $id = DB::table(self::TABLE)->insertGetId([
-            'model' => $model->getTable(),
-            'record' => (string) $model->getKey(),
-            'asked_by' => $me,
-            'asked_by_name' => self::nameOf($user),
-            'asked_of' => $personId,
-            'asked_of_name' => self::nameOf($person),
-            'note' => $note === '' ? null : $note,
-            'state' => 'waiting',
-            'at' => time(),
-        ]);
-        History::note($model, 'asked', ['approver' => [null, $personId]] + ($note === '' ? [] : ['note' => [null, $note]]), [$personId => self::nameOf($person)]);
-        self::tellAsked($model, $person, __(':name asks you to approve :one :title', [
+        $chain = array_map(fn ($id, $p) => ['id' => (string) $id, 'name' => self::nameOf($p)], array_keys($persons), $persons);
+        $id = self::insertStep($model, ['id' => $me, 'name' => self::nameOf($user)], $chain, 1, $note === '' ? null : $note, null);
+        $first = reset($persons);
+        $firstId = (string) array_key_first($persons);
+        History::note(
+            $model,
+            'asked',
+            ['approver' => [null, $firstId]] + ($note === '' ? [] : ['note' => [null, $note]]),
+            array_column($chain, 'name', 'id'),
+        );
+        self::tellAsked($model, $first, __(':name asks you to approve :one :title', [
             'name' => self::nameOf($user), 'one' => self::word($model), 'title' => self::titleOf($model),
         ]), $note);
 
         return self::shape(DB::table(self::TABLE)->find($id));
+    }
+
+    /**
+     * Step `$step` of `$chain` (everyone, `{ id, name }`, in order) asked,
+     * for `$by`; the request's id is `$request`, or this row's for the
+     * first step. The row's id.
+     */
+    private static function insertStep(Model $model, array $by, array $chain, int $step, ?string $note, ?int $request): int
+    {
+        $person = $chain[$step - 1];
+        $id = DB::table(self::TABLE)->insertGetId([
+            'model' => $model->getTable(),
+            'record' => (string) $model->getKey(),
+            'asked_by' => $by['id'],
+            'asked_by_name' => $by['name'],
+            'asked_of' => $person['id'],
+            'asked_of_name' => $person['name'],
+            'note' => $note,
+            'state' => 'waiting',
+            'at' => time(),
+            'chain' => $request,
+            'step' => $step,
+            'steps' => count($chain),
+            'people' => json_encode($chain),
+        ]);
+        if ($request === null) {
+            DB::table(self::TABLE)->where('id', $id)->update(['chain' => $id]);
+        }
+
+        return $id;
     }
 
     /** `$user`, the person asked, approves or declines (`$reason`) the waiting approval. */
@@ -176,10 +238,20 @@ final class Approvals
             default => null,
         };
         $reason = self::reasonFor($approve, $reason);
-        self::apply($model, $current, $approve, $reason);
+        $next = self::apply($model, $current, $approve, $reason);
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         $asker = $users::find($current['asked_by']['id']);
-        if ($asker) {
+        if ($asker && $next !== null) {
+            // A step of several (RFC 0101): approved, and whom it waits for now.
+            self::send($asker, $model, new ApprovalDecided(
+                __(':name approved :one :title, now waiting for :next', [
+                    'name' => self::nameOf($user), 'one' => self::word($model), 'title' => self::titleOf($model), 'next' => $next['name'],
+                ]),
+                '',
+                self::urlOf($model),
+                ['model' => self::resourceOf($model), 'record' => (string) $model->getKey(), 'state' => 'waiting'],
+            ));
+        } elseif ($asker) {
             self::tellDecided($asker, $user, [$model], $approve, $reason);
         }
 
@@ -262,15 +334,33 @@ final class Approvals
         return $approve ? '' : $reason;
     }
 
-    /** The waiting approval `$current` decided, and its history line. */
-    private static function apply(Model $model, array $current, bool $approve, string $reason): void
+    /**
+     * The waiting approval `$current` decided, and its history line. An
+     * approval of a step before the last (RFC 0101) asks the next person,
+     * who's told: `{ id, name }` of them, or null when it's decided.
+     */
+    private static function apply(Model $model, array $current, bool $approve, string $reason): ?array
     {
         self::of($model)->where('id', $current['id'])->update([
             'state' => $approve ? 'approved' : 'declined',
             'reason' => $approve ? null : $reason,
             'decided_at' => time(),
         ]);
-        History::note($model, $approve ? 'approved' : 'declined', $approve ? [] : ['reason' => [null, $reason]], []);
+        $steps = $current['steps'] > 1 ? ['step' => [null, $current['step'].'/'.$current['steps']]] : [];
+        History::note($model, $approve ? 'approved' : 'declined', ($approve ? [] : ['reason' => [null, $reason]]) + $steps, []);
+        if (! $approve || $current['step'] >= $current['steps']) {
+            return null;
+        }
+        $next = $current['people'][$current['step']];
+        self::insertStep($model, $current['asked_by'], $current['people'], $current['step'] + 1, $current['note'], $current['chain']);
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        if ($person = $users::find($next['id'])) {
+            self::tellAsked($model, $person, __(':name asks you to approve :one :title', [
+                'name' => $current['asked_by']['name'], 'one' => self::word($model), 'title' => self::titleOf($model),
+            ]), (string) $current['note']);
+        }
+
+        return $next;
     }
 
     /** Tell `$asker` that `$user` decided `$records`: the one by its title, many by how many. */
@@ -308,11 +398,17 @@ final class Approvals
         History::note($model, 'withdrawn', [], []);
     }
 
-    /** After an update: an approved record changed in its approval fields is asked again. */
+    /**
+     * After an update: an approved record changed in its approval fields is
+     * asked again; in steps (RFC 0101), from the first, and one part way
+     * through (a step approved, a later one waiting) too.
+     */
     public static function changed(Model $model): void
     {
         $current = self::current($model);
-        if (($current['state'] ?? null) !== 'approved') {
+        $state = $current['state'] ?? null;
+        $partWay = $state === 'waiting' && $current['step'] > 1;
+        if ($state !== 'approved' && ! $partWay) {
             return;
         }
         $fields = method_exists($model, 'approvalFields') ? $model->approvalFields() : null;
@@ -323,20 +419,14 @@ final class Approvals
         if ($changed === []) {
             return;
         }
-        DB::table(self::TABLE)->insert([
-            'model' => $model->getTable(),
-            'record' => (string) $model->getKey(),
-            'asked_by' => $current['asked_by']['id'],
-            'asked_by_name' => $current['asked_by']['name'],
-            'asked_of' => $current['asked_of']['id'],
-            'asked_of_name' => $current['asked_of']['name'],
-            'note' => $current['note'],
-            'state' => 'waiting',
-            'at' => time(),
-        ]);
-        History::note($model, 'reopened', ['approver' => [null, $current['asked_of']['id']]], [$current['asked_of']['id'] => $current['asked_of']['name']]);
+        if ($partWay) {
+            self::of($model)->where('id', $current['id'])->update(['state' => 'withdrawn', 'decided_at' => time()]);
+        }
+        $first = $current['people'][0];
+        self::insertStep($model, $current['asked_by'], $current['people'], 1, $current['note'], null);
+        History::note($model, 'reopened', ['approver' => [null, $first['id']]], [$first['id'] => $first['name']]);
         $users = config('auth.providers.users.model', 'App\\Models\\User');
-        $person = $users::find($current['asked_of']['id']);
+        $person = $users::find($first['id']);
         if ($person && (string) $person->getAuthIdentifier() !== (string) auth()->id()) {
             self::tellAsked($model, $person, __(':one :title was changed after you approved it', [
                 'one' => ucfirst(self::word($model)), 'title' => self::titleOf($model),
@@ -409,6 +499,13 @@ final class Approvals
             'reason' => $row->reason,
             'at' => (int) $row->at,
             'decided_at' => $row->decided_at === null ? null : (int) $row->decided_at,
+            // In steps (RFC 0101); a row from before them is a request of one.
+            'chain' => (int) ($row->chain ?? $row->id),
+            'step' => (int) ($row->step ?? 1),
+            'steps' => (int) ($row->steps ?? 1),
+            'people' => isset($row->people) && $row->people !== null
+                ? json_decode($row->people, true)
+                : [['id' => (string) $row->asked_of, 'name' => (string) $row->asked_of_name]],
         ];
     }
 }

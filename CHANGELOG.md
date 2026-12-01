@@ -9,7 +9,21 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+**Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
+migrate` once: the approvals table gains the columns for steps.
+
 ### Added
+
+- **An approval in steps** (`@elyra/ui`, `rata make:resource`, the
+  Laravel package, RFC 0101). An approval asks the people the asker
+  picks, in order (`{ people }`), then the model's `approvalSteps()`, one
+  after another: the next is asked when the one before approves, the
+  record is approved when the last does, a decline ends it, and a change
+  after a yes or part way asks again from the first. `<Approval>` shows
+  the steps approved and *Step 2 of 2*, and asks several (*Then…*);
+  `<ApprovalBadge>` says *Waiting for Linus (2/2)*; `RowApproval` has
+  `step` and `steps`. `{p}_ask_approval` takes `then`. Tested against a
+  real Laravel app in CI.
 
 - **Acting from the notification** (`elyra`, `rata make:resource`,
   RFC 0103). `App::notification_actions(NotificationActions::new().on(kind,

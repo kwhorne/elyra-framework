@@ -369,7 +369,11 @@
       "skippedNotAsked": "sendt til en annen",
       "skippedOwn": "din egen forespørsel",
       "skippedMissing": "finnes ikke",
-      "skippedHidden": "ikke synlig for deg"
+      "skippedHidden": "ikke synlig for deg",
+      "stepOf": "Steg :step av :steps",
+      "waitingForStep": "Venter på :name (:step/:steps)",
+      "then": "Deretter …",
+      "removeStep": "Fjern :name"
     },
     "history": {
       "history": "Historikk",

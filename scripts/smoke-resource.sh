@@ -159,6 +159,8 @@ grep -qF '<ApprovalBadge approval={$list.value?.approvals?.[row.id] ?? null} />'
 grep -q "'approval' => 'approval'" out.txt || fail "no approval filter in the list hint (RFC 0098): $(cat out.txt)"
 grep -q 'pub approval: Option<Vec<String>>,' src/resources/invoice/commands.rs || fail "the invoices' query doesn't send the approval filter (RFC 0098)"
 grep -q 'pub async fn invoices_approve_many(' src/resources/invoice/commands.rs || fail "no invoices_approve_many command (RFC 0100)"
+grep -q 'let people: Vec<String> = std::iter::once(person).chain(then).collect();' src/resources/invoice/commands.rs || fail "the invoices' approval can't be asked in steps (RFC 0101)"
+grep -qF 'onask={(person, note, then) => api.invoices_ask_approval(id, person, note, then)}' app/src/resources/invoices/Show.svelte || fail "the invoice's Approval card doesn't ask in steps (RFC 0101)"
 grep -qF '<ApproveMany {ids} onapprove={(ids) => api.invoices_approve_many(ids)}' app/src/resources/invoices/Index.svelte || fail "the invoices can't be approved many at once (RFC 0100)"
 grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svelte || fail "the invoice's handler isn't a Person (RFC 0096)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"

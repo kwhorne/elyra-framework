@@ -4,7 +4,10 @@
   and the buttons the server says the user may press. `of()` reads `{
   approval, can }`, as `{p}_approval(id)` answers; `onask(person, note)`,
   `onapprove()`, `ondecline(reason)` and `onwithdraw()` write, and answer
-  the same. `people(search)` gives the picker its people.
+  the same. `people(search)` gives the picker its people. In steps
+  (RFC 0101) it shows the ones approved before and *Step 2 of 2*; its
+  form asks several in order (*Then…*): `onask(person, note, then)`, the
+  first and the rest.
 -->
 <script>
   import { useAppLocale, useWords } from "./internal/words.js";
@@ -34,6 +37,8 @@
   let form = $state(null);
   let person = $state(null);
   let personName = $state("");
+  /** The people picked before the one in the picker, in order (RFC 0101). */
+  let chosen = $state([]);
   let note = $state("");
   let reason = $state("");
 
@@ -66,6 +71,7 @@
       form = null;
       person = null;
       personName = "";
+      chosen = [];
       note = "";
       reason = "";
     } catch (error) {
@@ -78,6 +84,15 @@
   const approval = $derived(state?.approval?.state === "withdrawn" ? null : (state?.approval ?? null));
   const can = $derived(state?.can ?? {});
   const when = (s) => new Date(s * 1000).toLocaleString(appLocale(), { dateStyle: "medium", timeStyle: "short" });
+  /** The picker's person, kept, and the picker cleared for the next. */
+  function then() {
+    if (!person || chosen.some((p) => p.id === String(person))) return;
+    chosen = [...chosen, { id: String(person), name: personName }];
+    person = null;
+    personName = "";
+  }
+  /** Everyone picked, in order: the kept ones, then the picker's. */
+  const picked = $derived([...chosen.map((p) => p.id), ...(person && !chosen.some((p) => p.id === String(person)) ? [String(person)] : [])]);
 </script>
 
 <section class="elyra-approval {className}" aria-label={words.approval} {...rest}>
@@ -88,6 +103,12 @@
     {:else if approval.state === "declined"}{words.declinedBy(approval.asked_of.name)}{/if}
     {#if approval}<time datetime={new Date((approval.decided_at ?? approval.at) * 1000).toISOString()}>{when(approval.decided_at ?? approval.at)}</time>{/if}
   </p>
+  {#if approval?.steps > 1}
+    <ol class="steps">
+      {#each approval.done ?? [] as done (done.id)}<li class="done">{words.approvedBy(done.name)} <time datetime={new Date(done.at * 1000).toISOString()}>{when(done.at)}</time></li>{/each}
+      <li class="now">{words.stepOf(approval.step, approval.steps)}</li>
+    </ol>
+  {/if}
   {#if approval}
     <p class="by">{words.askedBy(approval.asked_by.name)}{#if approval.note}: <span class="note">{approval.note}</span>{/if}</p>
     {#if approval.state === "declined" && approval.reason}<p class="reason">{approval.reason}</p>{/if}
@@ -99,10 +120,16 @@
       <label><span>{words.person}</span>
         <Combobox bind:value={person} bind:label={personName} options={people} optionValue="id" optionLabel="name" aria-label={words.person} />
       </label>
+      {#if chosen.length}
+        <ol class="chosen">
+          {#each chosen as p (p.id)}<li>{p.name} <button type="button" aria-label={words.removeStep(p.name)} onclick={() => (chosen = chosen.filter((c) => c.id !== p.id))}>×</button></li>{/each}
+        </ol>
+      {/if}
+      <div><Button size="sm" variant="ghost" disabled={!person} onclick={then}>{words.then}</Button></div>
       <textarea bind:value={note} aria-label={words.note} placeholder={words.note} rows="2"></textarea>
       <div class="actions">
         <Button size="sm" variant="ghost" onclick={() => (form = null)}>{words.cancel}</Button>
-        <Button size="sm" disabled={!person || busy} onclick={() => act(() => onask(String(person), note.trim()))}>{words.send}</Button>
+        <Button size="sm" disabled={picked.length === 0 || busy} onclick={() => act(() => onask(picked[0], note.trim(), picked.slice(1)))}>{words.send}</Button>
       </div>
     </div>
   {:else if form === "decline"}
@@ -136,4 +163,8 @@
   .elyra-approval textarea { font: inherit; padding: 4px 8px; border: 1px solid var(--elyra-border); border-radius: 6px; background: var(--elyra-bg); color: var(--elyra-text); resize: vertical; }
   .elyra-approval .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .elyra-approval .failed { color: var(--elyra-danger); }
+  .elyra-approval .steps, .elyra-approval .chosen { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; font-size: 0.9em; }
+  .elyra-approval .steps .done { color: var(--elyra-success, var(--elyra-accent)); }
+  .elyra-approval .steps .now { color: var(--elyra-muted); }
+  .elyra-approval .chosen button { border: 0; background: none; color: var(--elyra-muted); cursor: pointer; font: inherit; }
 </style>
