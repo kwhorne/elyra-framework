@@ -192,6 +192,7 @@ pub(crate) fn model_from_fields(
         soft_deletes: false,
         history: false,
         comments: false,
+        watch: false,
         editable,
         columns,
         generated: true,

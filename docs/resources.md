@@ -310,6 +310,23 @@ rata make:resource Invoice --generate number:string status:string --history --co
   card is the signed-in user's (`$auth.user?.id`) and listens to the
   record's channel. rata prints the Laravel side.
 
+### Watching a record
+
+`--watch` (with `--backend`) lets a user watch a record
+([RFC 0094](proposals/0094-watching-a-record.md)):
+
+```sh
+rata make:resource Invoice --backend /api/invoices --generate number:string --history --comments --watch
+```
+
+- `{plural}_watching(id)` and `{plural}_watch(id, on)`, with the `view`
+  ability, answer `Watching { watching, count }`.
+- The detail view's header has [`<Watch>`](ui/watch.md), beside
+  `<Presence>`.
+- rata prints the Laravel side: `use ElyraWatchers;`,
+  `ElyraBackend::watchers()` and `Route::elyraWatchers()`. Locally there's
+  no one else to tell, so `--watch` goes with `--backend`.
+
 ### The app's activity
 
 `rata make:activity` gathers every resource that keeps its history into
