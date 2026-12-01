@@ -553,6 +553,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), done in v0.68.0).
   Next: *Waiting for me*, a list filtered by its approvals, and the state
   on each row ([RFC 0098](proposals/0098-waiting-for-me.md), done for v0.69.0).
+  Next: *For me*, one inbox across the app: waiting for my approval,
+  assigned to me, reminders due, with a count ([RFC 0099](proposals/0099-for-me.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
