@@ -45,6 +45,21 @@ class ApprovalsController
         return Approvals::state($record, $request->user());
     }
 
+    /**
+     * POST /{resource}/approvals/approve or /decline (`{ ids, reason }`,
+     * RFC 0100): each that waits for the user decided, the rest skipped.
+     */
+    public static function decideMany(Request $request, string $model, bool $approve): array
+    {
+        $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:'.Approvals::MAX_MANY],
+            'ids.*' => ['required'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return Approvals::decideMany($model, (array) $request->input('ids'), $request->user(), $approve, $request->input('reason'));
+    }
+
     /** DELETE /{resource}/{id}/approval: withdrawn by the one who asked. */
     public static function withdraw(Request $request, string $model, string $id): array
     {

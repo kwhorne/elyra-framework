@@ -145,7 +145,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   The user's inbox (`<Inbox>`, `rata make:inbox`, RFC 0099) is
   `Route::elyraInbox([...])`: waiting for their approval, assigned to
   them (a model's `scopeInbox` narrows it), their reminders due; don't
-  build a "my work" query per model.
+  build a "my work" query per model. Many approved or declined at once
+  (`<ApproveMany>`, RFC 0100) is `POST /{resource}/approvals/approve`
+  with `{ ids }`: the package's rules for each; don't loop over the
+  single route.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

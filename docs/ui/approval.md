@@ -84,6 +84,69 @@ a cell.
   with the words `waitingForMe`, `waiting`, `approved`, `declined` and
   `notAsked`.
 
+## Many at once
+
+With rows selected in a list, `<ApproveMany>` in the table's `bulk`
+snippet approves or declines them together
+([RFC 0100](../proposals/0100-approve-from-where-you-are.md)): the
+server decides the ones waiting for the user by the same rules as one,
+and skips the rest.
+
+<!-- example: approval/many -->
+```svelte
+<script>
+  import { ApprovalBadge, ApproveMany, Table } from "@elyra/ui";
+
+  const grace = { asked_of: "9", asked_of_name: "Grace Hopper" };
+  let approvals = $state({
+    2041: { state: "waiting", ...grace },
+    2042: { state: "waiting", ...grace },
+    2043: { state: "approved", ...grace },
+    2044: { state: "waiting", ...grace },
+  });
+  const rows = [
+    { id: 2041, number: "2041", customer: "Ada Lovelace" },
+    { id: 2042, number: "2042", customer: "Kristen Nygaard" },
+    { id: 2043, number: "2043", customer: "Ole-Johan Dahl" },
+    { id: 2044, number: "2044", customer: "Margaret Hamilton" },
+  ];
+  let selected = $state([]);
+
+  // In an app, the commands: `api.invoices_approve_many(ids)`, `api.invoices_decline_many(ids, reason)`.
+  const decide = (ids, state) => {
+    const decided = ids.filter((id) => approvals[id]?.state === "waiting");
+    for (const id of decided) approvals[id] = { ...approvals[id], state };
+    const skipped = ids.filter((id) => !decided.includes(id)).map((id) => ({ id, why: "not-waiting" }));
+    return { decided, skipped };
+  };
+  const onapprove = async (ids) => decide(ids, "approved");
+  const ondecline = async (ids) => decide(ids, "declined");
+</script>
+
+<Table {rows} bind:selected select label="Invoices" columns={["number", "customer", { key: "approval", label: "Approval" }]}>
+  {#snippet cell(row, col)}
+    {#if col.key === "approval"}<ApprovalBadge approval={approvals[row.id] ?? null} />{:else}{row[col.key]}{/if}
+  {/snippet}
+  {#snippet bulk(ids, clear)}
+    <ApproveMany {ids} {onapprove} {ondecline} {clear} />
+  {/snippet}
+</Table>
+```
+
+- ***Approve 12*** asks first when it's more than one; ***Decline 12…***
+  takes one reason for all.
+- **Sent in calls of 500,** so *Select all that match* (every match,
+  RFC 0077) works too.
+- **After,** a toast says how many were decided and why the rest were
+  skipped (*no longer waiting*, *asked of someone else*, *gone*, …), the
+  selection is cleared, and `ondone(result)` is called.
+- **The person who asked** is told once for many: "Grace approved 12
+  invoices".
+
+`make:resource --backend --approval` puts it in the list with
+`{p}_approve_many(ids)` and `{p}_decline_many(ids, reason)`
+([backend](../backend.md#many-at-once)).
+
 ## Accessibility
 
 - A `<section>` named "Approval"; each time a `<time>` with its
@@ -116,3 +179,17 @@ Other attributes go to the `<section>`.
 | `class` | `string` | `""` | |
 
 Other attributes go to the `<Badge>`'s `<span>`.
+
+### ApproveMany
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `ids` | `(string \| number)[]` | `[]` | The selected keys: the `bulk` snippet's first argument. |
+| `onapprove` | `(ids) => Promise<{ decided, skipped }>` | — | Approves them: `{p}_approve_many(ids)`. |
+| `ondecline` | `(ids, reason: string) => Promise<{ decided, skipped }>` | — | Declines them: `{p}_decline_many(ids, reason)`. |
+| `clear` | `() => void` | — | Empties the selection after: the `bulk` snippet's second argument. |
+| `ondone` | `(result: { decided, skipped }) => void` | — | Called after, with every call's answer together. |
+| `labels` | `object` | `{}` | Its words, translated. |
+| `class` | `string` | `""` | |
+
+Other attributes go to the `<span>`.

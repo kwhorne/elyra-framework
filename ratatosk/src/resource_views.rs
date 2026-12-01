@@ -522,14 +522,14 @@ pub(crate) fn render_index(
     label={{{title_js}}}
     onrowclick={{(row) => navigate(`/{p}/${{row.{pk}}}`)}}
     preview={{(row) => `/{p}/${{row.{pk}}}`}}
-{inline_props}    labels={{{{ search: {search_ph}, failed: {failed}, total: {total}, previous: {previous}, next: {next}, page: {page_label}, resize: {resize} }}}}
+{inline_props}{approval_select}    labels={{{{ search: {search_ph}, failed: {failed}, total: {total}, previous: {previous}, next: {next}, page: {page_label}, resize: {resize} }}}}
   >
     {{#snippet cell({cell_params})}}
 {cells}    {{/snippet}}
     {{#snippet empty()}}
       <Empty title={{query.search ? {no_match} : {empty}}} />
     {{/snippet}}
-    {{#snippet actions(row)}}
+{approval_bulk}    {{#snippet actions(row)}}
       {row_delete_open}<Button size="sm" variant="danger" confirm={{{confirm_delete}}} confirmLabel={{{delete_js}}} onclick={{() => remove(row)}}>{delete_m}</Button>{row_delete_close}
     {{/snippet}}
   </Table>
@@ -586,7 +586,16 @@ pub(crate) fn render_index(
             ),
             None => String::new(),
         },
-        approval_import = if approval { "ApprovalBadge, " } else { "" },
+        approval_import = if approval { "ApprovalBadge, ApproveMany, " } else { "" },
+        // Many approved or declined at once, the selected (RFC 0100).
+        approval_select = if approval { "    select\n" } else { "" },
+        approval_bulk = if approval {
+            format!(
+                "    {{#snippet bulk(ids, clear)}}\n      <ApproveMany {{ids}} onapprove={{(ids) => api.{p}_approve_many(ids)}} ondecline={{(ids, reason) => api.{p}_decline_many(ids, reason)}} {{clear}} />\n    {{/snippet}}\n"
+            )
+        } else {
+            String::new()
+        },
         waiting_script = if approval {
             "\n  // Waiting for me (RFC 0098): the list filtered by its approvals, waiting for the user.\n  \
              const waitingForMe = $derived(\n    Array.isArray(query.filters?.approval) &&\n      query.filters.approval.length === 1 &&\n      query.filters.approval[0] === \"mine\",\n  );\n  \

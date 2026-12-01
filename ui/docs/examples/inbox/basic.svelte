@@ -15,11 +15,17 @@
     const reminders = inbox.reminders.filter((r) => r.reminder.id !== item.reminder.id);
     inbox = { ...inbox, reminders, counts: { ...inbox.counts, reminders: reminders.length } };
   };
+  const decided = (item) => {
+    const waiting = inbox.waiting.filter((w) => w.record !== item.record);
+    inbox = { ...inbox, waiting, counts: { ...inbox.counts, waiting: waiting.length } };
+  };
 
-  // In an app, the commands: `api.inbox_index()`, `api.reminders_update(id, { done: true })`, …
+  // In an app, the commands: `api.inbox_index()`, `api.inbox_done(id)`, `api.invoices_approve(id)`, …
   const of = async () => inbox;
   const ondone = async (item) => without(item);
   const onsnooze = async (item) => without(item);
+  const onapprove = async (item) => decided(item);
+  const ondecline = async (item) => decided(item);
 </script>
 
-<Inbox {of} {ondone} {onsnooze} />
+<Inbox {of} {ondone} {onsnooze} {onapprove} {ondecline} />

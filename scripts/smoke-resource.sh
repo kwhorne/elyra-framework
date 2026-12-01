@@ -156,6 +156,8 @@ grep -q 'onclick={toggleWaitingForMe}' app/src/resources/invoices/Index.svelte |
 grep -qF '<ApprovalBadge approval={$list.value?.approvals?.[row.id] ?? null} />' app/src/resources/invoices/Index.svelte || fail "the invoices' rows have no approval badge (RFC 0098)"
 grep -q "'approval' => 'approval'" out.txt || fail "no approval filter in the list hint (RFC 0098): $(cat out.txt)"
 grep -q 'pub approval: Option<Vec<String>>,' src/resources/invoice/commands.rs || fail "the invoices' query doesn't send the approval filter (RFC 0098)"
+grep -q 'pub async fn invoices_approve_many(' src/resources/invoice/commands.rs || fail "no invoices_approve_many command (RFC 0100)"
+grep -qF '<ApproveMany {ids} onapprove={(ids) => api.invoices_approve_many(ids)}' app/src/resources/invoices/Index.svelte || fail "the invoices can't be approved many at once (RFC 0100)"
 grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svelte || fail "the invoice's handler isn't a Person (RFC 0096)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
@@ -258,6 +260,7 @@ grep -q '.patch(format!("/api/elyra/reminders/{id}"))' src/resources/inbox/mod.r
 grep -q '"./inbox/index.js"' app/src/resources/index.js || fail "the inbox not in the registry"
 grep -q 'export const count = inboxCount(() => api.inbox_counts());' app/src/resources/inbox/index.js || fail "the inbox has no count for the navigation"
 grep -q 'invoices: { one: "invoice" }' app/src/resources/inbox/Index.svelte || fail "the inbox doesn't name the invoices"
+grep -qF 'invoices: (id) => api.invoices_approve(id),' app/src/resources/inbox/Index.svelte || fail "the inbox can't approve an invoice (RFC 0100)"
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 

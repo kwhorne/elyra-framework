@@ -287,7 +287,9 @@ class ElyraBackendServiceProvider extends ServiceProvider
          * /{resource}/{id}/approval` (`{ approval, can }`), `POST` to ask
          * (`{ person, note }`, the `update` policy), `POST .../approve` and
          * `.../decline` (`{ reason }`) by the person asked, `DELETE` to
-         * withdraw by the one who asked. Inside `auth:sanctum`:
+         * withdraw by the one who asked; and many at once, `POST
+         * /{resource}/approvals/approve` and `.../decline` (`{ ids, reason }`,
+         * RFC 0100). Inside `auth:sanctum`:
          *
          *     Route::elyraApprovals(['invoices' => Invoice::class]);
          */
@@ -300,6 +302,10 @@ class ElyraBackendServiceProvider extends ServiceProvider
                 Route::post($path.'/approve', fn (Request $request, string $id) => ApprovalsController::decide($request, $model, $id, true));
                 Route::post($path.'/decline', fn (Request $request, string $id) => ApprovalsController::decide($request, $model, $id, false));
                 Route::delete($path, fn (Request $request, string $id) => ApprovalsController::withdraw($request, $model, $id));
+                // RFC 0100: many at once, each that waits for the user.
+                $many = '/'.trim($resource, '/').'/approvals';
+                Route::post($many.'/approve', fn (Request $request) => ApprovalsController::decideMany($request, $model, true));
+                Route::post($many.'/decline', fn (Request $request) => ApprovalsController::decideMany($request, $model, false));
             }
         });
 
