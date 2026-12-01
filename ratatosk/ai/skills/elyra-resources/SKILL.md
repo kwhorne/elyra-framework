@@ -32,8 +32,9 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   detail view, RFC 0089); `rata make:activity` (`--backend` over
   Laravel) gathers them into an `#/activity` page (RFC 0090).
   `--comments` gives a record its comments and a *Comments* card
-  (RFC 0092); `--watch` (with `--backend`) a *Watch* toggle in its header
-  (RFC 0094).
+  (RFC 0092); with `--history`, one *Activity* card with a tab each, and
+  `make:activity` shows the comments too (RFC 0093); `--watch` (with
+  `--backend`) a *Watch* toggle in its header (RFC 0094).
   `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata

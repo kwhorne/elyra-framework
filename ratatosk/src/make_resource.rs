@@ -1587,8 +1587,9 @@ pub async fn {p}_comments(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<
 {can}
 pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::comments::Comment> {{
     let db = ctx.get::<Database>();
-    find(&db, id).await?;
-    Ok(elyra::db::comments::post(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), &body).await?)
+    let record = find(&db, id).await?;
+    let title = elyra::db::comments::title_of(&record);
+    Ok(elyra::db::comments::post(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), &body).await?)
 }}
 
 /// Change a comment on the {human}: its author's, or with `comments.moderate`.
@@ -3329,7 +3330,7 @@ pub struct Customer {
         let n = names("Customer");
         let src = render_commands(&m, &n, true);
         assert!(src.contains("#[command(live, can = \"customers.view\")]\npub async fn customers_comments(ctx: Ctx, id: i64, before: Option<i64>)"), "{src}");
-        assert!(src.contains("elyra::db::comments::post(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), &body)"), "{src}");
+        assert!(src.contains("elyra::db::comments::post(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), &body)"), "{src}");
         assert!(
             src.contains("let moderate = elyra::security::may(&ctx, \"comments.moderate\");"),
             "{src}"
@@ -3383,6 +3384,43 @@ pub struct Customer {
             "{remote}"
         );
         assert!(!remote.contains("const talk"), "{remote}");
+        // RFC 0093: offline, its writes wait in the outbox, shown by the card.
+        assert_eq!(
+            backend.matches(".queue_offline()").count(),
+            3 + 3,
+            "{backend}"
+        );
+        assert!(
+            remote.contains("const queued = $derived($outbox.filter((w) => w.path.split(\"?\")[0].startsWith(`/api/customers/${id}/comments`)));"),
+            "{remote}"
+        );
+        assert!(remote.contains("  {queued}\n"), "{remote}");
+        assert!(remote.contains("navigate, outbox, toast"), "{remote}");
+        assert!(!remote.contains("<Tabs"), "{remote}");
+
+        // With the history too: one Activity card, a tab each.
+        let both = ModelInfo {
+            history: true,
+            comments: true,
+            ..customer()
+        };
+        let (files, _) = crate::resource_views::render(&both, &n, "../../bindings", false, None);
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("Spinner, Tabs } from \"@elyra/ui\""),
+            "{show}"
+        );
+        assert!(show.contains("let tab = $state(\"comments\");"), "{show}");
+        assert!(
+            show.contains("<Card title={\"Activity\"}>\n    <Tabs\n      bind:value={tab}"),
+            "{show}"
+        );
+        assert!(
+            show.contains("{#if shown === \"comments\"}\n          <Comments\n"),
+            "{show}"
+        );
+        assert!(show.contains("{:else}\n          <History\n"), "{show}");
+        assert_eq!(show.matches("<Card title=").count(), 2, "{show}");
     }
 
     #[test]

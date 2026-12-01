@@ -16,7 +16,8 @@
 #    generated tests against an `HttpFake` and a `PusherFake` (RFC 0006) and
 #    offline (RFC 0007), main.rs wired to follow its channel and to work
 #    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired,
-#    and `make:activity` (RFC 0090) over the team's history.
+#    and `make:activity` (RFC 0090) over the team's history and comments
+#    (RFC 0093).
 # 7. `rata codegen`, then the frontend build.
 # 8. The views in headless Chrome against a fake backend (scripts/smoke/harness.js).
 #    Skipped when no Chrome is found, unless SMOKE_REQUIRE_BROWSER=1 (CI).
@@ -63,6 +64,7 @@ grep -q 'pub async fn teams_history' src/resources/team/commands.rs || fail "no 
 grep -q 'pub async fn teams_put_back_batch' src/resources/team/commands.rs || fail "no teams_put_back_batch command (RFC 0091)"
 grep -q 'history, comments)\]' src/resources/team/model.rs || fail "the team's model has no comments (RFC 0092)"
 grep -q 'pub async fn teams_comment_delete' src/resources/team/commands.rs || fail "no teams_comment_delete command (RFC 0092)"
+grep -q 'Spinner, Tabs }' app/src/resources/teams/Show.svelte || fail "the team's history and comments aren't one card's tabs (RFC 0093)"
 "$rata" make:resource Customer --generate "${CUSTOMER[@]}" | tee out.txt
 grep -q 'mod resources;' out.txt || fail "no wiring hint for main.rs"
 if "$rata" make:resource Customer --generate name:string >out.txt 2>&1; then
@@ -139,6 +141,8 @@ grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippe
 grep -q '.follow_all(resources::follows())' out.txt || fail "no .follow_all() wiring hint"
 grep -q 'Idempotent' out.txt || fail "no idempotency middleware: $(cat out.txt)"
 grep -q '.listen(resources::outbox_sent)' out.txt || fail "no offline wiring hint"
+grep -q 'const queued = \$derived(\$outbox.filter' app/src/resources/invoices/Show.svelte || fail "the invoice's comments don't show the outbox (RFC 0093)"
+grep -A2 -F '.post(format!("{PATH}/{id}/comments"))' src/resources/invoice/commands.rs | grep -qF '.queue_offline()' || fail "the invoice's comments don't wait offline (RFC 0093)"
 grep -q "Storage::download(\$invoice->pdf_path" out.txt || fail "no file download route: $(cat out.txt)"
 [ ! -e app/src/resources/FileField.svelte ] || fail "a FileField.svelte was written: the form uses @elyra/ui's"
 grep -q 'pub async fn invoices_pdf' src/resources/invoice/commands.rs || fail "no download command"
@@ -207,6 +211,8 @@ step "the app's activity (RFC 0090)"
 "$rata" make:activity | tee out.txt
 grep -q 'over teams' out.txt || fail "the activity isn't over the team's history: $(cat out.txt)"
 grep -q '("teams", Some("teams.view"))' src/resources/activity/mod.rs || fail "the activity doesn't ask teams.view"
+grep -q 'pub async fn activity_comments' src/resources/activity/mod.rs || fail "the activity has no comments (RFC 0093)"
+grep -q 'comments={(query) => api.activity_comments(query)}' app/src/resources/activity/Index.svelte || fail "the activity page shows no comments (RFC 0093)"
 ! grep -q '"invoices"' src/resources/activity/mod.rs || fail "a local activity reads a Laravel resource's lines"
 grep -q '"./activity/index.js"' app/src/resources/index.js || fail "the activity not in the registry"
 if "$rata" make:activity >out.txt 2>&1; then fail "make:activity replaced its files without --force"; fi

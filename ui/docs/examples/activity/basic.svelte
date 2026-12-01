@@ -16,12 +16,22 @@
     { id: 8, model: "invoices", record: "2040", title: "2040" },
   ];
 
-  // In an app, the commands: `api.activity_index`, `api.activity_batch`, `api.activity_users`.
+  const notes = [
+    { id: 5, model: "invoices", record: "2041", title: "2041", at: now - 600, author: grace, body: "@[Ada](7), paid by card, so no reminder.", mentions: [ada], edited_at: null },
+  ];
+
+  // In an app, the commands: `api.activity_index`, `api.activity_comments`, `api.activity_batch`, `api.activity_users`.
   const of = async (query) =>
     query.before !== null
       ? []
       : lines.filter(
           (l) => query.models.includes(l.model) && (!query.user || l.user?.id === query.user) && (!query.actions.length || query.actions.includes(l.action)),
+        );
+  const comments = async (query) =>
+    query.before !== null
+      ? []
+      : notes.filter(
+          (c) => query.models.includes(c.model) && (!query.user || c.author?.id === query.user) && (!query.actions.length || query.actions.includes("commented")),
         );
   const batch = async () => rows;
   const users = async () => [ada, grace];
@@ -31,4 +41,4 @@
   };
 </script>
 
-<Activity {of} {batch} {users} {models} href={(model, id) => `#/${model}/${id}`} />
+<Activity {of} {comments} {batch} {users} {models} href={(model, id) => `#/${model}/${id}`} />

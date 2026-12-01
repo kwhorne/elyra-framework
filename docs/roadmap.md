@@ -530,7 +530,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: comments on a record, the conversation beside its history, with
   mentions that notify ([RFC 0092](proposals/0092-comments-on-a-record.md), done for v0.68.0).
   Next: comments in the activity, offline through the outbox, and one
-  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), accepted).
+  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), done for v0.68.0).
   Next: watching a record, told when it changes or is commented on, one
   notice per act ([RFC 0094](proposals/0094-watching-a-record.md), done for v0.69.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the

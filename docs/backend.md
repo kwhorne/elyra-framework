@@ -300,7 +300,8 @@ Route::elyraActivity([
 |---|---|
 | `GET /elyra/activity` | the lines, newest first, 25 a page, a batch as one: `models[]`, `user`, `actions[]`, `since`, `until`, `before` |
 | `GET /elyra/activity/batches/{batch}` | a batch's lines, in order |
-| `GET /elyra/activity/users` | who wrote the lines the user may see |
+| `GET /elyra/activity/comments` | the comments on the models with `ElyraComments` ([RFC 0093](proposals/0093-comments-everywhere.md)), newest first, 25 a page, with the same filters; `actions[]` without `commented` is none |
+| `GET /elyra/activity/users` | who wrote the lines, or the comments, the user may see |
 
 Each model only for a user its policy's `viewAny` lets list them; a line's
 `model` is its resource's name, as the route names it. A line's `title` is
@@ -355,8 +356,14 @@ Broadcast::channel('invoices.{id}', fn ($user, $id) => $user->can('view', Invoic
   `ElyraComment` on the record's private channel, `invoices.{id}`, to the
   other windows that have it open. A broadcast that fails doesn't undo
   the write.
-- The record's title in a mention is its `name`, `title` or `number`, or
+- **Its title:** each comment keeps the record's title when it was
+  posted (RFC 0093), which a mention and the activity name it by:
+  `$historyTitle`'s attribute, else its `name`, `title` or `number`, or
   `commentTitle()`'s, which a model may override.
+- **Offline** (RFC 0093): the generated commands mark a post, an edit
+  and a delete `.queue_offline()`, so without the network they wait in
+  the outbox and are sent, once, when it's back; keep the `Idempotent`
+  middleware on the routes, as for the resource's own writes.
 
 `make:resource --backend --comments` writes the commands and the card,
 and prints this.

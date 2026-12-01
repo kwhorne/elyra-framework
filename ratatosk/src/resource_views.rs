@@ -655,7 +655,8 @@ fn offline_index(l: &mut Labels, n: &Names, backend: Option<&str>) -> OfflineInd
   const writes = $derived(
     $outbox.filter((w) => {{
       const path = w.path.split("?")[0];
-      return path === API || path.startsWith(`${{API}}/`);
+      // Its own, not a record's comments: those wait on the record (RFC 0093).
+      return path === API || (path.startsWith(`${{API}}/`) && !path.slice(API.length + 1).includes("/"));
     }}),
   );
   const waiting = $derived(writes.filter((w) => w.status === "pending"));
@@ -1226,10 +1227,73 @@ pub(crate) fn render_show(
         None => "      toast(message(e), { variant: \"error\" });\n".into(),
     };
 
+    // The conversation beside the history (RFC 0092).
+    let comments_body = if m.comments {
+        let who = if backend.is_some() {
+            format!(
+                "  people={{(search) => api.{p}_comment_people(id, search)}}\n  me={{$auth.user?.id}}\n  channel={{`{p}.${{id}}`}}\n  {{queued}}\n"
+            )
+        } else {
+            "  me={null}\n  watch={$talk.value}\n".to_string()
+        };
+        format!(
+            "<Comments\n  of={{(before) => api.{p}_comments(id, before)}}\n  onpost={{(body) => api.{p}_comment(id, body)}}\n  onedit={{(comment, body) => api.{p}_comment_edit(id, comment.id, body)}}\n  ondelete={{(comment) => api.{p}_comment_delete(id, comment.id)}}\n{who}/>\n"
+        )
+    } else {
+        String::new()
+    };
+    // Who changed what, and when (RFC 0089).
+    let history_body = if m.history {
+        let fields = m
+            .editable
+            .iter()
+            .map(|f| {
+                format!(
+                    "{}: {}",
+                    f.name,
+                    l.js(&format!("fields.{}", f.name), &humanize(&f.name))
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "<History\n  of={{(before) => api.{p}_history(id, before)}}\n  onputback={{(line, fields) => api.{p}_put_back(id, line.id, fields)}}\n  onputbackbatch={{(line) => api.{p}_put_back_batch(line.batch)}}\n  watch={{record}}\n  fields={{{{ {fields} }}}}\n/>\n"
+        )
+    } else {
+        String::new()
+    };
+    // One card for both, a tab each (RFC 0093); else the one there is.
+    let indent = |body: &str, by: &str| {
+        body.lines()
+            .map(|line| format!("{by}{line}\n"))
+            .collect::<String>()
+    };
+    let activity_card = match (m.comments, m.history) {
+        (true, true) => format!(
+            "  <Card title={{{activity}}}>\n    <Tabs\n      bind:value={{tab}}\n      tabs={{[\n        {{ id: \"comments\", label: {comments} }},\n        {{ id: \"history\", label: {history} }},\n      ]}}\n    >\n      {{#snippet panel(shown)}}\n        {{#if shown === \"comments\"}}\n{c}        {{:else}}\n{h}        {{/if}}\n      {{/snippet}}\n    </Tabs>\n  </Card>\n",
+            activity = l.js("activity", "Activity"),
+            comments = l.js("comments", "Comments"),
+            history = l.js("history", "History"),
+            c = indent(&comments_body, "          "),
+            h = indent(&history_body, "          "),
+        ),
+        (true, false) => format!(
+            "  <Card title={{{}}}>\n{}  </Card>\n",
+            l.js("comments", "Comments"),
+            indent(&comments_body, "    ")
+        ),
+        (false, true) => format!(
+            "  <Card title={{{}}}>\n{}  </Card>\n",
+            l.js("history", "History"),
+            indent(&history_body, "    ")
+        ),
+        (false, false) => String::new(),
+    };
+
     format!(
         r#"{header}<script>
-  import {{ {auth_import}{can_import}{show_import}{href_import}navigate, toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner{watch_import} }} from "@elyra/ui";
+  import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
+  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1270,7 +1334,7 @@ pub(crate) fn render_show(
       <Button href="/{p}">{back}</Button>
     {{/snippet}}
   </Card>
-{history_card}{comments_card}{{:else}}
+{activity_card}{{:else}}
   <Spinner label={{{loading}}} />
 {{/if}}
 
@@ -1290,51 +1354,29 @@ pub(crate) fn render_show(
         } else {
             ""
         },
-        // Locally the comments' live query says when to read them again.
-        comments_store = if m.comments && backend.is_none() {
-            format!(
+        outbox_import = if m.comments && backend.is_some() {
+            "outbox, "
+        } else {
+            ""
+        },
+        tabs_import = if m.comments && m.history { ", Tabs" } else { "" },
+        activity_card = activity_card,
+        // Locally the comments' live query says when to read them again;
+        // over Laravel, the ones saved offline wait in the outbox.
+        comments_store = match (m.comments, backend) {
+            (false, _) => String::new(),
+            (true, None) => format!(
                 "  // The comments: live, so one posted in another window shows here (RFC 0092).\n  \
                  const talk = $derived(live.{p}_comments(id, null));\n"
-            )
+            ),
+            (true, Some(api)) => format!(
+                "  // The comments saved offline, waiting in the outbox (RFC 0093).\n  \
+                 const queued = $derived($outbox.filter((w) => w.path.split(\"?\")[0].startsWith(`{api}/${{id}}/comments`)));\n"
+            ),
+        } + if m.comments && m.history {
+            "  // The Activity card's tab (RFC 0093).\n  let tab = $state(\"comments\");\n"
         } else {
-            String::new()
-        },
-        // The conversation beside the history (RFC 0092).
-        comments_card = if m.comments {
-            let who = if backend.is_some() {
-                format!(
-                    "      people={{(search) => api.{p}_comment_people(id, search)}}\n      me={{$auth.user?.id}}\n      channel={{`{p}.${{id}}`}}\n"
-                )
-            } else {
-                "      me={null}\n      watch={$talk.value}\n".to_string()
-            };
-            format!(
-                "  <Card title={{{}}}>\n    <Comments\n      of={{(before) => api.{p}_comments(id, before)}}\n      onpost={{(body) => api.{p}_comment(id, body)}}\n      onedit={{(comment, body) => api.{p}_comment_edit(id, comment.id, body)}}\n      ondelete={{(comment) => api.{p}_comment_delete(id, comment.id)}}\n{who}    />\n  </Card>\n",
-                l.js("comments", "Comments")
-            )
-        } else {
-            String::new()
-        },
-        // Who changed what, and when (RFC 0089).
-        history_card = if m.history {
-            let fields = m
-                .editable
-                .iter()
-                .map(|f| {
-                    format!(
-                        "{}: {}",
-                        f.name,
-                        l.js(&format!("fields.{}", f.name), &humanize(&f.name))
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "  <Card title={{{}}}>\n    <History\n      of={{(before) => api.{p}_history(id, before)}}\n      onputback={{(line, fields) => api.{p}_put_back(id, line.id, fields)}}\n      onputbackbatch={{(line) => api.{p}_put_back_batch(line.batch)}}\n      watch={{record}}\n      fields={{{{ {fields} }}}}\n    />\n  </Card>\n",
-                l.js("history", "History")
-            )
-        } else {
-            String::new()
+            ""
         },
         presence_import = if presence { "Presence, " } else { "" },
         watch_import = if m.watch { ", Watch" } else { "" },
