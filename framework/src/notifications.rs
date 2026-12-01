@@ -208,7 +208,9 @@ type ActionHandler = Arc<
 /// ```
 #[derive(Clone, Default)]
 pub struct NotificationActions {
-    actions: Vec<(String, Button, ActionHandler)>,
+    /// Each: the kind, the button, its label's key in the app's words (if
+    /// any), and what runs.
+    actions: Vec<(String, Button, Option<String>, ActionHandler)>,
 }
 
 impl NotificationActions {
@@ -235,27 +237,100 @@ impl NotificationActions {
                 id: id.to_string(),
                 label: label.to_string(),
             },
+            None,
             handler,
         ));
         self
     }
 
+    /// The label of the last one added is the app's word `key` when its
+    /// catalog has it (`elyra.reminders.done`), else the label given.
+    pub fn worded(mut self, key: &str) -> Self {
+        if let Some(last) = self.actions.last_mut() {
+            last.2 = Some(key.to_string());
+        }
+        self
+    }
+
+    /// These and `other`'s, `other`'s after.
+    pub fn merge(mut self, other: NotificationActions) -> Self {
+        self.actions.extend(other.actions);
+        self
+    }
+
+    /// *Done* and *Snooze* (an hour) on a reminder's notice over Laravel
+    /// (RFC 0104), through the package's `PATCH {path}/{id}`:
+    /// `NotificationActions::reminders("/api/elyra/reminders")`.
+    pub fn reminders(path: &str) -> Self {
+        let done_path = path.trim_end_matches('/').to_string();
+        let snooze_path = done_path.clone();
+        Self::new()
+            .on("reminder", "done", "Done", move |ctx, notice| {
+                let path = done_path.clone();
+                async move {
+                    let id = reminder_of(&notice)?;
+                    let _: Value = ctx
+                        .get::<crate::backend::Backend>()
+                        .patch(format!("{path}/{id}"))
+                        .body(&serde_json::json!({ "done": true }))
+                        .json()
+                        .await?;
+                    Ok(())
+                }
+            })
+            .worded("elyra.reminders.done")
+            .on("reminder", "snooze", "Snooze", move |ctx, notice| {
+                let path = snooze_path.clone();
+                async move {
+                    let id = reminder_of(&notice)?;
+                    let at = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0)
+                        + 3600;
+                    let _: Value = ctx
+                        .get::<crate::backend::Backend>()
+                        .patch(format!("{path}/{id}"))
+                        .body(&serde_json::json!({ "at": at }))
+                        .json()
+                        .await?;
+                    Ok(())
+                }
+            })
+            .worded("elyra.reminders.snooze")
+    }
+
     /// The buttons a notice has, by its kind and its model, at most
     /// [`MAX`](Self::MAX).
     pub fn buttons(&self, notice: &Notification) -> Vec<Button> {
+        self.buttons_in(notice, None)
+    }
+
+    /// The same, their labels in `words` where it has their keys.
+    pub fn buttons_in(
+        &self,
+        notice: &Notification,
+        words: Option<&crate::i18n::Translator>,
+    ) -> Vec<Button> {
         self.actions
             .iter()
-            .filter(|(k, _, _)| Self::matches(k, notice))
+            .filter(|(k, _, _, _)| Self::matches(k, notice))
             .take(Self::MAX)
-            .map(|(_, b, _)| b.clone())
+            .map(|(_, b, key, _)| match (key, words) {
+                (Some(key), Some(t)) if t.has(key) => Button {
+                    id: b.id.clone(),
+                    label: t.get(key, &[]),
+                },
+                _ => b.clone(),
+            })
             .collect()
     }
 
     fn handler(&self, notice: &Notification, id: &str) -> Option<(Button, ActionHandler)> {
         self.actions
             .iter()
-            .find(|(k, b, _)| Self::matches(k, notice) && b.id == id)
-            .map(|(_, b, h)| (b.clone(), h.clone()))
+            .find(|(k, b, _, _)| Self::matches(k, notice) && b.id == id)
+            .map(|(_, b, _, h)| (b.clone(), h.clone()))
     }
 
     /// `approval` matches an approval's notice; `approval:invoices` only
@@ -266,6 +341,15 @@ impl NotificationActions {
             None => kind == notice.action_kind(),
         }
     }
+}
+
+/// A reminder's notice's reminder (RFC 0104): its data's `reminder`.
+fn reminder_of(notice: &Notification) -> crate::Result<i64> {
+    notice
+        .data
+        .get("reminder")
+        .and_then(|r| r.as_i64().or_else(|| r.as_str()?.parse().ok()))
+        .ok_or_else(|| crate::Error::command("the notification names no reminder"))
 }
 
 /// What the OS and the app show for a notification.
@@ -859,8 +943,11 @@ impl Notifications {
         // The app's buttons for its kind (RFC 0103).
         let buttons = self
             .ctx()
-            .and_then(|c| c.try_get::<NotificationActions>())
-            .map(|a| a.buttons(&received.notification))
+            .and_then(|c| {
+                let words = c.try_get::<crate::i18n::Translator>();
+                c.try_get::<NotificationActions>()
+                    .map(|a| a.buttons_in(&received.notification, words.as_deref()))
+            })
             .unwrap_or_default();
         let (me, answered) = (self.clone(), received.clone());
         let on: crate::notifier::OnResponse = Box::new(move |response| match response {

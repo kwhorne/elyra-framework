@@ -252,6 +252,7 @@ step "the user's reminders (RFC 0095)"
 "$rata" make:reminders | tee out.txt
 grep -q 'over teams' out.txt || fail "the reminders aren't over the team's: $(cat out.txt)"
 grep -q 'reminders::mine(&db, done, 200)' src/resources/reminders/mod.rs || fail "the reminders don't read the user's own"
+grep -q 'with \*Done\* and \*Snooze\*' out.txt || fail "no word of the notice's buttons (RFC 0104): $(cat out.txt)"
 grep -q '"./reminders/index.js"' app/src/resources/index.js || fail "the reminders not in the registry"
 grep -q 'teams: "/teams"' app/src/resources/reminders/Index.svelte || fail "a reminder doesn't link to its team"
 cargo clippy --all-targets -- -D warnings

@@ -58,6 +58,10 @@ Laravel's notifications over a backend (`php artisan elyra:reminders`).
   *Delete*.
 - `watch` reads again when it changes: a live query's value, or a
   counter the page bumps.
+- **In the OS's notice,** a due reminder has *Done* and *Snooze* (an
+  hour on), locally from `RemindersProvider` and over Laravel with
+  `NotificationActions::reminders(path)`
+  ([RFC 0104](../proposals/0104-done-and-snooze-in-the-notice.md)).
 
 `rata make:resource --remind` puts `<Remind>` in the detail view's
 header; `rata make:reminders` writes the `#/reminders` page
