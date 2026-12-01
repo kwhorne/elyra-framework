@@ -136,6 +136,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   RFC 0096) is `use ElyraAssignments;` with `$assignees`, and
   `Route::elyraPeople()`: the person assigned gets `RecordAssigned`;
   don't write an observer that notifies.
+  An approval (`<Approval>`, `make:resource --backend --approval`, RFC
+  0097) is `use ElyraApprovals;` and `Route::elyraApprovals([...])`: the
+  server says who may ask, approve, decline or withdraw; don't write a
+  `status` field for it.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

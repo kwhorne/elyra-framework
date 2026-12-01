@@ -1,6 +1,6 @@
 # RFC 0097 — Approvals: a record sent to someone to approve
 
-**Status:** accepted (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0092](0092-comments-on-a-record.md), [RFC 0094](0094-watching-a-record.md) and [RFC 0096](0096-assigned-to.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0092](0092-comments-on-a-record.md), [RFC 0094](0094-watching-a-record.md) and [RFC 0096](0096-assigned-to.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -139,6 +139,41 @@ Accepted 2026-12-01, with the open questions' recommendations:
    narrow it.
 5. **Who may ask is the model's `update` policy;** who may be asked is
    the people (RFC 0096), told only if they may `view` it.
+
+## As built
+
+As designed, with these differences:
+
+- ***Waiting for me* isn't in the list yet:** it needs the list's index
+  to filter by the approvals table, which `elyraList` doesn't do. The
+  notice and the card say it; the list's filter is a follow-up.
+- **Asking yourself is refused** ("Ask someone else to approve it"), as
+  approving one's own request is; asking again while one waits withdraws
+  the waiting one first.
+- **The history's lines** are `History::note()`'s, written only for a
+  model with `ElyraHistory`: `asked` (the approver and the note, the
+  person named), `approved`, `declined` (the reason), `withdrawn` and
+  `reopened`. `<History>` and `<Activity>` word each.
+- **Asked again after a change** to `$approvalFields` (every field but
+  the bookkeeping by default); the person isn't told when they made the
+  change themselves.
+- **The people to ask** are RFC 0096's: `--approval` writes
+  `{p}_people(search)` too, and the app adds `Route::elyraPeople()`.
+- **The commands answer the route's JSON** (`{ approval, can }`) as a
+  `serde_json::Value`; `<Approval>` reads it.
+- **A withdrawn approval** shows as *Not sent for approval*.
+- **The words** are the `approval` group (`approval`, `notAsked`,
+  `waitingFor`, `approvedBy`, `declinedBy`, `askedBy`, `ask`, `send`,
+  `person`, `note`, `approve`, `decline`, `declineAction`, `reason`,
+  `withdraw`, `cancel`, `waitingForMe`), the history's `asked`,
+  `approved`, `declined`, `withdrawn`, `reopened`, and the activity's
+  `…Record` of each.
+- **Tested** against the test app the Laravel CI job builds (a
+  customer's `credit` counts): `framework/tests/laravel_approvals.rs` is a
+  step of its own (who may ask, asking oneself refused, told, approved by
+  the person asked only, asked again after a change, declined with a
+  reason, withdrawn, each step in the history); in the component's tests;
+  and by `make:resource --backend --approval` in the smoke.
 
 ## Not in this RFC
 

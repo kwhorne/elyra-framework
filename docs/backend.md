@@ -500,6 +500,49 @@ Route::elyraPeople();
 commands, the form's and the list's picker, *Assigned to me*, and prints
 this.
 
+## Approvals
+
+A record sent to someone to approve ([RFC 0097](proposals/0097-approvals.md)):
+
+```php
+class Invoice extends Model
+{
+    use ElyraHistory, ElyraApprovals;
+
+    // A change to these after approval asks again; every field by default.
+    protected $approvalFields = ['total', 'customer_id'];
+}
+
+// A service provider's boot, then `php artisan migrate`
+ElyraBackend::approvals();
+
+// routes/api.php, inside auth:sanctum
+Route::elyraApprovals(['invoices' => Invoice::class]);
+Route::elyraPeople(); // who may be asked (RFC 0096)
+```
+
+| Route | Does |
+|---|---|
+| `GET /invoices/{id}/approval` | `{ approval, can: { ask, approve, decline, withdraw } }` for the user |
+| `POST /invoices/{id}/approval` | asks `{ person, note }`, through the `update` policy; a waiting one is withdrawn |
+| `POST /invoices/{id}/approval/approve` | by the person asked, never the one who asked |
+| `POST /invoices/{id}/approval/decline` | the same, with `{ reason }` |
+| `DELETE /invoices/{id}/approval` | withdrawn by the one who asked |
+
+- **Told:** the person asked gets `ApprovalAsked` ("Ada asks you to
+  approve invoice 2041"), if they may `view` it, and watches it with
+  `ElyraWatchers`; the one who asked gets `ApprovalDecided`.
+- **A change after approval** to one of `$approvalFields` puts it back to
+  waiting, asked of the same person: "Invoice 2041 was changed after you
+  approved it".
+- **In the history:** with `ElyraHistory`, each step is a line (`asked`,
+  `approved`, `declined`, `withdrawn`, `reopened`), the person named.
+- **In the app's own rules:** `$invoice->isApproved()`, and
+  `Invoice::approved()` for the approved ones.
+
+`make:resource --backend --approval` writes the commands and the
+*Approval* card, and prints this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept
