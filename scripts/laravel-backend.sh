@@ -126,6 +126,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraActivity(['customers' => \App\Models\Customer::class]);
     // RFC 0092: a customer's comments, through its `view` policy.
     Route::elyraComments(['customers' => \App\Models\Customer::class]);
+    // RFC 0094: who watches a customer, through its `view` policy.
+    Route::elyraWatchers(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
     // RFC 0076: a list's saved views, the user's and the team's.
@@ -234,6 +236,8 @@ class Customer extends Model
     use \Elyra\Backend\Concerns\ElyraHistory;
     // RFC 0092: the conversation beside it.
     use \Elyra\Backend\Concerns\ElyraComments;
+    // RFC 0094: watched, and its watchers told.
+    use \Elyra\Backend\Concerns\ElyraWatchers;
 
     protected $fillable = ['name', 'email', 'credit', 'since'];
 
@@ -610,12 +614,13 @@ PY
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }
 grep -q 'ElyraBackend::history' app/Providers/AppServiceProvider.php || { echo "laravel-backend: history not turned on"; exit 1; }
 grep -q 'ElyraBackend::comments' app/Providers/AppServiceProvider.php || { echo "laravel-backend: comments not turned on"; exit 1; }
+grep -q 'ElyraBackend::watchers' app/Providers/AppServiceProvider.php || { echo "laravel-backend: watchers not turned on"; exit 1; }
 
 php artisan migrate --force --quiet
 # Seeded before Reverb runs: nobody to tell yet.

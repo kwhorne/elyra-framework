@@ -279,6 +279,13 @@
       "loading": "Laster kommentarene",
       "people": "Personer"
     },
+    "watch": {
+      "watch": "Følg",
+      "watching": "Følger",
+      "watchers": ":count følger",
+      "watchHint": "Få beskjed når den endres eller kommenteres",
+      "stopHint": "Slutt å få beskjed"
+    },
     "history": {
       "history": "Historikk",
       "created": ":name opprettet den",
