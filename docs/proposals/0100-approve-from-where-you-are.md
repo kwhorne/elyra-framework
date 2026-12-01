@@ -1,6 +1,6 @@
 # RFC 0100 — Approve from where you are: the inbox and many at once
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Open questions](#open-questions)
+**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Open questions](#open-questions)
 
 ## Summary
 
