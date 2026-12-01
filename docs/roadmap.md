@@ -559,6 +559,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), done for v0.69.0).
   Next: an approval in steps, one after another and by the model's rule,
   a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), accepted).
+  Next: teams, a record given to a group and taken by one of them, the
+  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
