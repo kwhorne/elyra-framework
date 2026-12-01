@@ -1,6 +1,6 @@
 # RFC 0098 — Waiting for me: a list filtered by its approvals
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md) and [RFC 0097](0097-approvals.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md) and [RFC 0097](0097-approvals.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -107,6 +107,17 @@ Invoice::query()->elyraList($request, [
    belongs with an inbox across models (below).
 4. **Locally?** *Recommendation:* no, as RFC 0097: approvals are over
    Laravel only.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **A filter kind `approval`,** not a general scope filter.
+2. **The state on every row** whenever the kind is in the options, one
+   query per page.
+3. **No count on the button;** a count belongs with an inbox across
+   models.
+4. **Over Laravel only.**
 
 ## Not in this RFC
 
