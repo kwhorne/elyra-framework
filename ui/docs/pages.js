@@ -55,6 +55,7 @@ export const GROUPS = [
       { slug: "approval", title: "Approval", components: ["Approval", "ApprovalBadge"] },
       { slug: "person", title: "Person", components: ["Person"] },
       { slug: "remind", title: "Remind and Reminders", components: ["Remind", "Reminders"] },
+      { slug: "inbox", title: "Inbox", components: ["Inbox"] },
       { slug: "watch", title: "Watch", components: ["Watch"] },
       { slug: "kbd", title: "Kbd", components: ["Kbd"] },
       { slug: "stat", title: "Stat and Sparkline", components: ["Stat", "Sparkline"] },

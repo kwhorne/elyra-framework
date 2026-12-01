@@ -142,6 +142,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `status` field for it. A list by approval (*Waiting for me*, RFC 0098)
   is `'approval' => 'approval'` in `elyraList`'s filters; each row's is
   in the page's `approvals`, shown by `<ApprovalBadge>`.
+  The user's inbox (`<Inbox>`, `rata make:inbox`, RFC 0099) is
+  `Route::elyraInbox([...])`: waiting for their approval, assigned to
+  them (a model's `scopeInbox` narrows it), their reminders due; don't
+  build a "my work" query per model.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

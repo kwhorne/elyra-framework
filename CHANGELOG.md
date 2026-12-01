@@ -11,6 +11,19 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- ***For me*, one inbox across the app** (`@elyra/ui`, `@elyra/runtime`,
+  `rata make:inbox`, the Laravel package, RFC 0099).
+  `Route::elyraInbox([...])` answers the user's open work across the
+  models it names: what waits for their approval, what's assigned to
+  them (as a model's `scopeInbox` narrows it) and their reminders that
+  are due, each record through its `view` policy, each section's first
+  50 newest first with the count of all, and `/elyra/inbox/counts`.
+  `<Inbox>` shows it, with *Done* and *Snooze* on a reminder;
+  `inboxCount(read)` is the navigation's count, read again when a notice
+  that changes it arrives, not polled. `rata make:inbox --backend
+  /api/elyra/inbox` writes the commands, the page and the navigation
+  item. Tested against a real Laravel app in CI.
+
 - ***Waiting for me*** (`@elyra/ui`, `rata make:resource`, the Laravel
   package, RFC 0098). `elyraList` takes a filter of kind `approval`
   (`'approval' => 'approval'`) on a model with `ElyraApprovals`: `mine`

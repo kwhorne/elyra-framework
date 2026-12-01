@@ -1,0 +1,147 @@
+<!--
+  The user's open work across the app (RFC 0099), for a *For me* page:
+  *Waiting for my approval*, *Assigned to me*, *Reminders due*. `of()`
+  reads `{ waiting, assigned, reminders, counts }`, as `inbox_index()`
+  answers; each item links to its record (`url`, in the app) with its kind
+  and since when. A reminder has *Done* and *Snooze*: `ondone(item)`,
+  `onsnooze(item, at)`; then it reads again and calls `onchange()` (the
+  navigation's count's `refresh`). `models` names a model's record
+  ("invoice"); `watch` reads again when it changes.
+-->
+<script>
+  import { href } from "@elyra/runtime";
+  import { useAppLocale, useWords } from "./internal/words.js";
+  import { anHour, nextMonday, tomorrowMorning } from "./internal/reminders.js";
+  import Button from "./Button.svelte";
+  import Dropdown from "./Dropdown.svelte";
+  import MenuItem from "./MenuItem.svelte";
+  import Spinner from "./Spinner.svelte";
+
+  let {
+    of,
+    ondone = undefined,
+    onsnooze = undefined,
+    onchange = undefined,
+    models = {},
+    watch = undefined,
+    labels = {},
+    class: className = "",
+    ...rest
+  } = $props();
+
+  const words = useWords("inbox", () => labels);
+  const appLocale = useAppLocale();
+
+  let inbox = $state.raw(null);
+  let loading = $state(false);
+  let failed = $state(null);
+
+  async function read() {
+    loading = true;
+    try {
+      inbox = (await of()) ?? null;
+      failed = null;
+    } catch (error) {
+      failed = error?.message ?? String(error);
+    } finally {
+      loading = false;
+    }
+  }
+  let source = null;
+  let seen;
+  $effect(() => {
+    const now = watch;
+    if (of === source && now === seen) return;
+    source = of;
+    seen = now;
+    void read();
+  });
+
+  const SECTIONS = [
+    ["waiting", "nothingWaiting"],
+    ["assigned", "nothingAssigned"],
+    ["reminders", "nothingDue"],
+  ];
+  const SNOOZE = [
+    ["anHour", anHour],
+    ["tomorrowMorning", tomorrowMorning],
+    ["nextMonday", nextMonday],
+  ];
+  const itemsOf = (name) => inbox?.[name] ?? [];
+  const countOf = (name) => inbox?.counts?.[name] ?? itemsOf(name).length;
+  const empty = $derived(inbox !== null && SECTIONS.every(([name]) => countOf(name) === 0));
+
+  async function act(write) {
+    failed = null;
+    try {
+      await write();
+      await read();
+      onchange?.();
+    } catch (error) {
+      failed = error?.message ?? String(error);
+    }
+  }
+
+  const kindOf = (item) => {
+    const kind = models[item.model]?.one ?? item.kind ?? item.model;
+    return kind.charAt(0).toUpperCase() + kind.slice(1);
+  };
+  const keyOf = (name, item) => (item.reminder ? `r${item.reminder.id}` : `${name}:${item.model}:${item.record}`);
+  const when = (s) => new Date(s * 1000).toLocaleString(appLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+</script>
+
+<section class="elyra-inbox {className}" aria-label={words.inbox} {...rest}>
+  {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
+  {#if loading && inbox === null}
+    <Spinner size="sm" label={words.loading} />
+  {:else if empty}
+    <p class="none">{words.allClear}</p>
+  {:else if inbox}
+    {#each SECTIONS as [name, none] (name)}
+      {@const items = itemsOf(name)}
+      <section class="part" aria-labelledby="elyra-inbox-{name}">
+        <h3 id="elyra-inbox-{name}">{words[name]} <span class="count">{countOf(name)}</span></h3>
+        {#if items.length === 0}
+          <p class="none">{words[none]}</p>
+        {:else}
+          <ul>
+            {#each items as item (keyOf(name, item))}
+              <li>
+                <div class="what">
+                  <p class="title">
+                    <span class="kind">{kindOf(item)}</span>
+                    <a href={href(item.url)}>{item.title}</a>
+                    {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
+                  </p>
+                  {#if item.reminder?.note}<p class="note">{item.reminder.note}</p>{/if}
+                </div>
+                {#if item.reminder && ondone}<Button size="sm" variant="ghost" onclick={() => act(() => ondone(item))}>{words.done}</Button>{/if}
+                {#if item.reminder && onsnooze}
+                  <Dropdown label={words.snooze} size="sm" variant="ghost">
+                    {#each SNOOZE as [label, fn] (label)}
+                      <MenuItem onclick={() => act(() => onsnooze(item, fn(new Date())))}>{words[label]}</MenuItem>
+                    {/each}
+                  </Dropdown>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if countOf(name) > items.length}<p class="more">{words.more(countOf(name) - items.length)}</p>{/if}
+        {/if}
+      </section>
+    {/each}
+  {/if}
+</section>
+
+<style>
+  .elyra-inbox { display: grid; gap: 16px; }
+  .elyra-inbox .part { display: grid; gap: 8px; }
+  .elyra-inbox h3 { margin: 0; font-size: 0.95em; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+  .elyra-inbox h3 .count { color: var(--elyra-muted); font-weight: 400; }
+  .elyra-inbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .elyra-inbox li { display: grid; grid-template-columns: 1fr auto auto; gap: 4px; align-items: center; }
+  .elyra-inbox .title { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+  .elyra-inbox .kind, .elyra-inbox time, .elyra-inbox .none, .elyra-inbox .more { color: var(--elyra-muted); font-size: 0.9em; margin: 0; }
+  .elyra-inbox .note { margin: 2px 0 0; overflow-wrap: anywhere; }
+  .elyra-inbox .failed { color: var(--elyra-danger); }
+</style>

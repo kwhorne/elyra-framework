@@ -567,6 +567,48 @@ return Invoice::query()->elyraList($request, [
 `make:resource --backend --approval` writes the commands, the
 *Approval* card and *Waiting for me* in the list, and prints this.
 
+## The inbox
+
+The user's open work across the app
+([RFC 0099](proposals/0099-for-me.md)): what waits for their approval,
+what's assigned to them and their reminders that are due.
+
+```php
+// routes/api.php, inside auth:sanctum
+Route::elyraInbox(['invoices' => Invoice::class, 'cases' => CaseFile::class]);
+
+class CaseFile extends Model
+{
+    use ElyraAssignments;
+    protected $assignees = ['handler_id'];
+
+    // What's assigned counts until it's closed.
+    public function scopeInbox($query)
+    {
+        return $query->whereNull('closed_at');
+    }
+}
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/inbox` | `{ waiting, assigned, reminders, counts }`: each section's first 50, newest first, and how many in all |
+| `GET /elyra/inbox/counts` | `{ waiting, assigned, reminders }`, for the navigation |
+
+- **Waiting:** a model with `ElyraApprovals`, its records waiting for
+  the user ([approvals](#approvals)), since they were asked.
+- **Assigned:** a model with `ElyraAssignments`, its records with the
+  user in one of `$assignees`, as its `scopeInbox` narrows them, since
+  they were last changed.
+- **Reminders:** the user's reminders on the models named that are due
+  and not done, since they were due; an item has its `reminder` (`id`,
+  `at`, `note`), done and snoozed at `/elyra/reminders/{id}`.
+- **An item** is `{ model, record, kind, title, url, since }`; each record
+  only for a user its `view` policy lets see it, counted the same way.
+
+`rata make:inbox --backend /api/elyra/inbox` writes the commands and the
+page, and prints this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

@@ -322,6 +322,23 @@
       "watchHint": "Få beskjed når den endres eller kommenteres",
       "stopHint": "Slutt å få beskjed"
     },
+    "inbox": {
+      "inbox": "Til meg",
+      "waiting": "Venter på min godkjenning",
+      "assigned": "Tildelt meg",
+      "reminders": "Påminnelser som har forfalt",
+      "nothingWaiting": "Ingenting venter på din godkjenning",
+      "nothingAssigned": "Ingenting er tildelt deg",
+      "nothingDue": "Ingen påminnelser har forfalt",
+      "allClear": "Ingenting venter på deg",
+      "more": ":count til",
+      "done": "Ferdig",
+      "snooze": "Utsett",
+      "anHour": "Om en time",
+      "tomorrowMorning": "I morgen tidlig",
+      "nextMonday": "Neste mandag",
+      "loading": "Laster arbeidet ditt"
+    },
     "approval": {
       "approval": "Godkjenning",
       "notAsked": "Ikke sendt til godkjenning",
