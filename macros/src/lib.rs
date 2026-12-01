@@ -342,6 +342,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
     let mut history_title: Option<LitStr> = None;
     // A record's comments (RFC 0092).
     let mut comments = false;
+    // A record's reminders (RFC 0095).
+    let mut reminders = false;
     let mut global_scopes: Vec<syn::Path> = Vec::new();
     let mut relations: Vec<Relation> = Vec::new();
     for attr in &input.attrs {
@@ -370,6 +372,8 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
                 history = true;
             } else if meta.path.is_ident("comments") {
                 comments = true;
+            } else if meta.path.is_ident("reminders") {
+                reminders = true;
             } else if meta.path.is_ident("title") {
                 history_title = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("global_scope") {
@@ -377,7 +381,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
             } else {
                 return Err(meta.error(
                     "unknown #[model] option; expected `table`, `timestamps`, `soft_deletes`, \
-                     `history`, `title`, `comments`, `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
+                     `history`, `title`, `comments`, `reminders`, `global_scope`, or a relation (`has_many`, `has_one`, `belongs_to`, \
                      `belongs_to_many`)",
                 ));
             }
@@ -1477,6 +1481,7 @@ pub fn derive_model(item: TokenStream) -> TokenStream {
             const NO_HISTORY: &'static [&'static str] = &[ #(#no_history),* ];
             const HISTORY_TITLE: ::std::option::Option<&'static str> = #history_title_const;
             const COMMENTS: bool = #comments;
+            const REMINDERS: bool = #reminders;
             #history_json
 
             fn from_row(__row: &::elyra::db::sqlx::any::AnyRow) -> ::elyra::db::Result<Self> {
