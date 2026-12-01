@@ -339,7 +339,10 @@
       "reason": "Hvorfor",
       "withdraw": "Trekk tilbake",
       "cancel": "Avbryt",
-      "waitingForMe": "Venter på meg"
+      "waitingForMe": "Venter på meg",
+      "waiting": "Venter",
+      "approved": "Godkjent",
+      "declined": "Avvist"
     },
     "history": {
       "history": "Historikk",

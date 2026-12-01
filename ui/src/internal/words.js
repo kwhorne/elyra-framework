@@ -240,6 +240,9 @@ export const WORDS = {
     withdraw: "Withdraw",
     cancel: "Cancel",
     waitingForMe: "Waiting for me",
+    waiting: "Waiting",
+    approved: "Approved",
+    declined: "Declined",
   },
   history: {
     history: "History",

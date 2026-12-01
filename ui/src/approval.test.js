@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { tick } from "svelte";
 import Approval from "./Approval.svelte";
 import History from "./History.svelte";
+import ApprovalBadge from "./ApprovalBadge.svelte";
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
@@ -59,5 +60,30 @@ describe("Approval", () => {
     expect(text).toContain("Grace approved it");
     expect(text).toContain("Ada asked for approval");
     expect(text).toContain("Approver set to Grace");
+  });
+});
+
+describe("ApprovalBadge (RFC 0098)", () => {
+  it("is a row's state: waiting for whom, approved, declined; nothing when never asked", () => {
+    const { container } = render(ApprovalBadge, { approval: { state: "waiting", asked_of: "9", asked_of_name: "Grace" } });
+    const badge = container.querySelector(".elyra-approval-badge");
+    expect(badge.textContent.trim()).toBe("Waiting for Grace");
+    expect(badge.classList.contains("warning")).toBe(true);
+    const approved = render(ApprovalBadge, { approval: { state: "approved", asked_of: "9" } }).container.querySelector(".elyra-approval-badge");
+    expect(approved.textContent.trim()).toBe("Approved");
+    expect(approved.classList.contains("success")).toBe(true);
+    const declined = render(ApprovalBadge, { approval: { state: "declined", asked_of: "9" } }).container.querySelector(".elyra-approval-badge");
+    expect(declined.textContent.trim()).toBe("Declined");
+    expect(declined.classList.contains("danger")).toBe(true);
+    for (const approval of [null, { state: "withdrawn", asked_of: "9" }]) {
+      expect(render(ApprovalBadge, { approval }).container.querySelector(".elyra-approval-badge")).toBeNull();
+    }
+  });
+
+  it("takes <Approval>'s shape too, and its words translated", () => {
+    const { container } = render(ApprovalBadge, { approval: waiting, labels: { waitingFor: (name) => `Venter på ${name}` } });
+    expect(container.textContent.trim()).toBe("Venter på Grace");
+    const nameless = render(ApprovalBadge, { approval: { state: "waiting", asked_of: "9" } }).container;
+    expect(nameless.textContent.trim()).toBe("Waiting");
   });
 });
