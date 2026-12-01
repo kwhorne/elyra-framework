@@ -1,6 +1,6 @@
 # RFC 0102 — Teams: a record given to a group, and taken by one of them
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0101](0101-approval-in-steps.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0101](0101-approval-in-steps.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -120,6 +120,20 @@ This RFC adds teams:
 5. **A team's approval step: any one, or all of them?**
    *Recommendation:* any one member, not the one who asked. "All of
    finance" is RFC 0101's question 2 (several at once), which stays out.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **The app's teams,** through `ElyraBackend::teams(of:, members:)`; the
+   package's own tables only for an app with none.
+2. **The team isn't told of each record;** the inbox's section and its
+   count show a team's work.
+3. **A team field beside the person field.**
+4. ***Take it* only takes what nobody has;** reassigning is changing the
+   person field, through the `update` policy.
+5. **A team's approval step** is decided by any one member, not the one
+   who asked.
 
 ## Not in this RFC
 
