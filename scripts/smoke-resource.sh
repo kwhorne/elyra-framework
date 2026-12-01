@@ -17,7 +17,7 @@
 #    offline (RFC 0007), main.rs wired to follow its channel and to work
 #    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired,
 #    and `make:activity` (RFC 0090) over the team's history and comments
-#    (RFC 0093).
+#    (RFC 0093), and `make:inbox` (RFC 0099) over the invoices.
 # 7. `rata codegen`, then the frontend build.
 # 8. The views in headless Chrome against a fake backend (scripts/smoke/harness.js).
 #    Skipped when no Chrome is found, unless SMOKE_REQUIRE_BROWSER=1 (CI).
@@ -245,6 +245,19 @@ grep -q 'over teams' out.txt || fail "the reminders aren't over the team's: $(ca
 grep -q 'reminders::mine(&db, done, 200)' src/resources/reminders/mod.rs || fail "the reminders don't read the user's own"
 grep -q '"./reminders/index.js"' app/src/resources/index.js || fail "the reminders not in the registry"
 grep -q 'teams: "/teams"' app/src/resources/reminders/Index.svelte || fail "a reminder doesn't link to its team"
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+
+step "the user's inbox (RFC 0099)"
+if "$rata" make:inbox >out.txt 2>&1; then fail "make:inbox ran without --backend"; fi
+grep -q 'over Laravel' out.txt || fail "no reason for refusing a local inbox: $(cat out.txt)"
+"$rata" make:inbox --backend /api/elyra/inbox | tee out.txt
+grep -q 'over invoices' out.txt || fail "the inbox isn't over the invoices: $(cat out.txt)"
+grep -q "Route::elyraInbox(\['invoices' => " out.txt || fail "no inbox hint (RFC 0099): $(cat out.txt)"
+grep -q '.patch(format!("/api/elyra/reminders/{id}"))' src/resources/inbox/mod.rs || fail "the inbox's reminders aren't done at the package's route"
+grep -q '"./inbox/index.js"' app/src/resources/index.js || fail "the inbox not in the registry"
+grep -q 'export const count = inboxCount(() => api.inbox_counts());' app/src/resources/inbox/index.js || fail "the inbox has no count for the navigation"
+grep -q 'invoices: { one: "invoice" }' app/src/resources/inbox/Index.svelte || fail "the inbox doesn't name the invoices"
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 
