@@ -4,7 +4,6 @@ namespace Elyra\Backend\Concerns;
 
 use Elyra\Backend\Approvals\Approvals;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -40,11 +39,29 @@ trait ElyraApprovals
     /** Only the records whose current approval is approved. */
     public function scopeApproved(Builder $query): Builder
     {
-        $table = $this->getTable();
-        $current = DB::table(Approvals::TABLE)->where('model', $table)->groupBy('record')->selectRaw('MAX(id)');
-        $approved = DB::table(Approvals::TABLE)->whereIn('id', $current)->where('state', 'approved')->select('record');
+        return $this->scopeApprovalState($query, 'approved');
+    }
 
-        return $query->whereIn($this->qualifyColumn($this->getKeyName()), $approved);
+    /**
+     * Only the records whose current approval is any of `$states`
+     * (RFC 0098): `waiting`, `approved`, `declined`, `none` (never asked
+     * or withdrawn) and `mine` (waiting for `$user`, the signed-in user by
+     * default).
+     */
+    public function scopeApprovalState(Builder $query, string|array $states, $user = null): Builder
+    {
+        $user ??= auth()->user();
+        Approvals::filter($query, (array) $states, $user ? (string) $user->getAuthIdentifier() : null);
+
+        return $query;
+    }
+
+    /** Only the records waiting for `$user`'s approval (RFC 0098). */
+    public function scopeWaitingFor(Builder $query, $user): Builder
+    {
+        Approvals::filter($query, ['mine'], (string) $user->getAuthIdentifier());
+
+        return $query;
     }
 
     /** What a notice calls one record of the model: "invoice". */

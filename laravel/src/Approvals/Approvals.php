@@ -5,7 +5,9 @@ namespace Elyra\Backend\Approvals;
 use Elyra\Backend\History\History;
 use Elyra\Backend\Notifications\ApprovalAsked;
 use Elyra\Backend\Notifications\ApprovalDecided;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +40,73 @@ final class Approvals
         $row = self::of($model)->orderByDesc('id')->first();
 
         return $row ? self::shape($row) : null;
+    }
+
+    /** The states a list filters by (RFC 0098): `mine` is waiting, asked of the user; `none` never asked or withdrawn. */
+    public const STATES = ['mine', 'waiting', 'approved', 'declined', 'none'];
+
+    /** The current approval of each of `$table`'s records: the latest row each. */
+    public static function currentRows(string $table): QueryBuilder
+    {
+        $latest = DB::table(self::TABLE)->where('model', $table)->groupBy('record')->selectRaw('MAX(id)');
+
+        return DB::table(self::TABLE)->whereIn('id', $latest);
+    }
+
+    /**
+     * `$query` narrowed to the records whose current approval is any of
+     * `$states` (RFC 0098), `mine` for `$userId`. Unknown states are
+     * ignored; none known, nothing is narrowed.
+     */
+    public static function filter(Builder $query, array $states, ?string $userId): void
+    {
+        $states = array_values(array_intersect(self::STATES, array_filter($states, 'is_string')));
+        if ($states === []) {
+            return;
+        }
+        $model = $query->getModel();
+        $table = $model->getTable();
+        $key = $model->qualifyColumn($model->getKeyName());
+        $query->where(function (Builder $where) use ($states, $userId, $table, $key) {
+            $plain = array_values(array_intersect($states, ['waiting', 'approved', 'declined']));
+            if ($plain) {
+                $where->orWhereIn($key, self::currentRows($table)->whereIn('state', $plain)->select('record'));
+            }
+            if (in_array('mine', $states, true)) {
+                if ($userId === null) {
+                    $where->orWhereRaw('1 = 0');
+                } else {
+                    $where->orWhereIn($key, self::currentRows($table)->where('state', 'waiting')->where('asked_of', $userId)->select('record'));
+                }
+            }
+            if (in_array('none', $states, true)) {
+                $where->orWhereNotIn($key, self::currentRows($table)->whereIn('state', ['waiting', 'approved', 'declined'])->select('record'));
+            }
+        });
+    }
+
+    /**
+     * The current approval of each of `$keys` (RFC 0098), in one query:
+     * `{ state, asked_of, asked_of_name }` by the record's key as text; a
+     * record never asked, or withdrawn, isn't in it.
+     */
+    public static function onRows(string $table, array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+        $keys = array_map('strval', $keys);
+        $latest = DB::table(self::TABLE)->where('model', $table)->whereIn('record', $keys)->groupBy('record')->selectRaw('MAX(id)');
+        $out = [];
+        foreach (DB::table(self::TABLE)->whereIn('id', $latest)->where('state', '!=', 'withdrawn')->get() as $row) {
+            $out[(string) $row->record] = [
+                'state' => $row->state,
+                'asked_of' => (string) $row->asked_of,
+                'asked_of_name' => $row->asked_of_name,
+            ];
+        }
+
+        return $out;
     }
 
     /** `{ approval, can: { ask, approve, decline, withdraw } }` for `$user`. */

@@ -28,6 +28,11 @@ pub struct Page<M> {
     /// header says a group's count and totals even when the page cuts it.
     /// `None` (`null`) when the list isn't grouped.
     pub groups: Option<std::collections::BTreeMap<String, Group>>,
+    /// Each row's current approval, by the row's key as text (RFC 0098):
+    /// what a Laravel list with an `approval` filter answers, so a list
+    /// shows the state without asking per record. A row never asked, or
+    /// withdrawn, isn't in it. `None` (`null`) when the list doesn't say.
+    pub approvals: Option<std::collections::BTreeMap<String, RowApproval>>,
 }
 
 /// One group of a grouped list (RFC 0074): how many rows it has, and its
@@ -41,6 +46,18 @@ pub struct Group {
     pub totals: Option<std::collections::BTreeMap<String, f64>>,
 }
 
+/// A row's current approval on a list's page (RFC 0098): its state
+/// (`waiting`, `approved` or `declined`) and who it's asked of.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RowApproval {
+    pub state: String,
+    pub asked_of: String,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub asked_of_name: Option<String>,
+}
+
 impl<M> Page<M> {
     /// A page without totals.
     pub fn new(data: Vec<M>, total: i64, per_page: i64, current_page: i64, last_page: i64) -> Self {
@@ -52,6 +69,7 @@ impl<M> Page<M> {
             last_page,
             totals: None,
             groups: None,
+            approvals: None,
         }
     }
 
@@ -93,10 +111,13 @@ mod de {
         totals: Option<std::collections::BTreeMap<String, f64>>,
         #[serde(default)]
         groups: Groups,
+        #[serde(default)]
+        approvals: Approvals,
     }
 
     type Totals = Option<std::collections::BTreeMap<String, f64>>;
     type Groups = Option<std::collections::BTreeMap<String, super::Group>>;
+    type Approvals = Option<std::collections::BTreeMap<String, super::RowApproval>>;
 
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
@@ -110,6 +131,8 @@ mod de {
             totals: Totals,
             #[serde(default)]
             groups: Groups,
+            #[serde(default)]
+            approvals: Approvals,
         },
         /// `paginate()`: the numbers beside `data`.
         Flat {
@@ -121,14 +144,15 @@ mod de {
 
     impl<'de, M: serde::Deserialize<'de>> serde::Deserialize<'de> for Page<M> {
         fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let (data, mut n, totals, groups) = match Shape::deserialize(deserializer)? {
+            let (data, mut n, totals, groups, approvals) = match Shape::deserialize(deserializer)? {
                 Shape::Resource {
                     data,
                     meta,
                     totals,
                     groups,
-                } => (data, meta, totals, groups),
-                Shape::Flat { data, numbers } => (data, numbers, None, None),
+                    approvals,
+                } => (data, meta, totals, groups, approvals),
+                Shape::Flat { data, numbers } => (data, numbers, None, None, None),
             };
             Ok(Page {
                 data,
@@ -138,6 +162,7 @@ mod de {
                 last_page: n.last_page,
                 totals: totals.or(n.totals.take()),
                 groups: groups.or(n.groups.take()),
+                approvals: approvals.or(n.approvals.take()),
             })
         }
     }
@@ -177,6 +202,38 @@ mod tests {
         assert!(serde_json::to_string(&none)
             .unwrap()
             .contains(r#""totals":null"#));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn approvals_from_either_shape_and_null_without() {
+        let flat: Page<i32> = serde_json::from_str(
+            r#"{"data":[1,2],"total":2,"per_page":25,"current_page":1,"last_page":1,"approvals":{"1":{"state":"waiting","asked_of":"7","asked_of_name":"Grace"}}}"#,
+        )
+        .unwrap();
+        let approvals = flat.approvals.unwrap();
+        assert_eq!(
+            approvals["1"],
+            RowApproval {
+                state: "waiting".into(),
+                asked_of: "7".into(),
+                asked_of_name: Some("Grace".into()),
+            }
+        );
+        assert!(!approvals.contains_key("2"));
+        let resource: Page<i32> = serde_json::from_str(
+            r#"{"data":[1],"meta":{"total":1,"per_page":25,"current_page":1,"last_page":1,"approvals":{"1":{"state":"approved","asked_of":"7"}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(resource.approvals.unwrap()["1"].state, "approved");
+        let none: Page<i32> = serde_json::from_str(
+            r#"{"data":[],"total":0,"per_page":25,"current_page":1,"last_page":1}"#,
+        )
+        .unwrap();
+        assert!(none.approvals.is_none());
+        assert!(serde_json::to_string(&none)
+            .unwrap()
+            .contains(r#""approvals":null"#));
     }
 
     #[cfg(feature = "serde")]

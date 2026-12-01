@@ -2,14 +2,16 @@
 //! customer sent to someone to approve, through the package's
 //! `Route::elyraApprovals()`: asked of Bob, who is told; approved by him
 //! and not by the one who asked; asked again when its credit changes;
-//! declined with a reason; withdrawn; each step a history line.
+//! declined with a reason; withdrawn; each step a history line. And the
+//! list by its approvals (RFC 0098): *Waiting for me*, each state, and
+//! each row's beside the page.
 //! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
 use elyra::auth::Auth;
 use elyra::backend::Backend;
 use elyra::testing::TestApp;
-use elyra::{command, commands, App, Ctx};
+use elyra::{command, commands, App, Ctx, Page};
 use serde_json::{json, Value};
 
 #[command]
@@ -19,6 +21,16 @@ async fn customers_store(ctx: Ctx, input: Value) -> elyra::Result<Value> {
         .post("/api/customers")
         .body(&input)
         .resource()
+        .await?)
+}
+
+#[command]
+async fn customers_index(ctx: Ctx, query: Value) -> elyra::Result<Page<Value>> {
+    Ok(ctx
+        .get::<Backend>()
+        .get("/api/customers")
+        .query(&query)
+        .json()
         .await?)
 }
 
@@ -106,6 +118,7 @@ async fn notifications_index(ctx: Ctx) -> elyra::Result<Value> {
 fn app(url: &str) -> TestApp {
     TestApp::new(App::new().backend(Backend::new(url)).commands(commands![
         customers_store,
+        customers_index,
         customers_update_many,
         customers_history,
         customers_approval,
@@ -115,6 +128,12 @@ fn app(url: &str) -> TestApp {
         customers_withdraw_approval,
         notifications_index
     ]))
+}
+
+/// This run's customers whose approval is any of `states` (RFC 0098).
+async fn by_approval(app: &TestApp, search: &str, states: Value) -> Page<Value> {
+    let query = json!({ "search": search, "filters": { "approval": states } });
+    app.invoke_ok("customers_index", (query,)).await
 }
 
 /// The notices about customer `id`.
@@ -267,4 +286,131 @@ async fn approving_a_customer_over_laravel() {
     }
     let asked = lines.iter().find(|l| l["action"] == "asked").unwrap();
     assert_eq!(asked["names"][&bob_id], "Bob", "{asked}");
+}
+
+#[tokio::test]
+async fn the_list_by_its_approvals_over_laravel() {
+    let Ok(url) = std::env::var("ELYRA_LARAVEL_URL") else {
+        eprintln!("skipping: set ELYRA_LARAVEL_URL (see scripts/laravel-backend.sh)");
+        return;
+    };
+    let ada = app(&url);
+    ada.get::<Auth>()
+        .sign_in("ada@example.com", "secret")
+        .await
+        .unwrap();
+    let bob = app(&url);
+    let bob_user = bob
+        .get::<Auth>()
+        .sign_in("bob@example.com", "secret")
+        .await
+        .unwrap();
+    let bob_id = bob_user["id"].to_string();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    // A unique run, every list below narrowed to it by the search.
+    let run = format!("Waiting{stamp}");
+    let mut ids = std::collections::BTreeMap::new();
+    for name in ["Asked", "Approved", "Declined", "Withdrawn", "Never"] {
+        let made: Value = ada
+            .invoke_ok(
+                "customers_store",
+                (json!({
+                    "name": format!("{run} {name}"),
+                    "email": format!("{}-{stamp}@example.com", name.to_lowercase()),
+                }),),
+            )
+            .await;
+        ids.insert(name, made["id"].as_i64().unwrap());
+    }
+    for name in ["Asked", "Approved", "Declined", "Withdrawn"] {
+        let _: Value = ada
+            .invoke_ok(
+                "customers_ask_approval",
+                (ids[name], bob_id.clone(), String::new()),
+            )
+            .await;
+    }
+    let _: Value = bob.invoke_ok("customers_approve", (ids["Approved"],)).await;
+    let _: Value = bob
+        .invoke_ok("customers_decline", (ids["Declined"], "No.".to_string()))
+        .await;
+    let _: Value = ada
+        .invoke_ok("customers_withdraw_approval", (ids["Withdrawn"],))
+        .await;
+
+    let search = run.to_lowercase();
+    let names = |page: &Page<Value>| {
+        let mut names: Vec<String> = page
+            .data
+            .iter()
+            .map(|c| {
+                c["name"]
+                    .as_str()
+                    .unwrap()
+                    .trim_start_matches(&format!("{run} "))
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+
+    // Waiting for me: Bob's, not Ada's, who asked.
+    assert_eq!(
+        names(&by_approval(&bob, &search, json!(["mine"])).await),
+        ["Asked"]
+    );
+    assert!(names(&by_approval(&ada, &search, json!(["mine"])).await).is_empty());
+    // Each state, and any of several.
+    assert_eq!(
+        names(&by_approval(&ada, &search, json!(["waiting"])).await),
+        ["Asked"]
+    );
+    assert_eq!(
+        names(&by_approval(&ada, &search, json!(["approved"])).await),
+        ["Approved"]
+    );
+    assert_eq!(
+        names(&by_approval(&ada, &search, json!(["declined", "approved"])).await),
+        ["Approved", "Declined"]
+    );
+    // Never asked, or withdrawn.
+    assert_eq!(
+        names(&by_approval(&ada, &search, json!(["none"])).await),
+        ["Never", "Withdrawn"]
+    );
+    // An unknown state narrows nothing, as an unknown filter's value.
+    assert_eq!(
+        names(&by_approval(&ada, &search, json!(["lost"])).await).len(),
+        5
+    );
+
+    // Each row's approval beside the page, by its key; none for the
+    // never asked and the withdrawn.
+    let page = by_approval(&ada, &search, json!([])).await;
+    assert_eq!(page.data.len(), 5);
+    let approvals = page.approvals.expect("approvals beside the page");
+    let of = |name: &str| approvals.get(&ids[name].to_string());
+    assert_eq!(of("Asked").unwrap().state, "waiting");
+    assert_eq!(of("Asked").unwrap().asked_of, bob_id);
+    assert_eq!(of("Asked").unwrap().asked_of_name.as_deref(), Some("Bob"));
+    assert_eq!(of("Approved").unwrap().state, "approved");
+    assert_eq!(of("Declined").unwrap().state, "declined");
+    assert!(of("Withdrawn").is_none());
+    assert!(of("Never").is_none());
+
+    // Approved, then changed: waiting for Bob again.
+    let _: Value = ada
+        .invoke_ok(
+            "customers_update_many",
+            (vec![ids["Approved"]], json!({ "credit": 900 })),
+        )
+        .await;
+    assert_eq!(
+        names(&by_approval(&bob, &search, json!(["mine"])).await),
+        ["Approved", "Asked"]
+    );
 }

@@ -27,7 +27,7 @@
 
 pub mod filter;
 mod page;
-pub use page::{Group, Page};
+pub use page::{Group, Page, RowApproval};
 
 use std::time::Duration;
 
