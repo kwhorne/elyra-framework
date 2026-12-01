@@ -281,6 +281,15 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **A record's story (v0.67.0)** —
+  [RFC 0089](proposals/0089-a-records-history.md): a record's history;
+  [RFC 0090](proposals/0090-the-apps-activity.md): the app's activity;
+  [RFC 0091](proposals/0091-a-value-put-back.md): a value put back;
+  [RFC 0092](proposals/0092-comments-on-a-record.md): comments on a
+  record; [RFC 0093](proposals/0093-comments-everywhere.md): comments
+  everywhere; [RFC 0094](proposals/0094-watching-a-record.md): watching
+  a record; [RFC 0095](proposals/0095-a-reminder-on-a-record.md): a
+  reminder on a record.
 - **Lists that change in bulk (v0.66.0)** —
   [RFC 0082](proposals/0082-a-related-record-in-a-cell.md): a related
   record in a cell, by its name; [RFC 0083](proposals/0083-a-filter-by-a-related-record.md):
@@ -522,21 +531,23 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: the trash, soft-deleted rows seen and restored, and a delete
   undone ([RFC 0088](proposals/0088-the-trash.md), done in v0.66.0).
   Next: a record's history, who changed what and when, a set's rows
-  as one batch ([RFC 0089](proposals/0089-a-records-history.md), done for v0.67.0).
+  as one batch ([RFC 0089](proposals/0089-a-records-history.md), done in v0.67.0).
   Next: the app's activity, every record's history in one place, by
-  who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), done for v0.67.0).
+  who, what and when ([RFC 0090](proposals/0090-the-apps-activity.md), done in v0.67.0).
   Next: a value put back from the history, a line's or a batch's, only
-  where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), done for v0.67.0).
+  where nobody changed it since ([RFC 0091](proposals/0091-a-value-put-back.md), done in v0.67.0).
   Next: comments on a record, the conversation beside its history, with
-  mentions that notify ([RFC 0092](proposals/0092-comments-on-a-record.md), done for v0.68.0).
+  mentions that notify ([RFC 0092](proposals/0092-comments-on-a-record.md), done in v0.67.0).
   Next: comments in the activity, offline through the outbox, and one
-  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), done for v0.68.0).
+  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), done in v0.67.0).
   Next: watching a record, told when it changes or is commented on, one
-  notice per act ([RFC 0094](proposals/0094-watching-a-record.md), done for v0.69.0).
+  notice per act ([RFC 0094](proposals/0094-watching-a-record.md), done in v0.67.0).
   Next: a reminder on a record, "remind me about this on Friday", told by
-  the OS locally and by Laravel's notifications ([RFC 0095](proposals/0095-a-reminder-on-a-record.md), accepted).
+  the OS locally and by Laravel's notifications ([RFC 0095](proposals/0095-a-reminder-on-a-record.md), done in v0.67.0).
+  Next: assigned to, a person on a record, picked from the people who
+  may see it, told when given it, and *Assigned to me* ([RFC 0096](proposals/0096-assigned-to.md), accepted).
   Next: approvals, a record sent to someone to approve, undone by a
-  change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), proposed).
+  change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

@@ -55,6 +55,9 @@ pub trait Model: Sized + Send + Unpin {
     /// Whether its records have comments (RFC 0092), from
     /// `#[model(comments)]`: `elyra::db::comments` keeps them.
     const COMMENTS: bool = false;
+    /// Whether its records have reminders (RFC 0095), from
+    /// `#[model(reminders)]`: `elyra::db::reminders` keeps them.
+    const REMINDERS: bool = false;
 
     /// The row as JSON, for its history: generated with `#[model(history)]`.
     fn history_json(&self) -> Option<serde_json::Value> {

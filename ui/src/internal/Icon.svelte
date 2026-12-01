@@ -24,6 +24,8 @@
     <path d="M10 4L6 8l4 4" />
   {:else if name === "chevron-right"}
     <path d="M6 4l4 4-4 4" />
+  {:else if name === "clock"}
+    <circle cx="8" cy="8.5" r="5.5" /><path d="M8 5.5v3l2 1.5M3 2.5L1.75 3.75M13 2.5l1.25 1.25" />
   {:else if name === "eye"}
     <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />
   {:else if name === "bell"}

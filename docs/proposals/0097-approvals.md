@@ -1,6 +1,6 @@
 # RFC 0097 — Approvals: a record sent to someone to approve
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0092](0092-comments-on-a-record.md), [RFC 0094](0094-watching-a-record.md) and [RFC 0096](0096-assigned-to.md)
+**Status:** accepted (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0092](0092-comments-on-a-record.md), [RFC 0094](0094-watching-a-record.md) and [RFC 0096](0096-assigned-to.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -42,7 +42,7 @@ This RFC gives a record an approval:
   conversation for the back and forth (RFC 0092). What's missing is the
   state between them and its rules.
 
-## Current state (0.70, with RFC 0089–0096)
+## Current state (0.68, with RFC 0089–0096)
 
 - A person field can say who should approve; nothing says whether they
   did.
@@ -126,6 +126,19 @@ This RFC gives a record an approval:
 5. **Who may ask?** *Recommendation:* anyone the model's `update` policy
    lets change it; who may be asked is the people (RFC 0096), and only
    someone who may `view` it is told.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **One approver at a time;** a chain is the app's, from its
+   `ApprovalDecided` listener.
+2. **Over Laravel only.**
+3. **A change after approval undoes it** and asks the same person again.
+4. **Every field but the bookkeeping counts,** `$approvalFields` to
+   narrow it.
+5. **Who may ask is the model's `update` policy;** who may be asked is
+   the people (RFC 0096), told only if they may `view` it.
 
 ## Not in this RFC
 
