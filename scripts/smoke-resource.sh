@@ -199,6 +199,9 @@ s = s.replace(
     "                .offline(),\n"
     "        )\n"
     "        .listen(resources::outbox_sent)\n"
+    "        .notification_actions(resources::invoice::invoices_notices(\n"
+    "            elyra::notifications::NotificationActions::new(),\n"
+    "        ))\n"
     "        .commands(resources::commands())",
     1,
 )
@@ -269,7 +272,8 @@ grep -q 'customers_index(query: CustomerQuery): Promise<Page<Customer>>' app/src
   fail "bindings lack the typed customers_index"
 grep -q 'export type JsonValue' app/src/bindings.ts || fail "bindings lack JsonValue"
 (cd app && npm install --no-audit --no-fund && npm run build 2>&1 | tee ../build.txt)
-if grep -qi 'warn' build.txt; then fail "the frontend build warns: $(grep -i warn build.txt)"; fi
+# A warning is a word: an asset's hash may have the letters in it (`Checkbox-7LBWARNV.js`).
+if grep -qiE '\bwarn' build.txt; then fail "the frontend build warns: $(grep -iE '\bwarn' build.txt)"; fi
 
 step "rata make:ui copies a component into the app"
 # To a file first: `grep -q` stops reading at the match, and rata writing
