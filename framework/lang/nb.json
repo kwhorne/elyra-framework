@@ -279,6 +279,11 @@
       "loading": "Laster kommentarene",
       "people": "Personer"
     },
+    "person": {
+      "nobody": "Ingen",
+      "assignToMe": "Tildel meg",
+      "assignedToMe": "Tildelt meg"
+    },
     "history": {
       "history": "Historikk",
       "created": ":name opprettet den",
