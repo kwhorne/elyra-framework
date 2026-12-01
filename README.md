@@ -164,12 +164,17 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.67.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.68.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.67.0** — **a record's story**: a model with `history` keeps who
+**v0.68.0** — **people on a record**: a `user` field is a
+[person](docs/ui/person.md) on a record, picked from the people, with
+*Assigned to me* in the list and a notice to the person assigned, and a
+record is sent to someone to [approve](docs/ui/approval.md), asked again
+when it changes after ([backend](docs/backend.md#approvals)).
+In 0.67.0, **a record's story**: a model with `history` keeps who
 changed what, and when ([History](docs/ui/history.md)), the app's
 [activity](docs/ui/activity.md) shows every record's in one place, and a
 change is put back from it where nobody changed it since. A record has
@@ -571,7 +576,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1570 Rust tests and 1420
+Every milestone is compiled, clippy-clean and tested — 1574 Rust tests and 1431
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.

@@ -178,10 +178,11 @@ As designed, with these differences:
   `assignedNames()`, `assignedTitle()` (the watchers', comments' or
   history's title) and `assignedUrl()`; the sentences go through
   `__()`.
-- **The history's `names`** is a column of RFC 0089's table (which
-  hasn't shipped), `{ id: name }` for the people a line's person fields
-  hold; locally it's always empty. `<History>` and `<Activity>` say the
-  name in place of the id.
+- **The history's `names`** is a column of RFC 0089's table, `{ id:
+  name }` for the people a line's person fields hold; locally it's always
+  empty. The table's own migration has it, and a table made by 0.67.0's
+  gets it from `add_names_to_elyra_history`. `<History>` and
+  `<Activity>` say the name in place of the id.
 - **The form has no *Assign to me*** beside the picker: the list's
   *Assigned to me* filter is, and picking oneself is a search away.
 - **Tested** against the test app the Laravel CI job builds (a
