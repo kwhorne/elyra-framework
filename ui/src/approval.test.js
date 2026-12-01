@@ -6,6 +6,8 @@ import { tick } from "svelte";
 import Approval from "./Approval.svelte";
 import History from "./History.svelte";
 import ApprovalBadge from "./ApprovalBadge.svelte";
+import ApproveMany from "./ApproveMany.svelte";
+import { confirm, toast } from "./test/runtime.js";
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
@@ -85,5 +87,52 @@ describe("ApprovalBadge (RFC 0098)", () => {
     expect(container.textContent.trim()).toBe("Venter på Grace");
     const nameless = render(ApprovalBadge, { approval: { state: "waiting", asked_of: "9" } }).container;
     expect(nameless.textContent.trim()).toBe("Waiting");
+  });
+});
+
+describe("ApproveMany (RFC 0100)", () => {
+  it("approves the selected, asking first for more than one, and says what was skipped", async () => {
+    const user = userEvent.setup();
+    const onapprove = vi.fn(async (ids) => ({ decided: ids.slice(0, 2), skipped: [{ id: ids[2], why: "not-waiting" }] }));
+    const clear = vi.fn();
+    const ondone = vi.fn();
+    render(ApproveMany, { ids: [1, 2, 3], onapprove, ondecline: vi.fn(), clear, ondone });
+    await user.click(screen.getByText("Approve 3"));
+    await settle();
+    expect(confirm).toHaveBeenCalledWith("Approve 3 selected?", expect.objectContaining({ confirmLabel: "Approve" }));
+    expect(onapprove).toHaveBeenCalledWith([1, 2, 3]);
+    expect(toast).toHaveBeenLastCalledWith("2 decided · 1 skipped: no longer waiting", { variant: "warning" });
+    expect(ondone).toHaveBeenCalledWith({ decided: [1, 2], skipped: [{ id: 3, why: "not-waiting" }] });
+    expect(clear).toHaveBeenCalled();
+  });
+
+  it("one isn't asked; many go in calls of 500", async () => {
+    const user = userEvent.setup();
+    const onapprove = vi.fn(async (ids) => ({ decided: ids, skipped: [] }));
+    render(ApproveMany, { ids: [7], onapprove });
+    await user.click(screen.getByText("Approve 1"));
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenLastCalledWith("1 decided", { variant: "success" });
+    document.body.innerHTML = "";
+    const ids = Array.from({ length: 1201 }, (_, i) => i + 1);
+    render(ApproveMany, { ids, onapprove });
+    await user.click(screen.getByText("Approve 1201"));
+    await settle();
+    expect(onapprove.mock.calls.slice(1).map(([chunk]) => chunk.length)).toEqual([500, 500, 201]);
+    expect(toast).toHaveBeenLastCalledWith("1201 decided", { variant: "success" });
+  });
+
+  it("declines with one reason for all", async () => {
+    const user = userEvent.setup();
+    const ondecline = vi.fn(async (ids) => ({ decided: ids, skipped: [] }));
+    render(ApproveMany, { ids: [1, 2], onapprove: vi.fn(), ondecline });
+    await user.click(screen.getByText("Decline 2…"));
+    const decline = screen.getByText("Decline");
+    expect(decline.closest("button").disabled).toBe(true);
+    await user.type(screen.getByLabelText("Why"), "Duplicates");
+    await user.click(screen.getByText("Decline"));
+    await settle();
+    expect(ondecline).toHaveBeenCalledWith([1, 2], "Duplicates");
   });
 });

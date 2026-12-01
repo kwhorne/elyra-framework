@@ -1,6 +1,6 @@
 # RFC 0100 — Approve from where you are: the inbox and many at once
 
-**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0077](0077-every-match-selected.md), [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md) and [RFC 0099](0099-for-me.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -115,6 +115,37 @@ Accepted 2026-12-01, with the open questions' recommendations:
 4. **One notice per person who asked, per call;** each record still has
    its history line.
 5. **Every match,** in calls of 500.
+
+## As built
+
+As designed, with these differences:
+
+- **Why one is skipped** is `missing`, `hidden` (its `view` policy),
+  `not-waiting` or `not-asked`; `own` too, though asking oneself is
+  already refused. `<ApproveMany>`'s toast says them in words
+  (`skippedNotWaiting`, `skippedNotAsked`, `skippedOwn`,
+  `skippedMissing`, `skippedHidden`), each once.
+- **Each record in its own transaction:** one that fails doesn't undo
+  the ones before it; the answer says what was decided.
+- **The notice for many** links to the list (`/{resource}`) and has
+  `records`, the keys decided; for one it's RFC 0097's, by the title.
+- **Declining many** takes its reason in a field beside the buttons, not
+  a dialog, as `<Approval>` and `<Inbox>` do.
+- **The generated list's rows can be selected** with `--approval`
+  (`select`), the buttons in its `bulk` snippet.
+- **`make:inbox`** approves and declines through each model's own
+  `{p}_approve` and `{p}_decline`, by the item's `model`; a model without
+  approvals gets no buttons.
+- **The words** are the `approval` group's `approveMany`,
+  `declineMany`, `confirmApprove`, `decided`, `skipped` and the skips',
+  in English and Norwegian.
+- **Tested** against the test app the Laravel CI job builds:
+  `framework/tests/laravel_approvals.rs` (many decided, one no longer
+  waiting and one gone skipped, the one who asked told once for two, the
+  one who asked not deciding, a decline needing its reason); in the
+  components' tests (asked first for many, not for one, calls of 500,
+  the toast, declining with a reason, the inbox's buttons); and by
+  `make:resource --backend --approval` and `make:inbox` in the smoke.
 
 ## Not in this RFC
 

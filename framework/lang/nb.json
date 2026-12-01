@@ -359,7 +359,17 @@
       "waitingForMe": "Venter på meg",
       "waiting": "Venter",
       "approved": "Godkjent",
-      "declined": "Avvist"
+      "declined": "Avvist",
+      "approveMany": "Godkjenn :count",
+      "declineMany": "Avvis :count …",
+      "confirmApprove": "Godkjenne :count valgte?",
+      "decided": ":count avgjort",
+      "skipped": ":count hoppet over",
+      "skippedNotWaiting": "venter ikke lenger",
+      "skippedNotAsked": "sendt til en annen",
+      "skippedOwn": "din egen forespørsel",
+      "skippedMissing": "finnes ikke",
+      "skippedHidden": "ikke synlig for deg"
     },
     "history": {
       "history": "Historikk",

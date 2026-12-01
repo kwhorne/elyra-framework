@@ -4,7 +4,9 @@
 //! and not by the one who asked; asked again when its credit changes;
 //! declined with a reason; withdrawn; each step a history line. And the
 //! list by its approvals (RFC 0098): *Waiting for me*, each state, and
-//! each row's beside the page.
+//! each row's beside the page. And many at once (RFC 0100): the ones
+//! waiting for the user decided, the rest skipped and said, the one who
+//! asked told once for many.
 //! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
@@ -97,6 +99,27 @@ async fn customers_decline(ctx: Ctx, id: i64, reason: String) -> elyra::Result<V
         .await?)
 }
 
+/// What `make:resource --backend --approval` generates for many (RFC 0100).
+#[command]
+async fn customers_approve_many(ctx: Ctx, ids: Vec<i64>) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post("/api/customers/approvals/approve")
+        .body(&json!({ "ids": ids }))
+        .json()
+        .await?)
+}
+
+#[command]
+async fn customers_decline_many(ctx: Ctx, ids: Vec<i64>, reason: String) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post("/api/customers/approvals/decline")
+        .body(&json!({ "ids": ids, "reason": reason }))
+        .json()
+        .await?)
+}
+
 #[command]
 async fn customers_withdraw_approval(ctx: Ctx, id: i64) -> elyra::Result<Value> {
     Ok(ctx
@@ -126,6 +149,8 @@ fn app(url: &str) -> TestApp {
         customers_approve,
         customers_decline,
         customers_withdraw_approval,
+        customers_approve_many,
+        customers_decline_many,
         notifications_index
     ]))
 }
@@ -412,5 +437,129 @@ async fn the_list_by_its_approvals_over_laravel() {
     assert_eq!(
         names(&by_approval(&bob, &search, json!(["mine"])).await),
         ["Approved", "Asked"]
+    );
+}
+
+#[tokio::test]
+async fn approving_many_over_laravel() {
+    let Ok(url) = std::env::var("ELYRA_LARAVEL_URL") else {
+        eprintln!("skipping: set ELYRA_LARAVEL_URL (see scripts/laravel-backend.sh)");
+        return;
+    };
+    let ada = app(&url);
+    ada.get::<Auth>()
+        .sign_in("ada@example.com", "secret")
+        .await
+        .unwrap();
+    let bob = app(&url);
+    let bob_user = bob
+        .get::<Auth>()
+        .sign_in("bob@example.com", "secret")
+        .await
+        .unwrap();
+    let bob_id = bob_user["id"].to_string();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let mut ids = std::collections::BTreeMap::new();
+    for name in ["A", "B", "C", "Never"] {
+        let made: Value = ada
+            .invoke_ok(
+                "customers_store",
+                (json!({
+                    "name": format!("Many{stamp} {name}"),
+                    "email": format!("many-{}-{stamp}@example.com", name.to_lowercase()),
+                }),),
+            )
+            .await;
+        ids.insert(name, made["id"].as_i64().unwrap());
+    }
+    for name in ["A", "B", "C"] {
+        let _: Value = ada
+            .invoke_ok(
+                "customers_ask_approval",
+                (ids[name], bob_id.clone(), String::new()),
+            )
+            .await;
+    }
+    // Bob approves three and one that's gone: two decided, the rest said.
+    let answer: Value = bob
+        .invoke_ok(
+            "customers_approve_many",
+            (vec![ids["A"], ids["B"], ids["Never"], 999_999_999],),
+        )
+        .await;
+    assert_eq!(
+        answer["decided"],
+        json!([ids["A"].to_string(), ids["B"].to_string()]),
+        "{answer}"
+    );
+    let why = |id: i64| {
+        answer["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"].as_str() == Some(id.to_string().as_str()))
+            .map(|s| s["why"].as_str().unwrap().to_string())
+    };
+    assert_eq!(
+        why(ids["Never"]).as_deref(),
+        Some("not-waiting"),
+        "{answer}"
+    );
+    assert_eq!(why(999_999_999).as_deref(), Some("missing"), "{answer}");
+    for name in ["A", "B"] {
+        let state: Value = ada.invoke_ok("customers_approval", (ids[name],)).await;
+        assert_eq!(state["approval"]["state"], "approved", "{name}: {state}");
+        let lines: Vec<Value> = ada.invoke_ok("customers_history", (ids[name],)).await;
+        assert!(lines.iter().any(|l| l["action"] == "approved"), "{name}");
+    }
+
+    // Ada, who asked, is told once for the two.
+    let list: Value = ada.invoke_ok("notifications_index", ()).await;
+    let a = ids["A"].to_string();
+    let about_a: Vec<&Value> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| {
+            n["data"]["records"]
+                .as_array()
+                .is_some_and(|r| r.iter().any(|x| x.as_str() == Some(a.as_str())))
+        })
+        .collect();
+    assert_eq!(about_a.len(), 1, "{about_a:?}");
+    assert_eq!(about_a[0]["data"]["title"], "Bob approved 2 customers");
+    assert_eq!(about_a[0]["data"]["url"], "/customers");
+
+    // Ada, who asked, may not decide what waits for Bob.
+    let answer: Value = ada
+        .invoke_ok("customers_approve_many", (vec![ids["C"]],))
+        .await;
+    assert_eq!(answer["decided"], json!([]), "{answer}");
+    assert_eq!(answer["skipped"][0]["why"], "not-asked", "{answer}");
+
+    // Declining many needs a reason; with one, each declined.
+    let refused = bob
+        .invoke_err("customers_decline_many", (vec![ids["C"]], " ".to_string()))
+        .await;
+    assert!(refused.contains("reason"), "{refused}");
+    let answer: Value = bob
+        .invoke_ok(
+            "customers_decline_many",
+            (vec![ids["C"]], "A duplicate.".to_string()),
+        )
+        .await;
+    assert_eq!(answer["decided"], json!([ids["C"].to_string()]), "{answer}");
+    let state: Value = bob.invoke_ok("customers_approval", (ids["C"],)).await;
+    assert_eq!(state["approval"]["reason"], "A duplicate.");
+    // One of hers: told of it by its title.
+    let told_c = told(&ada, ids["C"]).await;
+    assert!(
+        told_c
+            .iter()
+            .any(|n| n["data"]["title"] == format!("Bob declined customer Many{stamp} C")),
+        "{told_c:?}"
     );
 }
