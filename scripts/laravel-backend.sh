@@ -134,6 +134,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraWatchers(['customers' => \App\Models\Customer::class]);
     // RFC 0096: who a customer may be assigned to.
     Route::elyraPeople();
+    // RFC 0099: the user's inbox, across the customers.
+    Route::elyraInbox(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
     // RFC 0076: a list's saved views, the user's and the team's.
@@ -256,6 +258,12 @@ class Customer extends Model
     // RFC 0096: who handles it, told when given it.
     use \Elyra\Backend\Concerns\ElyraAssignments;
     protected $assignees = ['handler_id'];
+
+    /** RFC 0099: a closed customer isn't work in the inbox. */
+    public function scopeInbox($query)
+    {
+        return $query->where('name', 'not like', '%(closed)');
+    }
 
     /** Where the contract is stored isn't the API's business. */
     protected $hidden = ['contract_path'];
@@ -543,7 +551,8 @@ class CustomerPolicy
 {
     public function view(User $user, Customer $customer): bool
     {
-        return $user->can('customers.view');
+        // RFC 0099: a customer named "(hidden)" is one nobody may see, for the inbox's tests.
+        return $user->can('customers.view') && ! str_ends_with((string) $customer->name, '(hidden)');
     }
 
     /** RFC 0090: the activity's customers, for a user who may list them. */

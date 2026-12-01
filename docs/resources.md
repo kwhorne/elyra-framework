@@ -415,6 +415,27 @@ rata make:activity --backend /api/elyra/activity     # the ones over Laravel
 - A resource made with `--history` or `--comments` later isn't in it until
   `make:activity --force`; or add it to `MODELS` and the page's `models`.
 
+### The inbox
+
+`rata make:inbox` gathers the user's open work over the Laravel
+resources into one page ([RFC 0099](proposals/0099-for-me.md)): what
+waits for their approval (`--approval`), what's assigned to them (a
+person field) and their reminders that are due (`--remind`).
+
+```sh
+rata make:inbox --backend /api/elyra/inbox
+```
+
+- `src/resources/inbox/mod.rs`: `inbox_index()`, `inbox_counts()`, and
+  `inbox_done(id)` and `inbox_snooze(id, at)` for a reminder in it, at
+  the package's `/elyra/reminders`.
+- `#/inbox`: [`<Inbox>`](ui/inbox.md), each item linked to its record's
+  page, read again when the count changes; *For me* in the navigation
+  with the count, `inboxCount(() => api.inbox_counts())`.
+- rata prints `Route::elyraInbox([...])` with the resources. Locally
+  there's no inbox: [`make:reminders`](#a-reminder-on-a-record) is the page for a local
+  app's reminders.
+
 ## On a model you already have
 
 ```bash

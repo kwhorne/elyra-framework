@@ -322,6 +322,23 @@
       "watchHint": "Be told when it changes or is commented on",
       "stopHint": "Stop being told"
     },
+    "inbox": {
+      "inbox": "For me",
+      "waiting": "Waiting for my approval",
+      "assigned": "Assigned to me",
+      "reminders": "Reminders due",
+      "nothingWaiting": "Nothing waits for your approval",
+      "nothingAssigned": "Nothing is assigned to you",
+      "nothingDue": "No reminders are due",
+      "allClear": "Nothing waits for you",
+      "more": ":count more",
+      "done": "Done",
+      "snooze": "Snooze",
+      "anHour": "In an hour",
+      "tomorrowMorning": "Tomorrow morning",
+      "nextMonday": "Next Monday",
+      "loading": "Loading your work"
+    },
     "approval": {
       "approval": "Approval",
       "notAsked": "Not sent for approval",

@@ -5148,6 +5148,66 @@ export function onNotification(handler: (e: NotificationEvent) => void): () => v
   });
 }
 
+/** The kinds of notice that change a user's inbox (RFC 0099): asked to approve, assigned, a reminder due. */
+function changesInbox(n: BackendNotification): boolean {
+  const data = n.data ?? {};
+  return data.action === "approval" || data.action === "assigned" || "reminder" in data;
+}
+
+/** A count the app's navigation shows: a store, read again on `refresh()`. */
+export interface CountStore {
+  subscribe(run: (count: number) => void): () => void;
+  /** Read it again: after the page acts on one of its items. */
+  refresh(): Promise<void>;
+}
+
+/**
+ * The user's open work as one number (RFC 0099), for `<NavItem count>`:
+ * `read()` (the app's `inbox_counts` command, `{ waiting, assigned,
+ * reminders }`) when first subscribed, and again when a notice that changes
+ * it arrives (asked to approve, assigned, a reminder due) or on
+ * `refresh()`. Not polled: work that ends elsewhere is seen at the next
+ * notice or the next read. A failed read keeps the last count.
+ */
+export function inboxCount(read: () => Promise<Record<string, number> | null | undefined>): CountStore {
+  let count = 0;
+  const listeners = new Set<(count: number) => void>();
+  let stop: (() => void) | null = null;
+  // Each read numbered, so an earlier answer arriving late doesn't win.
+  let asked = 0;
+  const refresh = async () => {
+    const mine = ++asked;
+    try {
+      const counts = (await read()) ?? {};
+      if (mine !== asked) return;
+      count = Object.values(counts).reduce((sum, n) => sum + (Number(n) || 0), 0);
+      for (const listener of listeners) listener(count);
+    } catch {
+      // Offline, or signed out: the last count stands.
+    }
+  };
+  return {
+    subscribe(run) {
+      listeners.add(run);
+      run(count);
+      if (listeners.size === 1) {
+        void refresh();
+        stop = onNotification((e) => {
+          if (changesInbox(e.notification)) void refresh();
+        });
+      }
+      return () => {
+        listeners.delete(run);
+        if (listeners.size === 0) {
+          stop?.();
+          stop = null;
+        }
+      };
+    },
+    refresh,
+  };
+}
+
 /**
  * Called when the user clicks a notification in the OS. An in-app `url` is
  * opened already (while `notifications` is subscribed); a full URL is the

@@ -19,6 +19,7 @@ mod documents;
 mod icon;
 mod make;
 mod make_activity;
+mod make_inbox;
 mod make_notifications;
 mod make_reminders;
 mod make_resource;
@@ -84,6 +85,8 @@ COMMANDS:
     make:activity           Every record's history in one place, an #/activity page
     make:reminders          The user's reminders on records, a #/reminders page
                               [--backend /api/elyra/activity] [--dry-run] [--force]
+    make:inbox              The user's open work across the app, a #/inbox page
+                              --backend /api/elyra/inbox [--dry-run] [--force]
     make:ui <Component>     Copy one of @elyra/ui's components into the app, to change
                               [--force] [--list]
     mcp inspect [--json]    The MCP tools the app exposes to AI agents
@@ -129,6 +132,7 @@ fn main() {
         "make:notifications" => run(make_notifications::make_notifications),
         "make:activity" => run(make_activity::make_activity),
         "make:reminders" => run(make_reminders::make_reminders),
+        "make:inbox" => run(make_inbox::make_inbox),
         "make:ui" => run(make_ui::make_ui),
         "mcp" => run(mcp),
         "assistant" => run(assistant),
