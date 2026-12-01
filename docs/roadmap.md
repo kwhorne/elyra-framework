@@ -536,7 +536,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: a reminder on a record, "remind me about this on Friday", told by
   the OS locally and by Laravel's notifications ([RFC 0095](proposals/0095-a-reminder-on-a-record.md), accepted).
   Next: assigned to, a person on a record, picked from the people who
-  may see it, told when given it, and *Assigned to me* ([RFC 0096](proposals/0096-assigned-to.md), accepted).
+  may see it, told when given it, and *Assigned to me* ([RFC 0096](proposals/0096-assigned-to.md), done for v0.70.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

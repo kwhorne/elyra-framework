@@ -1,6 +1,6 @@
 # RFC 0096 — Assigned to: a person on a record
 
-**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -153,6 +153,45 @@ Accepted 2026-12-01, with the open questions' recommendations:
 3. **The one it was taken from** isn't told apart; they watch it.
 4. **Over Laravel only;** a local person field is refused.
 5. **The names are kept** with the history's line.
+
+## As built
+
+As designed, with these differences:
+
+- **The field is named `<name>_id`:** `handler_id:user?`, as a
+  reference is `team_id:references:Team`; the record's JSON is the id,
+  and the views find the name (`{p}_person(id)`) rather than the server
+  adding `handler: { id, name }`, which is the app's resource's to add.
+- **The people are the resource's commands:** `{p}_people(search)` and
+  `{p}_person(id)` ask the package's `/elyra/people` (`?search=`, or
+  `?ids[]=` to name them). The list's column is RFC 0082's `ref` over
+  them, its filter RFC 0083's.
+- **`elyra.people` is a gate on each person listed**
+  (`fn ($user, $person)`), defined to allow any by `Route::elyraPeople()`
+  unless the app defines it first.
+- **`ElyraAssignments` hooks the model's own `created` and `updated`**,
+  so it tells without `ElyraHistory`; a change to many is collected in
+  `History::batch` (RFC 0086's macros), one notice per person per model.
+  With RFC 0094's `ElyraWatchers`, the person watches what they're
+  given.
+- **The notice's words** come from the model: `assignedName()`,
+  `assignedNames()`, `assignedTitle()` (the watchers', comments' or
+  history's title) and `assignedUrl()`; the sentences go through
+  `__()`.
+- **The history's `names`** is a column of RFC 0089's table (which
+  hasn't shipped), `{ id: name }` for the people a line's person fields
+  hold; locally it's always empty. `<History>` and `<Activity>` say the
+  name in place of the id.
+- **The form has no *Assign to me*** beside the picker: the list's
+  *Assigned to me* filter is, and picking oneself is a search away.
+- **Tested** against the test app the Laravel CI job builds (a
+  customer's `handler_id`): `framework/tests/laravel_assignments.rs` is
+  a step of its own (the people by search and by id, told when given
+  one, not when taking it oneself, once for two at once, named in the
+  history); in the components' tests (`<Person>`, the history and the
+  activity naming people); by `make:resource --backend --generate
+  handler_id:user?` in the smoke (its commands built, linted, formatted
+  and tested, and a local person field refused).
 
 ## Not in this RFC
 
