@@ -191,12 +191,14 @@ class ElyraBackendServiceProvider extends ServiceProvider
          * GET /elyra/activity, /elyra/activity/batches/{batch} and
          * /elyra/activity/users (RFC 0090): every record's history in one
          * place, for the models named, each only for a user its `viewAny`
-         * lets list them. Inside `auth:sanctum`:
+         * lets list them; /elyra/activity/comments (RFC 0093) the comments
+         * on the ones with `ElyraComments`. Inside `auth:sanctum`:
          *
          *     Route::elyraActivity(['invoices' => Invoice::class, 'customers' => Customer::class]);
          */
         Route::macro('elyraActivity', function (array $models) {
             Route::get('/elyra/activity', fn (Request $request) => ActivityController::index($request, $models));
+            Route::get('/elyra/activity/comments', fn (Request $request) => ActivityController::comments($request, $models));
             Route::get('/elyra/activity/users', fn (Request $request) => ActivityController::users($request, $models));
             Route::get('/elyra/activity/batches/{batch}', fn (Request $request, string $batch) => ActivityController::batch($request, $models, $batch))
                 ->where('batch', '[A-Za-z0-9-]+');

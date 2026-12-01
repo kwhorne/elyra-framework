@@ -32,6 +32,9 @@ pub struct Comment {
     pub model: String,
     /// The record's key.
     pub record: String,
+    /// The record's title when the comment was posted (RFC 0093), as a
+    /// history line keeps it.
+    pub title: Option<String>,
     /// Unix seconds.
     pub at: i64,
     /// `null`: the app itself, a write outside a signed-in user's command.
@@ -94,6 +97,7 @@ async fn ensure(db: &Database) -> Result<()> {
             t.id();
             t.string("model");
             t.string("record");
+            t.string("title").nullable();
             t.string("author_id").nullable();
             t.string("author_name").nullable();
             t.text("body");
@@ -137,7 +141,8 @@ async fn run(db: &Database, sql: String, values: &[Value]) -> Result<sqlx::any::
         .await?)
 }
 
-const COLUMNS: &str = "id, model, record, at, author_id, author_name, body, mentions, edited_at";
+const COLUMNS: &str =
+    "id, model, record, title, at, author_id, author_name, body, mentions, edited_at";
 
 async fn fetch(db: &Database, sql: String, values: &[Value]) -> Result<Vec<Comment>> {
     crate::live::depends_on(TABLE);
@@ -157,6 +162,7 @@ async fn fetch(db: &Database, sql: String, values: &[Value]) -> Result<Vec<Comme
                 id: r.try_get("id").unwrap_or(0),
                 model: r.try_get("model").unwrap_or_default(),
                 record: r.try_get("record").unwrap_or_default(),
+                title: r.try_get("title").ok().flatten(),
                 at: r.try_get("at").unwrap_or(0),
                 author: author_name.map(|name| Actor {
                     id: r.try_get("author_id").ok().flatten(),
@@ -184,8 +190,22 @@ pub async fn find(db: &Database, id: i64) -> Result<Option<Comment>> {
     Ok(fetch(db, sql, &[Value::Int(id)]).await?.into_iter().next())
 }
 
-/// Post a comment on `model`'s record `record`, by the command's user.
-pub async fn post(db: &Database, model: &str, record: &str, body: &str) -> Result<Comment> {
+/// A record's title as its comments keep it (RFC 0093): its model's
+/// `title = "…"` field, or a `name`, `title` or `number` field's value.
+pub fn title_of<M: crate::Model + Serialize>(record: &M) -> Option<String> {
+    let row = serde_json::to_value(record).ok()?;
+    crate::history::title_of(Some(&row), M::HISTORY_TITLE)
+}
+
+/// Post a comment on `model`'s record `record` (whose title is `title`),
+/// by the command's user.
+pub async fn post(
+    db: &Database,
+    model: &str,
+    record: &str,
+    title: Option<&str>,
+    body: &str,
+) -> Result<Comment> {
     ensure(db).await?;
     let body = checked(body)?;
     let who = actor();
@@ -195,6 +215,7 @@ pub async fn post(db: &Database, model: &str, record: &str, body: &str) -> Resul
     let values = [
         Value::Text(model.into()),
         Value::Text(record.into()),
+        title.map(|t| Value::Text(t.into())).unwrap_or(Value::Null),
         who.as_ref()
             .and_then(|w| w.id.clone())
             .map(Value::Text)
@@ -208,7 +229,7 @@ pub async fn post(db: &Database, model: &str, record: &str, body: &str) -> Resul
     ];
     let marks: Vec<String> = (1..=values.len()).map(|i| placeholder(driver, i)).collect();
     let insert = format!(
-        "INSERT INTO {TABLE} (model, record, author_id, author_name, body, mentions, at) VALUES ({})",
+        "INSERT INTO {TABLE} (model, record, title, author_id, author_name, body, mentions, at) VALUES ({})",
         marks.join(", ")
     );
     // Its id, as the model layer's insert reads it back.
@@ -325,6 +346,87 @@ pub async fn list(
     }
     sql.push_str(&format!(" ORDER BY id DESC LIMIT {}", limit.clamp(1, 200)));
     fetch(db, sql, &values).await
+}
+
+/// The comments across records (RFC 0093), newest first: `limit` of them,
+/// before the comment `before` when given. `filter`'s `user` is the
+/// author; its `actions`, when given, must name `commented`.
+pub async fn activity(
+    db: &Database,
+    filter: &crate::history::ActivityFilter,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Comment>> {
+    if filter.models.is_empty()
+        || (!filter.actions.is_empty() && !filter.actions.iter().any(|a| a == "commented"))
+    {
+        return Ok(Vec::new());
+    }
+    ensure(db).await?;
+    let driver = db.driver();
+    let mut values = Vec::new();
+    let mut sql = format!(
+        "SELECT {COLUMNS} FROM {TABLE} WHERE model {}",
+        crate::history::any_of(driver, &filter.models, &mut values)
+    );
+    if let Some(user) = &filter.user {
+        values.push(Value::Text(user.clone()));
+        sql.push_str(&format!(
+            " AND author_id = {}",
+            placeholder(driver, values.len())
+        ));
+    }
+    if let Some(since) = filter.since {
+        values.push(Value::Int(since));
+        sql.push_str(&format!(" AND at >= {}", placeholder(driver, values.len())));
+    }
+    if let Some(until) = filter.until {
+        values.push(Value::Int(until));
+        sql.push_str(&format!(" AND at < {}", placeholder(driver, values.len())));
+    }
+    if let Some(id) = before {
+        values.push(Value::Int(id));
+        sql.push_str(&format!(" AND id < {}", placeholder(driver, values.len())));
+    }
+    sql.push_str(&format!(" ORDER BY id DESC LIMIT {}", limit.clamp(1, 200)));
+    fetch(db, sql, &values).await
+}
+
+/// The authors of these models' comments: each once, by their id, with the
+/// name of their newest comment.
+pub async fn authors(db: &Database, models: &[String]) -> Result<Vec<Actor>> {
+    if models.is_empty() {
+        return Ok(Vec::new());
+    }
+    ensure(db).await?;
+    crate::live::depends_on(TABLE);
+    let mut values = Vec::new();
+    let sql = format!(
+        "SELECT author_id, author_name FROM {TABLE} WHERE id IN \
+         (SELECT MAX(id) FROM {TABLE} WHERE author_name IS NOT NULL AND model {} GROUP BY author_id) \
+         ORDER BY author_name",
+        crate::history::any_of(db.driver(), models, &mut values)
+    );
+    let mut args = AnyArguments::default();
+    for v in &values {
+        bind_value(&mut args, v)?;
+    }
+    use sqlx::Row;
+    let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
+        .fetch_all(db.pool())
+        .await?;
+    Ok(rows
+        .iter()
+        .filter_map(|r| {
+            Some(Actor {
+                id: r.try_get("author_id").ok().flatten(),
+                name: r
+                    .try_get::<Option<String>, _>("author_name")
+                    .ok()
+                    .flatten()?,
+            })
+        })
+        .collect())
 }
 
 #[cfg(test)]

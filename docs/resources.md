@@ -304,11 +304,15 @@ rata make:resource Invoice --generate number:string status:string --history --co
   `{plural}_comment_delete(id, comment)`, with the `view` ability; an
   edit or a delete is its author's, or needs `comments.moderate`.
 - The detail view has a *Comments* card: [`<Comments>`](ui/comments.md),
-  read again when the comments' live query changes.
+  read again when the comments' live query changes. With `--history`
+  too, one *Activity* card has both, a tab each: *Comments* and *History*
+  ([RFC 0093](proposals/0093-comments-everywhere.md)).
 - Over a backend, the commands ask `Route::elyraComments()`, with
   `{plural}_comment_people(id, search)` for who may be mentioned; the
   card is the signed-in user's (`$auth.user?.id`) and listens to the
-  record's channel. rata prints the Laravel side.
+  record's channel. A post, an edit or a delete without the network
+  waits in the outbox, and the card shows it (`queued`) until it's
+  sent. rata prints the Laravel side.
 
 ### A reminder on a record
 
@@ -334,8 +338,8 @@ rata make:reminders --backend /api/elyra/reminders   # over Laravel
 
 ### The app's activity
 
-`rata make:activity` gathers every resource that keeps its history into
-one page ([RFC 0090](proposals/0090-the-apps-activity.md)):
+`rata make:activity` gathers every resource that keeps its history, or
+has comments, into one page ([RFC 0090](proposals/0090-the-apps-activity.md)):
 
 ```sh
 rata make:activity                                   # the local resources
@@ -346,11 +350,13 @@ rata make:activity --backend /api/elyra/activity     # the ones over Laravel
   `activity_batch(batch)` and `activity_users()`. Locally they read
   `_elyra_history`, each model only for a user with its `{plural}.view`
   ([`may`](models.md#the-activity-across-records)); over Laravel they ask
-  `Route::elyraActivity()`, which rata prints.
+  `Route::elyraActivity()`, which rata prints. With a model with
+  comments, `activity_comments(query)` too, and the people include their
+  authors ([RFC 0093](proposals/0093-comments-everywhere.md)).
 - `#/activity`: [`<Activity>`](ui/activity.md) with each model's labels
   and its fields', a line linked to its record's page, the filters in the
   URL, in the navigation.
-- A resource made with `--history` later isn't in it until
+- A resource made with `--history` or `--comments` later isn't in it until
   `make:activity --force`; or add it to `MODELS` and the page's `models`.
 
 ## On a model you already have

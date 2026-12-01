@@ -213,7 +213,8 @@ As designed, with these differences:
 - **Not yet:** a comment in `<Activity>` (RFC 0090), a comment through
   the outbox (RFC 0007) when offline, and one *Activity* card for
   `--history --comments` (the detail view gets a *History* card and a
-  *Comments* card). These come in a follow-up.
+  *Comments* card). These come in a follow-up,
+  [RFC 0093](0093-comments-everywhere.md).
 - **The words** are `comments`, `earlier`, `write`, `post`, `edit`,
   `save`, `cancel`, `delete`, `edited`, `deleteAsk`, `sending`,
   `noComments`, `theApp`, `loading` and `people`, and the history's

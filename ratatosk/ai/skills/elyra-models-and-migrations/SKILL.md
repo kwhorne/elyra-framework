@@ -46,7 +46,9 @@ struct Post {
   `put_back_batch`, RFC 0091); don't copy old values back by hand.
 - `comments` in `#[model(..)]` and `elyra::db::comments` (`post`, `list`,
   `edit`, `delete`, RFC 0092) keep a record's comments, by the command's
-  user, `@[name](id)` for a mention. Don't add a `notes` table.
+  user, `@[name](id)` for a mention, with the record's title
+  (`comments::title_of`); `comments::activity` reads them across records
+  (RFC 0093). Don't add a `notes` table.
 - `reminders` in `#[model(..)]` and `elyra::db::reminders` (`set`,
   `of_record`, `mine`, `done`, `snooze`, `delete`, RFC 0095) keep a user's
   reminders on a record; `RemindersProvider` shows them in the OS when

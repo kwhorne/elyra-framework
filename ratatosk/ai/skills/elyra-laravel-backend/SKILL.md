@@ -122,9 +122,11 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `make:resource --backend --comments`, RFC 0092) are
   `Route::elyraComments([...])` with `use ElyraComments;`: a mention is a
   `CommentMentioned` notification, a comment broadcast on the record's
-  channel. A user's reminders on a record (`<Remind>`, `make:resource
-  --backend --remind`, RFC 0095) are `Route::elyraReminders([...])` with
-  `use ElyraReminders;`; `ElyraBackend::reminders()` schedules
+  channel; `elyraActivity` answers `/elyra/activity/comments` too, and
+  the generated comment writes wait in the outbox offline (RFC 0093).
+  A user's reminders on a record (`<Remind>`, `make:resource --backend
+  --remind`, RFC 0095) are `Route::elyraReminders([...])` with `use
+  ElyraReminders;`; `ElyraBackend::reminders()` schedules
   `elyra:reminders`, which sends `ReminderDue`.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
