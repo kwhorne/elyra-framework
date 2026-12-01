@@ -27,6 +27,7 @@ export { default as Pagination } from "./Pagination.svelte";
 export { default as Badge } from "./Badge.svelte";
 export { default as History } from "./History.svelte";
 export { default as Approval } from "./Approval.svelte";
+export { default as ApprovalBadge } from "./ApprovalBadge.svelte";
 export { default as Person } from "./Person.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";

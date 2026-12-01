@@ -284,14 +284,15 @@ class CustomerController extends Controller
 {
     /**
      * What `make:resource --backend` sends: search, filters, sort, direction,
-     * per_page, group; answered by the package's `elyraList` (RFCs 0071, 0074).
+     * per_page, group; answered by the package's `elyraList` (RFCs 0071, 0074;
+     * `approval`, RFC 0098).
      */
     public function index(Request $request)
     {
         return Customer::query()->elyraList($request, [
             'search' => ['name', 'email'],
             'sort' => ['name', 'email', 'id', 'credit'],
-            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options'],
+            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options', 'approval' => 'approval'],
             'totals' => ['credit' => 'sum'],
             'groups' => ['since', 'name'],
             'trashed' => true,

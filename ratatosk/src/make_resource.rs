@@ -125,7 +125,7 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
             .collect(),
     );
     let sort = quoted(m.columns.clone());
-    let filters = filtered_fields(m)
+    let mut filters = filtered_fields(m)
         .iter()
         .map(|(f, kind)| {
             let kind = match kind {
@@ -136,8 +136,12 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
             };
             format!("'{}' => '{kind}'", f.column)
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
+    // Waiting for me (RFC 0098): the list by its approvals.
+    if m.approval {
+        filters.push("'approval' => 'approval'".to_string());
+    }
+    let filters = filters.join(", ");
     // What the list may be grouped by (RFC 0074): what it filters by.
     let groups = quoted(
         filtered_fields(m)
@@ -180,7 +184,7 @@ pub(crate) struct FiltersParts {
 /// query.
 pub(crate) fn filters_parts(m: &ModelInfo, ty: &str, from: &str) -> Option<FiltersParts> {
     let filtered = filtered_fields(m);
-    if filtered.is_empty() {
+    if filtered.is_empty() && !m.approval {
         return None;
     }
     let mut uses = Vec::new();
@@ -220,6 +224,16 @@ pub(crate) fn filters_parts(m: &ModelInfo, ty: &str, from: &str) -> Option<Filte
             format!("{rename}    pub {}: Option<{ty}>,\n", f.name)
         })
         .collect();
+    // An approval (RFC 0098), over the backend: `mine` (waiting for the
+    // user), `waiting`, `approved`, `declined` or `none`.
+    let fields = if m.approval {
+        format!(
+            "{fields}    /// The record's approval (RFC 0098): `mine`, `waiting`, `approved`,\n    \
+             /// `declined` or `none`.\n    pub approval: Option<Vec<String>>,\n"
+        )
+    } else {
+        fields
+    };
     Some(FiltersParts {
         uses,
         field: format!("    /// The list's filters, by column (RFC 0069).\n    pub filters: Option<{ty}Filters>,\n"),
@@ -3850,6 +3864,50 @@ pub struct Customer {
             !crate::resource_backend::render_commands(&customer(), &n, true, "/api/customers")
                 .contains("approval")
         );
+    }
+
+    #[test]
+    fn waiting_for_me_in_a_resource_list() {
+        // RFC 0098: the list's filter by the approvals, sent and allowed, the
+        // button, the column and its badge.
+        let m = ModelInfo {
+            approval: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains("    pub approval: Option<Vec<String>>,\n}"),
+            "{backend}"
+        );
+        assert!(
+            elyra_list_hint(&m).contains("'approval' => 'approval']"),
+            "{}",
+            elyra_list_hint(&m)
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let index = &files.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
+        for part in [
+            "import { ApprovalBadge, Button,",
+            "aria-pressed={waitingForMe} onclick={toggleWaitingForMe}>Waiting for me</Button>",
+            "else filters.approval = [\"mine\"];",
+            "{ key: \"approval\", label: \"Approval\", sortable: false, filter: { options: [[\"mine\", \"Waiting for me\"], [\"waiting\", \"Waiting\"], [\"approved\", \"Approved\"], [\"declined\", \"Declined\"], [\"none\", \"Not sent for approval\"]] } },",
+            "{:else if col.key === \"approval\"}<ApprovalBadge approval={$list.value?.approvals?.[row.id] ?? null} />\n      {/if}",
+        ] {
+            assert!(index.contains(part), "{part}: {index}");
+        }
+        // Without it, none of it.
+        let (files, _) = crate::resource_views::render(
+            &customer(),
+            &n,
+            "../../bindings",
+            false,
+            Some("/api/customers"),
+        );
+        let index = &files.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
+        assert!(!index.contains("approval"), "{index}");
+        assert!(!elyra_list_hint(&customer()).contains("approval"));
     }
 
     #[test]

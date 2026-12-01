@@ -169,7 +169,7 @@ pub use substrate_core as substrate;
 pub use substrate_core::filter;
 /// One page of results, in Laravel's paginator shape: what `Query::paginate`
 /// returns and what a Laravel API answers (RFC 0005).
-pub use substrate_core::{Group, Page};
+pub use substrate_core::{Group, Page, RowApproval};
 pub use tray::{Tray, TrayConfig, TrayItem};
 pub use validation::{ValidationErrors, Validator};
 pub use window::{WindowConfig, Windows};

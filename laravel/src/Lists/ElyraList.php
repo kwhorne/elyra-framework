@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Lists;
 
+use Elyra\Backend\Approvals\Approvals;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,11 +24,14 @@ use Illuminate\Support\Carbon;
  * A key, a sort or a kind the options don't name is ignored; every value is
  * bound, never written into the SQL. A `group` from `groups` (RFC 0074)
  * orders the page by it first and answers each group on the page with its
- * count and totals over every row that matched.
+ * count and totals over every row that matched. A filter of kind
+ * `approval` (RFC 0098), on a model with `ElyraApprovals`, takes `mine`,
+ * `waiting`, `approved`, `declined` and `none`, and answers each row's
+ * current approval in `approvals`, by the row's key.
  */
 class ElyraList
 {
-    private const KINDS = ['text', 'options', 'range', 'dates'];
+    private const KINDS = ['text', 'options', 'range', 'dates', 'approval'];
 
     private const TOTALS = ['sum', 'avg', 'min', 'max', 'count'];
 
@@ -56,11 +60,22 @@ class ElyraList
             });
         }
 
-        // The filters, each as its kind says.
+        // The filters, each as its kind says. An `approval` one, on a model
+        // with `ElyraApprovals`, also puts each row's approval beside the
+        // page (RFC 0098).
+        $approvals = in_array('approval', $options['filters'], true) && method_exists($query->getModel(), 'scopeApprovalState');
         $sent = $request->query('filters', []);
         if (is_array($sent)) {
             foreach ($options['filters'] as $column => $kind) {
                 if (! in_array($kind, self::KINDS, true) || ! array_key_exists($column, $sent)) {
+                    continue;
+                }
+                if ($kind === 'approval') {
+                    // The record's current approval (RFC 0098), not a column.
+                    if ($approvals) {
+                        Approvals::filter($query, is_array($sent[$column]) ? $sent[$column] : [$sent[$column]], $request->user() ? (string) $request->user()->getAuthIdentifier() : null);
+                    }
+
                     continue;
                 }
                 self::filter($query, $column, $kind, $sent[$column], $wrap);
@@ -110,8 +125,11 @@ class ElyraList
         $page = $query->paginate($perPage);
 
         $groups = $group ? self::groups($filtered, $page->items(), $group, $asked, $wrap) : null;
+        $states = $approvals
+            ? Approvals::onRows($query->getModel()->getTable(), array_map(fn ($item) => $item->getKey(), $page->items()))
+            : null;
 
-        return new ElyraPaginator($page->items(), $page->total(), $page->perPage(), $page->currentPage(), $page->getOptions(), $totals, $groups);
+        return new ElyraPaginator($page->items(), $page->total(), $page->perPage(), $page->currentPage(), $page->getOptions(), $totals, $groups, $states);
     }
 
     /**

@@ -139,7 +139,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   An approval (`<Approval>`, `make:resource --backend --approval`, RFC
   0097) is `use ElyraApprovals;` and `Route::elyraApprovals([...])`: the
   server says who may ask, approve, decline or withdraw; don't write a
-  `status` field for it.
+  `status` field for it. A list by approval (*Waiting for me*, RFC 0098)
+  is `'approval' => 'approval'` in `elyraList`'s filters; each row's is
+  in the page's `approvals`, shown by `<ApprovalBadge>`.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

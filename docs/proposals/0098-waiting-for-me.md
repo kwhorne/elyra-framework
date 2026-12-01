@@ -1,6 +1,6 @@
 # RFC 0098 — Waiting for me: a list filtered by its approvals
 
-**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md) and [RFC 0097](0097-approvals.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md) and [RFC 0097](0097-approvals.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -118,6 +118,38 @@ Accepted 2026-12-01, with the open questions' recommendations:
 3. **No count on the button;** a count belongs with an inbox across
    models.
 4. **Over Laravel only.**
+
+## As built
+
+As designed, with these differences:
+
+- **Each row's approval is beside the page,** not on each item:
+  `approvals`, by the row's key as text, as the totals and the groups
+  are. The rows stay the model's own type in Rust (`Page<Invoice>`),
+  `Page` gains `approvals` (`RowApproval`: `state`, `asked_of`,
+  `asked_of_name`), and under an API Resource collection it's in `meta`.
+  A row never asked, or withdrawn, isn't in it.
+- **`<ApprovalBadge approval>`** takes the row's approval (or
+  `<Approval>`'s current one), not `state` and `name`; nothing for none.
+  The `approval` words gain `waiting`, `approved` and `declined`.
+- **`<Table>` needed nothing:** the generated list's *Approval* column is
+  `{ key: "approval", sortable: false, filter: { options } }`, its cell
+  `<ApprovalBadge approval={$list.value?.approvals?.[row.id] ?? null} />`;
+  the filter's words are the app's, as the list's other words are.
+- **rata prints the `elyraList` options** with `'approval' =>
+  'approval'`, as it prints the rest of the Laravel side; the query's
+  filters gain `approval: Option<Vec<String>>`.
+- **The scopes** are `approvalState($states, $user = null)` (the
+  signed-in user by default, for `mine`) and `waitingFor($user)`;
+  `approved()` is `approvalState('approved')`.
+- **Tested** against the test app the Laravel CI job builds, whose
+  customers' list has the filter: `framework/tests/laravel_approvals.rs`
+  (*Waiting for me* for the person asked and not the one who asked, each
+  state, several at once, `none` for never asked and withdrawn, an
+  unknown state ignored, each row's beside the page, and waiting again
+  after a change); `Page`'s two shapes in `substrate`; the badge in the
+  component's tests; and by `make:resource --backend --approval` in the
+  smoke.
 
 ## Not in this RFC
 

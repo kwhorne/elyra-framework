@@ -385,6 +385,11 @@ rata make:resource Invoice --backend /api/invoices --generate number:string tota
   may be asked.
 - The detail view has an *Approval* card: [`<Approval>`](ui/approval.md),
   its buttons the server's.
+- The list has *Waiting for me* beside *Assigned to me*, an *Approval*
+  column with each row's [`<ApprovalBadge>`](ui/approval.md#in-a-list),
+  and its filter (*Waiting for me*, *Waiting*, *Approved*, *Declined*,
+  *Not sent for approval*); the query sends `filters.approval`, and the
+  `elyraList` rata prints allows it ([RFC 0098](proposals/0098-waiting-for-me.md)).
 - rata prints the Laravel side.
 
 ### The app's activity
