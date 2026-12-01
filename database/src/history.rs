@@ -60,8 +60,7 @@ pub struct Line {
     pub changes: Map<String, Json>,
     /// A person field's ids, named (RFC 0096): `{ id: name }`, kept with
     /// the line over Laravel, so it reads after they leave.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "specta", specta(optional))]
+    #[serde(default)]
     pub names: Option<std::collections::BTreeMap<String, String>>,
     /// One id for every row a single many-row write changed.
     pub batch: Option<String>,
