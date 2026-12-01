@@ -205,7 +205,8 @@ features = ["png"]
 [dev-dependencies]
 # Validates the MCP tool schemas against real serialized values.
 jsonschema = { version = "0.30", default-features = false }
-tokio = { workspace = true }
+# `test-util`: tests of timeouts on tokio's paused clock, not the runner's.
+tokio = { workspace = true, features = ["test-util"] }
 rmp-serde = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true }
