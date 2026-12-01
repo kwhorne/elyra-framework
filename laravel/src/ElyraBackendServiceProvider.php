@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend;
 
+use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Console\ContractCommand;
 use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
@@ -9,6 +10,7 @@ use Elyra\Backend\Console\SendRemindersCommand;
 use Elyra\Backend\Events\AbilitiesChanged;
 use Elyra\Backend\Http\Controllers\AbilitiesController;
 use Elyra\Backend\Http\Controllers\ActivityController;
+use Elyra\Backend\Http\Controllers\ApprovalsController;
 use Elyra\Backend\Http\Controllers\AssistantController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\CommentsController;
@@ -58,6 +60,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'elyra-history');
         // Comments on a record (RFC 0092).
         $this->publishes([__DIR__.'/../database/migrations/comments' => database_path('migrations')], 'elyra-comments');
+        $this->publishes([__DIR__.'/../database/migrations/approvals' => database_path('migrations')], 'elyra-approvals');
         $this->publishes([__DIR__.'/../database/migrations/reminders' => database_path('migrations')], 'elyra-reminders');
         $this->publishes([__DIR__.'/../database/migrations/watchers' => database_path('migrations')], 'elyra-watchers');
 
@@ -262,6 +265,27 @@ class ElyraBackendServiceProvider extends ServiceProvider
                 Route::get($path, fn (Request $request, string $id) => WatchersController::show($request, $model, $id));
                 Route::put($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, true));
                 Route::delete($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, false));
+            }
+        });
+
+        /*
+         * A record's approval (RFC 0097), for each model named: `GET
+         * /{resource}/{id}/approval` (`{ approval, can }`), `POST` to ask
+         * (`{ person, note }`, the `update` policy), `POST .../approve` and
+         * `.../decline` (`{ reason }`) by the person asked, `DELETE` to
+         * withdraw by the one who asked. Inside `auth:sanctum`:
+         *
+         *     Route::elyraApprovals(['invoices' => Invoice::class]);
+         */
+        Route::macro('elyraApprovals', function (array $models) {
+            foreach ($models as $resource => $model) {
+                Approvals::resource($model, $resource);
+                $path = '/'.trim($resource, '/').'/{id}/approval';
+                Route::get($path, fn (Request $request, string $id) => ApprovalsController::show($request, $model, $id));
+                Route::post($path, fn (Request $request, string $id) => ApprovalsController::ask($request, $model, $id));
+                Route::post($path.'/approve', fn (Request $request, string $id) => ApprovalsController::decide($request, $model, $id, true));
+                Route::post($path.'/decline', fn (Request $request, string $id) => ApprovalsController::decide($request, $model, $id, false));
+                Route::delete($path, fn (Request $request, string $id) => ApprovalsController::withdraw($request, $model, $id));
             }
         });
 

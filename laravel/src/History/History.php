@@ -122,6 +122,33 @@ final class History
     }
 
     /**
+     * A line that isn't a write of the record's own (RFC 0097): an approval
+     * asked, approved, declined, withdrawn or asked again, with `$changes`
+     * (`{ field: [before, after] }`) and the people it names. Only for a
+     * model that keeps its history (`ElyraHistory`).
+     */
+    public static function note(Model $model, string $action, array $changes, array $names): void
+    {
+        if (! method_exists($model, 'historyTitle')) {
+            return;
+        }
+        $user = auth()->user();
+        $title = $model->historyTitle();
+        $titleValue = $title === null ? null : self::plain($model->getAttribute($title));
+        DB::table(self::TABLE)->insert([
+            'model' => $model->getTable(),
+            'record' => (string) $model->getKey(),
+            'title' => $titleValue === null ? null : mb_substr((string) $titleValue, 0, 255),
+            'action' => $action,
+            'changes' => json_encode((object) $changes),
+            'names' => $names === [] ? null : json_encode((object) $names),
+            'user_id' => $user ? (string) $user->getAuthIdentifier() : null,
+            'user_name' => $user ? ($user->name ?? $user->email ?? null) : null,
+            'at' => time(),
+        ]);
+    }
+
+    /**
      * A record's lines, newest first, `$limit` of them; `$before` (a line's
      * id) for the page after it. Each as the desktop's `Line` reads it.
      */

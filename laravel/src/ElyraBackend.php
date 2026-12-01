@@ -45,6 +45,17 @@ final class ElyraBackend
     }
 
     /**
+     * Send records to someone to approve (RFC 0097): the `elyra_approvals`
+     * table's migration, for `php artisan migrate`. With `use
+     * ElyraApprovals;` on the models and `Route::elyraApprovals([...])` in
+     * routes/api.php.
+     */
+    public static function approvals(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/approvals');
+    }
+
+    /**
      * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
      * migration, for `php artisan migrate`, and `elyra:reminders` in the
      * schedule every minute (`php artisan schedule:work`, or the server's
