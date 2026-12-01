@@ -129,9 +129,17 @@ if "$rata" make:resource Note --generate 'doc:file' >out.txt 2>&1; then
   fail "a file field was accepted without --backend"
 fi
 grep -q 'use it with `--backend' out.txt || fail "no reason for refusing the file field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --generate number:string total:float \
+if "$rata" make:resource Note --generate 'owner_id:user' >out.txt 2>&1; then
+  fail "a person field was accepted without --backend (RFC 0096)"
+fi
+grep -q 'a person on the Laravel backend' out.txt || fail "no reason for refusing the person field: $(cat out.txt)"
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --generate number:string handler_id:user? total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
+grep -q "protected \$assignees = \['handler_id'\];" out.txt || fail "no person hint (RFC 0096): $(cat out.txt)"
+grep -q 'pub async fn invoices_people(' src/resources/invoice/commands.rs || fail "no invoices_people command (RFC 0096)"
+grep -q 'onclick={toggleMine}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Assigned to me (RFC 0096)"
+grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svelte || fail "the invoice's handler isn't a Person (RFC 0096)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"

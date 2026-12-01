@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{people}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -474,6 +474,48 @@ pub async fn {p}_comment_people(ctx: Ctx, id: i64, search: String) -> Result<Vec
         .query(&Search {{ search }})
         .json()
         .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        people = if m.editable.iter().any(|f| f.is_person()) {
+            // The package's `/elyra/people`, beside the API.
+            let people = format!(
+                "{}/elyra/people",
+                path.rsplit_once('/').map(|(root, _)| root).unwrap_or("")
+            );
+            format!(
+                r#"/// The people a {human} may be assigned to (RFC 0096): `GET {people}`, the
+/// users the server lets the user see, by name or email, 20 at most.
+{can}
+pub async fn {p}_people(ctx: Ctx, search: String) -> Result<Vec<elyra::db::history::Actor>> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get("{people}")
+        .query(&serde_json::json!({{ "search": search }}))
+        .json()
+        .await?)
+}}
+
+/// The person with this id, by name (RFC 0096).
+{can}
+pub async fn {p}_person(ctx: Ctx, id: String) -> Result<elyra::db::history::Actor> {{
+    let found: Vec<elyra::db::history::Actor> = ctx
+        .get::<Backend>()
+        .get("{people}")
+        .query(&serde_json::json!({{ "ids": [id] }}))
+        .json()
+        .await?;
+    found
+        .into_iter()
+        .next()
+        .ok_or_else(|| elyra::Error::command(format!("no person {{id}}")))
 }}
 
 "#,
