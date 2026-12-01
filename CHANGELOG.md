@@ -9,6 +9,30 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Approvals** (`@elyra/ui`, `rata make:resource`, the Laravel package,
+  RFC 0097). Over Laravel, `use ElyraApprovals;`,
+  `ElyraBackend::approvals()` and `Route::elyraApprovals([...])`: a record
+  is asked of a person with a note, approved by them or declined with a
+  reason (never by the one who asked), withdrawn by the one who asked,
+  and asked again when it changes after (`$approvalFields`); each step is
+  told and kept in the history, and `isApproved()` and the `approved`
+  scope serve the app's own rules. `<Approval>` shows it with the
+  server's buttons; `make:resource --backend --approval` writes the
+  commands and the card. Tested against a real Laravel app in CI.
+
+- **A person on a record** (`@elyra/ui`, `rata make:resource`, the
+  Laravel package, RFC 0096). `handler_id:user` in `make:resource
+  --backend --generate` is a person: picked in the form and the list from
+  `Route::elyraPeople()` (the users the `elyra.people` gate lets the user
+  see), filtered by, with *Assigned to me*, and shown by `<Person>`. Over
+  Laravel, `use ElyraAssignments;` with `$assignees` tells the person
+  assigned (`RecordAssigned`, once for a change to many), and the
+  history's lines keep their names (`names`), so `<History>` and
+  `<Activity>` say "Handler from Ada to Grace". Tested against a real
+  Laravel app in CI.
+
 ## [0.67.0] — 2026-12-01
 
 **A record's story.** A model with `history` keeps who changed what, and
@@ -30,17 +54,6 @@ locally or by the server's notifications (RFC 0095). `make:resource`
 migrations, then `php artisan migrate`.
 
 ### Added
-
-- **A person on a record** (`@elyra/ui`, `rata make:resource`, the
-  Laravel package, RFC 0096). `handler_id:user` in `make:resource
-  --backend --generate` is a person: picked in the form and the list from
-  `Route::elyraPeople()` (the users the `elyra.people` gate lets the user
-  see), filtered by, with *Assigned to me*, and shown by `<Person>`. Over
-  Laravel, `use ElyraAssignments;` with `$assignees` tells the person
-  assigned (`RecordAssigned`, once for a change to many), and the
-  history's lines keep their names (`names`), so `<History>` and
-  `<Activity>` say "Handler from Ada to Grace". Tested against a real
-  Laravel app in CI.
 
 - **A reminder on a record** (`elyra-db`, `elyra`, `@elyra/ui`, `rata`,
   the Laravel package, RFC 0095). `#[model(reminders)]` and
