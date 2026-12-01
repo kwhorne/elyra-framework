@@ -26,6 +26,7 @@ export { default as Table } from "./Table.svelte";
 export { default as Pagination } from "./Pagination.svelte";
 export { default as Badge } from "./Badge.svelte";
 export { default as History } from "./History.svelte";
+export { default as Person } from "./Person.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";
 export { default as Watch } from "./Watch.svelte";

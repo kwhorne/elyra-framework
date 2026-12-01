@@ -98,8 +98,11 @@
 
   const label = (field) => fields[field] ?? field.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   /** A value as the line says it: a name, yes or no, "(empty)", cut when long. */
-  function text(field, value) {
+  function text(field, value, line = undefined) {
     if (value === null || value === undefined || value === "") return words.empty;
+    // A person field's, named with the line (RFC 0096).
+    const person = line?.names?.[String(value)];
+    if (person) return person;
     const named = names.get(`${field}\u0000${value}`);
     if (named) return named;
     if (typeof value === "boolean") return value ? words.yes : words.no;
@@ -141,7 +144,7 @@
   async function putBack(line, changes) {
     const ask =
       changes.length === 1
-        ? words.putBackAsk(label(changes[0][0]), text(changes[0][0], changes[0][1][0]))
+        ? words.putBackAsk(label(changes[0][0]), text(changes[0][0], changes[0][1][0], line))
         : words.putBackAllAsk(changes.length);
     if (!(await confirm(ask, { confirmLabel: words.putBack, cancelLabel: words.cancel }))) return;
     putting = true;
@@ -227,16 +230,16 @@
           <ul>
             {#each changes as [field, [before, after]] (field)}
               <li title={`${whole(before)} → ${whole(after)}`}>
-                {#if empty(before)}{words.set(label(field), text(field, after))}
+                {#if empty(before)}{words.set(label(field), text(field, after, line))}
                 {:else if empty(after)}{words.emptied(label(field))}
-                {:else}{words.changedFrom(label(field), text(field, before), text(field, after))}{/if}
+                {:else}{words.changedFrom(label(field), text(field, before, line), text(field, after, line))}{/if}
                 {#if line.action === "updated" && onputback && !(line.batch && line.batch_size > 1 && onputbackbatch)}
                   <Button
                     size="sm"
                     variant="ghost"
                     class="put-back"
                     disabled={putting}
-                    aria-label={words.putBackField(label(field), text(field, before))}
+                    aria-label={words.putBackField(label(field), text(field, before, line))}
                     onclick={() => putBack(line, [[field, [before, after]]])}>{words.putBack}</Button
                   >
                 {/if}

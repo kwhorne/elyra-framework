@@ -15,6 +15,7 @@
 //! | `date` | `String` (ISO) | `string` | `date` |
 //! | `json` | `serde_json::Value` (`cast = "json"`) | `json` (`JSONB` on Postgres) | — |
 //! | `references:Team` | `i64` + `belongs_to(Team)` | `foreign_id` | `integer\|exists:teams,id` |
+//! | `user` (with `--backend`) | `String`, a user's id | Laravel's | `exists:users,id` |
 //!
 //! Modifiers: `unique`, `index`; `?` makes the field nullable; `=value` a
 //! default. Nothing is inferred from a field's *name*.
@@ -82,14 +83,20 @@ fn parse_field(
         "json" => (Kind::Other, "serde_json::Value", Format::Plain),
         "references" => (Kind::Int, "i64", Format::Reference),
         "file" => (Kind::Text, "String", Format::File),
+        "user" => (Kind::Text, "String", Format::Person),
         other => {
             return Err(bad(&format!(
                 "unknown type `{other}` — expected string, text, email, integer, bigint, float, \
-                 bool, date, json, file or references:<Model>"
+                 bool, date, json, file, user or references:<Model>"
             )))
         }
     };
 
+    if format == Format::Person && !name.ends_with("_id") {
+        return Err(bad(
+            "a person is named `<name>_id`, e.g. `handler_id:user` (RFC 0096)",
+        ));
+    }
     let mut references = None;
     if format == Format::Reference {
         let model = parts
@@ -133,7 +140,7 @@ fn parse_field(
     }
     if let Some(value) = &default {
         let ok = match (kind, format) {
-            (_, Format::Reference | Format::File) | (Kind::Other, _) => false,
+            (_, Format::Reference | Format::File | Format::Person) | (Kind::Other, _) => false,
             (Kind::Bool, _) => matches!(value.as_str(), "true" | "false"),
             (Kind::Int, _) => value.parse::<i64>().is_ok(),
             (Kind::Float, _) => value.parse::<f64>().is_ok(),
@@ -542,6 +549,8 @@ mod tests {
             ("team:references:Team", "`<model>_id`"),
             ("team_id:references", "names its model"),
             ("team_id:references:Team", "no model Team"),
+            ("handler:user", "`<name>_id`"),
+            ("handler_id:user=7", "isn't a default"),
         ] {
             let err = field(spec).unwrap_err();
             assert!(err.contains(why), "{spec}: {err}");

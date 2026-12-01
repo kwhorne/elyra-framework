@@ -130,6 +130,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraReminders(['customers' => \App\Models\Customer::class]);
     // RFC 0094: who watches a customer, through its `view` policy.
     Route::elyraWatchers(['customers' => \App\Models\Customer::class]);
+    // RFC 0096: who a customer may be assigned to.
+    Route::elyraPeople();
     // RFC 0010: what the signed-in user may do, from the package.
     Route::elyraAbilities();
     // RFC 0076: a list's saved views, the user's and the team's.
@@ -218,7 +220,7 @@ python3 - "$migration" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->softDeletes();", 1)
+s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->softDeletes();", 1)
 p.write_text(s)
 PY
 cat >app/Models/Customer.php <<'PHP'
@@ -245,7 +247,10 @@ class Customer extends Model
     // RFC 0094: watched, and its watchers told.
     use \Elyra\Backend\Concerns\ElyraWatchers;
 
-    protected $fillable = ['name', 'email', 'credit', 'since'];
+    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id'];
+    // RFC 0096: who handles it, told when given it.
+    use \Elyra\Backend\Concerns\ElyraAssignments;
+    protected $assignees = ['handler_id'];
 
     /** Where the contract is stored isn't the API's business. */
     protected $hidden = ['contract_path'];
@@ -295,6 +300,7 @@ class CustomerController extends Controller
             'email' => 'required|email|unique:customers',
             'credit' => 'sometimes|integer',
             'since' => 'sometimes|nullable|date_format:Y-m-d',
+            'handler_id' => 'sometimes|nullable|exists:users,id',
         ]));
         $this->contract($request, $customer);
         $customer->save();
@@ -336,8 +342,9 @@ class CustomerController extends Controller
                 'email' => ['sometimes', 'required', 'email', Rule::unique('customers')],
                 'credit' => 'sometimes|integer',
                 'since' => 'sometimes|nullable|date_format:Y-m-d',
+                'handler_id' => 'sometimes|nullable|exists:users,id',
             ],
-            'columns' => ['name', 'email', 'credit', 'since'],
+            'columns' => ['name', 'email', 'credit', 'since', 'handler_id'],
         ]);
     }
 

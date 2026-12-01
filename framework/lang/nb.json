@@ -279,6 +279,11 @@
       "loading": "Laster kommentarene",
       "people": "Personer"
     },
+    "person": {
+      "nobody": "Ingen",
+      "assignToMe": "Tildel meg",
+      "assignedToMe": "Tildelt meg"
+    },
     "reminders": {
       "reminders": "Påminnelser",
       "remind": "Minn meg på",

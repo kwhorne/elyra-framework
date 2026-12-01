@@ -58,6 +58,10 @@ pub struct Line {
     /// Each changed field: `[before, after]`.
     #[cfg_attr(feature = "specta", specta(type = std::collections::BTreeMap<String, (serde_json::Value, serde_json::Value)>))]
     pub changes: Map<String, Json>,
+    /// A person field's ids, named (RFC 0096): `{ id: name }`, kept with
+    /// the line over Laravel, so it reads after they leave.
+    #[serde(default)]
+    pub names: Option<std::collections::BTreeMap<String, String>>,
     /// One id for every row a single many-row write changed.
     pub batch: Option<String>,
     /// How many rows that write changed.
@@ -309,6 +313,8 @@ async fn fetch(db: &Database, sql: String, values: &[Value]) -> Result<Vec<Line>
                     .ok()
                     .and_then(|s| serde_json::from_str::<Map<String, Json>>(&s).ok())
                     .unwrap_or_default(),
+                // Locally there are no person fields (RFC 0096).
+                names: None,
                 batch: r.try_get("batch").ok().flatten(),
                 batch_size: r.try_get("batch_size").ok().flatten(),
                 put_back: r.try_get("put_back").ok().flatten(),

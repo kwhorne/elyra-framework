@@ -18,6 +18,12 @@ fn parent(f: &Field) -> Option<(&ParentView, &str)> {
     Some((r.view.as_ref()?, r.pk.as_str()))
 }
 
+/// A field the views show by a name they find: a parent with its own
+/// resource, or a person (RFC 0096).
+fn named(f: &Field) -> bool {
+    parent(f).is_some() || f.is_person()
+}
+
 /// Rows per page the list asks for.
 const PER_PAGE: i64 = 25;
 /// Columns the list shows; the detail view shows every field.
@@ -277,6 +283,12 @@ pub(crate) fn render_index(
     let p = &n.plural;
     let pk = &m.pk;
     let human = &n.human;
+    // Assigned to me (RFC 0096): the first person field, over the backend.
+    let mine = backend.and(
+        m.editable
+            .iter()
+            .find(|f| f.is_person() && f.filter().is_some()),
+    );
     let shown: Vec<&Field> = m
         .editable
         .iter()
@@ -356,9 +368,13 @@ pub(crate) fn render_index(
                         ", ref: {{ search: (search) => api.{0}_index({{ search, per_page: 20 }}), find: (id) => api.{0}_show(id), value: \"{ppk}\", label: \"{1}\" }}",
                         view.plural, view.label
                     ),
+                    // A person: the people the server lets the user see (RFC 0096).
+                    None if f.is_person() => format!(
+                        ", ref: {{ search: (search) => api.{p}_people(search), find: (id) => api.{p}_person(id), value: \"id\", label: \"name\" }}"
+                    ),
                     None => String::new(),
                 };
-                let kind = if parent(f).is_some() {
+                let kind = if named(f) {
                     Some("ref")
                 } else {
                     f.edit()
@@ -386,8 +402,8 @@ pub(crate) fn render_index(
     } else {
         let mut out = String::new();
         for (i, f) in shown.iter().enumerate() {
-            // A parent's name, as the table found it (RFC 0082).
-            let value = if parent(f).is_some() {
+            // A parent's or a person's name, as the table found it (RFC 0082).
+            let value = if named(f) {
                 "{text}".to_string()
             } else {
                 display(f, "row", l)
@@ -406,7 +422,7 @@ pub(crate) fn render_index(
     format!(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
-  import {{ {can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
+  import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
   import {{ Button, {offline_ui}Empty, Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
@@ -444,12 +460,12 @@ pub(crate) fn render_index(
   }}
 
   const message = (e) => e?.detail ?? e?.message ?? String(e);
-{inline_script}{offline_script}</script>
+{inline_script}{offline_script}{mine_script}</script>
 
 <div class="resource">
   <div class="head">
     <h2>{title}</h2>
-    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
+{mine_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
   </div>
 {offline_markup}
   <Table
@@ -513,7 +529,25 @@ pub(crate) fn render_index(
         offline_script = offline.script,
         offline_markup = offline.markup,
         offline_css = offline.css,
-        cell_params = if shown.iter().any(|f| parent(f).is_some()) {
+        mine_import = if mine.is_some() { "auth, " } else { "" },
+        mine_script = match mine {
+            Some(f) => format!(
+                "\n  // Assigned to me (RFC 0096): the list filtered by its {0}, the user's own.\n  \
+                 const mine = $derived(\n    Array.isArray(query.filters?.{0}) &&\n      query.filters.{0}.length === 1 &&\n      String(query.filters.{0}[0]) === String($auth.user?.id),\n  );\n  \
+                 function toggleMine() {{\n    const filters = {{ ...(query.filters ?? {{}}) }};\n    if (mine) delete filters.{0};\n    else filters.{0} = [String($auth.user?.id)];\n    \
+                 query = {{ ...query, filters: Object.keys(filters).length ? filters : null, page: 1 }};\n  }}\n",
+                f.column
+            ),
+            None => String::new(),
+        },
+        mine_button = match mine {
+            Some(_) => format!(
+                "    <Button variant={{mine ? \"default\" : \"ghost\"}} aria-pressed={{mine}} onclick={{toggleMine}}>{}</Button>\n",
+                l.m("assigned_to_me", "Assigned to me")
+            ),
+            None => String::new(),
+        },
+        cell_params = if shown.iter().any(|f| named(f)) {
             "row, col, text"
         } else {
             "row, col"
@@ -861,6 +895,12 @@ pub(crate) fn render_form(
                     label = view.label,
                 );
             }
+            if f.is_person() {
+                // A person, from the people (RFC 0096).
+                return format!(
+                    "    <Field name=\"{name}\" label={{{label_js}}}{required}>\n      <Combobox bind:value={{form.{name}}} bind:label={{names.{name}}} options={{parents.{name}}} optionValue=\"id\" optionLabel=\"name\" />\n    </Field>\n"
+                );
+            }
             match f.kind {
                 Kind::Bool => format!(
                     "    <Field name=\"{name}\"><Checkbox bind:checked={{form.{name}}}>{label}</Checkbox></Field>\n"
@@ -895,23 +935,21 @@ pub(crate) fn render_form(
     let is_date = |f: &Field| f.format == Format::Date && f.kind != Kind::Bool && !is_textarea(f);
     if m.editable
         .iter()
-        .any(|f| !f.is_file() && is_date(f) && parent(f).is_none())
+        .any(|f| !f.is_file() && is_date(f) && !named(f))
     {
         controls.push("DatePicker");
     }
     if m.editable.iter().any(|f| {
-        !f.is_file()
-            && f.kind != Kind::Bool
-            && !is_textarea(f)
-            && parent(f).is_none()
-            && !is_date(f)
+        !f.is_file() && f.kind != Kind::Bool && !is_textarea(f) && !named(f) && !is_date(f)
     }) {
         controls.push("Input");
     }
-    let parents: Vec<(&Field, &ParentView)> = m
+    // The parents, and the people (RFC 0096): searched, and named.
+    let parents: Vec<(&Field, Option<&ParentView>)> = m
         .editable
         .iter()
-        .filter_map(|f| parent(f).map(|(view, _)| (f, view)))
+        .filter(|f| named(f))
+        .map(|f| (f, parent(f).map(|(view, _)| view)))
         .collect();
     if !parents.is_empty() {
         controls.push("Combobox");
@@ -922,11 +960,12 @@ pub(crate) fn render_form(
     } else {
         let searches = parents
             .iter()
-            .map(|(f, v)| {
-                format!(
+            .map(|(f, v)| match v {
+                Some(v) => format!(
                     "    {}: (search) => api.{}_index({{ search, per_page: 20 }}),\n",
                     f.name, v.plural
-                )
+                ),
+                None => format!("    {}: (search) => api.{p}_people(search),\n", f.name),
             })
             .collect::<String>();
         let empty = parents
@@ -947,11 +986,15 @@ pub(crate) fn render_form(
             .join(", ");
         let fetches = parents
             .iter()
-            .map(|(f, v)| {
-                format!(
+            .map(|(f, v)| match v {
+                Some(v) => format!(
                     "\n        if (record.{0} != null)\n          api.{1}_show(record.{0}).then((p) => (names.{0} = p.{2})).catch(() => {{}});",
                     f.name, v.plural, v.label
-                )
+                ),
+                None => format!(
+                    "\n        if (record.{0} != null)\n          api.{p}_person(record.{0}).then((p) => (names.{0} = p.name)).catch(() => {{}});",
+                    f.name
+                ),
             })
             .collect::<String>();
         (
@@ -1142,6 +1185,12 @@ pub(crate) fn render_show(
                     "{{#if record.{0} == null}}—{{:else}}<a href={{href(`/{1}/${{record.{0}}}`)}}>{{names.{0} ?? `#${{record.{0}}}`}}</a>{{/if}}",
                     f.name, view.plural
                 )
+            } else if f.is_person() {
+                // A person: their avatar and name (RFC 0096).
+                format!(
+                    "<Person person={{record.{0} == null ? null : {{ id: record.{0}, name: names.{0} ?? `#${{record.{0}}}` }}}} />",
+                    f.name
+                )
             } else {
                 display(f, "record", l)
             };
@@ -1188,15 +1237,20 @@ pub(crate) fn render_show(
     let parent_stores: String = m
         .editable
         .iter()
-        .filter_map(|f| parent(f).map(|(view, _)| (f, view)))
-        .map(|(f, view)| {
-            format!(
+        .filter(|f| named(f))
+        .map(|f| match parent(f) {
+            Some((view, _)) => format!(
                 "  const {0} = $derived(error ? null : (record?.{0} ?? null));\n  $effect(() => {{\n    if ({0} === null) return;\n    return live.{1}_show({0}).subscribe((s) => (names.{0} = s.value?.{2}));\n  }});\n",
                 f.name, view.plural, view.label
-            )
+            ),
+            // A person's name, from the people (RFC 0096).
+            None => format!(
+                "  const {0} = $derived(error ? null : (record?.{0} ?? null));\n  $effect(() => {{\n    if ({0} === null) return;\n    api.{p}_person({0}).then((p) => (names.{0} = p.name)).catch(() => {{}});\n  }});\n",
+                f.name
+            ),
         })
         .collect();
-    let href_import = if parent_stores.is_empty() {
+    let href_import = if !m.editable.iter().any(|f| parent(f).is_some()) {
         ""
     } else {
         "href, "
@@ -1293,7 +1347,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
+  import {{ Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1349,6 +1403,7 @@ pub(crate) fn render_show(
         can_import = if gate { "can, " } else { "" },
         history_import = if m.history { "History, " } else { "" },
         comments_import = if m.comments { "Comments, " } else { "" },
+        person_import = if m.editable.iter().any(Field::is_person) { "Person, " } else { "" },
         auth_import = if m.comments && backend.is_some() {
             "auth, "
         } else {
