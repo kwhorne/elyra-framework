@@ -416,7 +416,7 @@ pub async fn {p}_comments(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<
 }}
 
 /// Comment on the {human} (RFC 0092): `POST {{PATH}}/{{id}}/comments`; a mention
-/// notifies the person mentioned.
+/// notifies the person mentioned. Offline, it waits in the outbox (RFC 0093).
 {can}
 pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::comments::Comment> {{
     #[derive(Serialize)]
@@ -427,11 +427,13 @@ pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::c
         .get::<Backend>()
         .post(format!("{{PATH}}/{{id}}/comments"))
         .body(&Body {{ body }})
+        .queue_offline()
         .json()
         .await?)
 }}
 
 /// Change a comment on the {human}: its author's, or with `comments.moderate`.
+/// Offline, it waits in the outbox (RFC 0093).
 {can}
 pub async fn {p}_comment_edit(ctx: Ctx, id: i64, comment: i64, body: String) -> Result<elyra::db::comments::Comment> {{
     #[derive(Serialize)]
@@ -442,15 +444,18 @@ pub async fn {p}_comment_edit(ctx: Ctx, id: i64, comment: i64, body: String) -> 
         .get::<Backend>()
         .patch(format!("{{PATH}}/{{id}}/comments/{{comment}}"))
         .body(&Body {{ body }})
+        .queue_offline()
         .json()
         .await?)
 }}
 
 /// Delete a comment on the {human}: its author's, or with `comments.moderate`.
+/// Offline, it waits in the outbox (RFC 0093).
 {can}
 pub async fn {p}_comment_delete(ctx: Ctx, id: i64, comment: i64) -> Result<()> {{
     ctx.get::<Backend>()
         .delete(format!("{{PATH}}/{{id}}/comments/{{comment}}"))
+        .queue_offline()
         .send()
         .await?;
     Ok(())

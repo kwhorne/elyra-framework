@@ -3350,6 +3350,43 @@ pub struct Customer {
             "{remote}"
         );
         assert!(!remote.contains("const talk"), "{remote}");
+        // RFC 0093: offline, its writes wait in the outbox, shown by the card.
+        assert_eq!(
+            backend.matches(".queue_offline()").count(),
+            3 + 3,
+            "{backend}"
+        );
+        assert!(
+            remote.contains("const queued = $derived($outbox.filter((w) => w.path.split(\"?\")[0].startsWith(`/api/customers/${id}/comments`)));"),
+            "{remote}"
+        );
+        assert!(remote.contains("  {queued}\n"), "{remote}");
+        assert!(remote.contains("navigate, outbox, toast"), "{remote}");
+        assert!(!remote.contains("<Tabs"), "{remote}");
+
+        // With the history too: one Activity card, a tab each.
+        let both = ModelInfo {
+            history: true,
+            comments: true,
+            ..customer()
+        };
+        let (files, _) = crate::resource_views::render(&both, &n, "../../bindings", false, None);
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("Spinner, Tabs } from \"@elyra/ui\""),
+            "{show}"
+        );
+        assert!(show.contains("let tab = $state(\"comments\");"), "{show}");
+        assert!(
+            show.contains("<Card title={\"Activity\"}>\n    <Tabs\n      bind:value={tab}"),
+            "{show}"
+        );
+        assert!(
+            show.contains("{#if shown === \"comments\"}\n          <Comments\n"),
+            "{show}"
+        );
+        assert!(show.contains("{:else}\n          <History\n"), "{show}");
+        assert_eq!(show.matches("<Card title=").count(), 2, "{show}");
     }
 
     #[test]
