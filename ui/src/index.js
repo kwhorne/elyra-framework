@@ -29,6 +29,7 @@ export { default as History } from "./History.svelte";
 export { default as Approval } from "./Approval.svelte";
 export { default as ApprovalBadge } from "./ApprovalBadge.svelte";
 export { default as Person } from "./Person.svelte";
+export { default as Inbox } from "./Inbox.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";
 export { default as Watch } from "./Watch.svelte";

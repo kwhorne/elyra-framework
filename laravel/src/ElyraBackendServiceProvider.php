@@ -15,6 +15,7 @@ use Elyra\Backend\Http\Controllers\AssistantController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\CommentsController;
 use Elyra\Backend\Http\Controllers\HistoryController;
+use Elyra\Backend\Http\Controllers\InboxController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\PeopleController;
 use Elyra\Backend\Http\Controllers\RemindersController;
@@ -266,6 +267,19 @@ class ElyraBackendServiceProvider extends ServiceProvider
                 Route::put($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, true));
                 Route::delete($path, fn (Request $request, string $id) => WatchersController::update($request, $model, $id, false));
             }
+        });
+
+        /*
+         * The user's inbox (RFC 0099), across the models named: `GET
+         * /elyra/inbox` (`{ waiting, assigned, reminders, counts }`, each
+         * section its first 50, newest first) and `GET /elyra/inbox/counts`;
+         * each record through its `view` policy. Inside `auth:sanctum`:
+         *
+         *     Route::elyraInbox(['invoices' => Invoice::class, 'cases' => CaseFile::class]);
+         */
+        Route::macro('elyraInbox', function (array $models) {
+            Route::get('/elyra/inbox', fn (Request $request) => InboxController::index($request, $models));
+            Route::get('/elyra/inbox/counts', fn (Request $request) => InboxController::counts($request, $models));
         });
 
         /*
