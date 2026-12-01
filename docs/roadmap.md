@@ -530,7 +530,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: comments on a record, the conversation beside its history, with
   mentions that notify ([RFC 0092](proposals/0092-comments-on-a-record.md), done for v0.68.0).
   Next: comments in the activity, offline through the outbox, and one
-  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), proposed).
+  *Activity* card for both ([RFC 0093](proposals/0093-comments-everywhere.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

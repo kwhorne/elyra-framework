@@ -1,6 +1,6 @@
 # RFC 0093 — Comments everywhere: in the activity, offline, and one card
 
-**Status:** proposed (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md)
+**Status:** accepted (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -175,6 +175,17 @@ its own.
 4. **`title` now, or read from the record when shown?**
    *Recommendation:* kept, as the history's is. A deleted record has no
    title to read, and reading one per line is a query per comment.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **A post, an edit and a delete** all wait in the outbox offline.
+2. **Tabs** in one *Activity* card; one timeline stays `<History
+   comments>`.
+3. **The activity's comments have their own route**
+   (`/api/elyra/activity/comments`, `activity_comments` locally).
+4. **`title` is kept** with each comment, as the history's is.
 
 ## Not in this RFC
 
