@@ -668,9 +668,22 @@ pub async fn {p}_decline_many(ctx: Ctx, ids: Vec<i64>, reason: String) -> Result
         .await?)
 }}
 
+/// *Approve* on a {human}'s approval notice in the OS (RFC 0103): pressed,
+/// it approves as the signed-in user, in the background. On the `App`:
+/// `.notification_actions(resources::{module}::{p}_notices(NotificationActions::new()))`.
+pub fn {p}_notices(
+    actions: elyra::notifications::NotificationActions,
+) -> elyra::notifications::NotificationActions {{
+    actions.on("approval:{route}", "approve", "Approve", |ctx, notice| async move {{
+        {p}_approve::run(ctx, notice.record_id()?).await.map(|_| ())
+    }})
+}}
+
 "#,
                 p = n.plural,
                 human = n.human,
+                module = n.module,
+                route = path.rsplit('/').next().unwrap_or(&n.plural),
                 can = attr("view", false, None),
             )
         } else {

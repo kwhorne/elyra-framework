@@ -1733,6 +1733,36 @@ class InvoicePaid extends Notification
   notifications" that opens `/notifications`. A user's first sign-in on a
   machine shows nothing. The newest one listed is kept in the `Store`.
 
+### Acting from the notification
+
+A notice in the OS can carry the app's own buttons
+([RFC 0103](proposals/0103-act-from-the-notification.md)): *Approve* on an
+approval's, pressed without the app coming forward.
+
+```rust
+App::new().notification_actions(
+    NotificationActions::new().on("approval:invoices", "approve", "Approve", |ctx, notice| async move {
+        invoices_approve::run(ctx, notice.record_id()?).await.map(|_| ())
+    }),
+)
+```
+
+- **The app's, by the notice's kind:** `kind` is its data's `action`
+  (`approval`), else its `type`; `approval:invoices` is one model's only.
+  The server's data picks the kind and the record (`notice.record()`,
+  `record_id()`, `model()`), and never names what runs.
+- **Pressed,** the handler runs in the background as the signed-in user
+  (nothing, when nobody is); done, the notice is read; failed, a notice of
+  its own says "Couldn't approve" and why, its click opening the first's.
+- **At most two buttons a notice,** what macOS shows without a menu; on
+  macOS and Linux. On Windows, and anywhere without buttons, the click
+  opens the record as before.
+- **In tests,** `Notifier::fake()` has `buttons(index)` and
+  `press(index, id)`.
+
+`make:resource --backend --approval` writes `{plural}_notices(actions)`
+with *Approve* for its model, and prints the line for the `App`.
+
 The Laravel side is the `notifications` table (`php artisan
 make:notifications-table`), a `NotificationController` with `index`, `read`
 and `readAll`, its routes under `auth:sanctum`, and a `NotificationsRead`

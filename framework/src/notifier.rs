@@ -23,6 +23,25 @@ pub struct Shown {
 /// What to do when the user clicks it.
 pub type OnClick = Box<dyn FnOnce() + Send>;
 
+/// A button on a notification (RFC 0103): its id, and what it says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+    pub id: String,
+    pub label: String,
+}
+
+/// What the user did with a notification shown with buttons.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Response {
+    /// A click on the notification itself.
+    Clicked,
+    /// A press on the button with this id.
+    Pressed(String),
+}
+
+/// What to do when the user clicks it or presses one of its buttons.
+pub type OnResponse = Box<dyn FnOnce(Response) + Send>;
+
 /// How many shown notifications are waited on for a click at a time; the
 /// rest are shown all the same.
 #[cfg(feature = "system")]
@@ -34,8 +53,11 @@ pub struct Notifier {
     kind: Kind,
 }
 
-/// What a fake was asked to show, with each one's click.
-type Recorded = Arc<Mutex<Vec<(Shown, Option<OnClick>)>>>;
+/// One a fake was asked to show: it, its buttons, and what's done with the answer.
+type Shows = Vec<(Shown, Vec<Button>, Option<OnResponse>)>;
+
+/// What a fake was asked to show.
+type Recorded = Arc<Mutex<Shows>>;
 
 #[derive(Clone)]
 enum Kind {
@@ -70,17 +92,36 @@ impl Notifier {
 
     /// Show `shown`, and run `on_click` if the user clicks it.
     pub fn show(&self, shown: Shown, on_click: Option<OnClick>) -> Result<(), String> {
+        let on: Option<OnResponse> = on_click.map(|f| -> OnResponse {
+            Box::new(move |response| {
+                if response == Response::Clicked {
+                    f()
+                }
+            })
+        });
+        self.show_with(shown, Vec::new(), on)
+    }
+
+    /// Show `shown` with `buttons` (RFC 0103), and run `on` with what the
+    /// user did. The OS shows the buttons where it offers them (macOS and
+    /// Linux); elsewhere, only the click.
+    pub fn show_with(
+        &self,
+        shown: Shown,
+        buttons: Vec<Button>,
+        on: Option<OnResponse>,
+    ) -> Result<(), String> {
         match &self.kind {
             Kind::Fake(recorded) => {
-                recorded.lock().push((shown, on_click));
+                recorded.lock().push((shown, buttons, on));
                 Ok(())
             }
-            Kind::System { waiting } => system_show(shown, on_click, waiting.clone()),
+            Kind::System { waiting } => system_show(shown, buttons, on, waiting.clone()),
         }
     }
 
     #[track_caller]
-    fn recorded(&self) -> &Mutex<Vec<(Shown, Option<OnClick>)>> {
+    fn recorded(&self) -> &Mutex<Shows> {
         match &self.kind {
             Kind::Fake(recorded) => recorded,
             Kind::System { .. } => {
@@ -95,8 +136,39 @@ impl Notifier {
         self.recorded()
             .lock()
             .iter()
-            .map(|(s, _)| s.clone())
+            .map(|(s, _, _)| s.clone())
             .collect()
+    }
+
+    /// The buttons the `index`th one shown has (fakes only).
+    #[track_caller]
+    pub fn buttons(&self, index: usize) -> Vec<Button> {
+        self.recorded()
+            .lock()
+            .get(index)
+            .map(|(_, buttons, _)| buttons.clone())
+            .unwrap_or_default()
+    }
+
+    /// Press the button `id` on the `index`th one shown, as the user would
+    /// (fakes only). `false` when there's no such one or button, or it was
+    /// answered already.
+    #[track_caller]
+    pub fn press(&self, index: usize, id: &str) -> bool {
+        let on = {
+            let mut recorded = self.recorded().lock();
+            match recorded.get_mut(index) {
+                Some((_, buttons, on)) if buttons.iter().any(|b| b.id == id) => on.take(),
+                _ => None,
+            }
+        };
+        match on {
+            Some(f) => {
+                f(Response::Pressed(id.to_string()));
+                true
+            }
+            None => false,
+        }
     }
 
     /// Assert one shown matches, and return it (fakes only).
@@ -123,14 +195,14 @@ impl Notifier {
     /// when there's no such one, or it was clicked already.
     #[track_caller]
     pub fn click(&self, index: usize) -> bool {
-        let on_click = self
+        let on = self
             .recorded()
             .lock()
             .get_mut(index)
-            .and_then(|(_, on_click)| on_click.take());
-        match on_click {
+            .and_then(|(_, _, on)| on.take());
+        match on {
             Some(f) => {
-                f();
+                f(Response::Clicked);
                 true
             }
             None => false,
@@ -141,7 +213,8 @@ impl Notifier {
 #[cfg(feature = "system")]
 fn system_show(
     shown: Shown,
-    on_click: Option<OnClick>,
+    buttons: Vec<Button>,
+    on_click: Option<OnResponse>,
     waiting: Arc<AtomicUsize>,
 ) -> Result<(), String> {
     use std::sync::atomic::Ordering;
@@ -160,6 +233,14 @@ fn system_show(
     #[cfg(all(unix, not(target_os = "macos")))]
     if on_click.is_some() {
         n.action("default", "Open");
+    }
+    // The buttons (RFC 0103), where the OS has them; Windows' toasts need
+    // an activator of their own for theirs, so there only the click.
+    #[cfg(not(target_os = "windows"))]
+    if on_click.is_some() {
+        for b in &buttons {
+            n.action(&b.id, &b.label);
+        }
     }
     let wait = on_click.filter(|_| {
         if waiting.fetch_add(1, Ordering::SeqCst) < MAX_WAITING {
@@ -181,8 +262,8 @@ fn system_show(
             match n.show() {
                 Ok(handle) => {
                     let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
-                        if clicked(response) {
-                            on_click();
+                        if let Some(answer) = answered(response, &buttons) {
+                            on_click(answer);
                         }
                     });
                 }
@@ -196,17 +277,30 @@ fn system_show(
         .map_err(|e| e.to_string())
 }
 
+/// What the OS's answer was: a click, a button (by its id, or by its label,
+/// which is what macOS answers with), or nothing to act on.
 #[cfg(feature = "system")]
-fn clicked(response: &notify_rust::NotificationResponse) -> bool {
+fn answered(response: &notify_rust::NotificationResponse, buttons: &[Button]) -> Option<Response> {
     match response {
-        notify_rust::NotificationResponse::Default => true,
-        notify_rust::NotificationResponse::Action(key) => key == "default",
-        _ => false,
+        notify_rust::NotificationResponse::Default => Some(Response::Clicked),
+        notify_rust::NotificationResponse::Action(key) if key == "default" => {
+            Some(Response::Clicked)
+        }
+        notify_rust::NotificationResponse::Action(key) => buttons
+            .iter()
+            .find(|b| &b.id == key || &b.label == key)
+            .map(|b| Response::Pressed(b.id.clone())),
+        _ => None,
     }
 }
 
 #[cfg(not(feature = "system"))]
-fn system_show(_: Shown, _: Option<OnClick>, _: Arc<AtomicUsize>) -> Result<(), String> {
+fn system_show(
+    _: Shown,
+    _: Vec<Button>,
+    _: Option<OnResponse>,
+    _: Arc<AtomicUsize>,
+) -> Result<(), String> {
     Err("notifications in the OS need the `system` feature".into())
 }
 

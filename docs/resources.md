@@ -385,6 +385,9 @@ rata make:resource Invoice --backend /api/invoices --generate number:string tota
   may be asked.
 - The detail view has an *Approval* card: [`<Approval>`](ui/approval.md),
   its buttons the server's.
+- `{plural}_notices(actions)` puts *Approve* on its approval notices in
+  the OS ([RFC 0103](proposals/0103-act-from-the-notification.md));
+  rata prints the line for the `App`.
 - The list has *Waiting for me* beside *Assigned to me*, an *Approval*
   column with each row's [`<ApprovalBadge>`](ui/approval.md#in-a-list),
   and its filter (*Waiting for me*, *Waiting*, *Approved*, *Declined*,

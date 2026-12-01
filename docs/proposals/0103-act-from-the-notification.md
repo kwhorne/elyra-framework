@@ -1,6 +1,6 @@
 # RFC 0103 — Act from the notification: *Approve* in the OS's notice
 
-**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0097](0097-approvals.md), [RFC 0100](0100-approve-from-where-you-are.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0097](0097-approvals.md), [RFC 0100](0100-approve-from-where-you-are.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -113,6 +113,39 @@ Accepted 2026-12-01, with the open questions' recommendations:
    without a COM activator of our own.
 4. **The app doesn't come forward** after an action; a failure is a
    notice of its own.
+
+## As built
+
+As designed, with these differences:
+
+- **A kind is the notice's, or one model's of it:** `approval:invoices`
+  matches only an invoice's approval notice, so two resources' *Approve*
+  don't both show; `approval` matches all of them. The kind is the data's
+  `action`, else the notice's `type`.
+- **The handler** is `Fn(Ctx, Notification) -> Future<Result<()>>`; a
+  generated one calls the command's `run` (`invoices_approve::run(ctx,
+  notice.record_id()?)`). `Notification` gained `record()`, `record_id()`,
+  `model()` and `action_kind()`.
+- **`Notifier`** gained `show_with(shown, buttons, on)`, the answer a
+  `Response` (`Clicked` or `Pressed(id)`), and `show` is it with no
+  buttons; macOS answers with a button's label, which is matched too. Its
+  fake has `buttons(index)` and `press(index, id)`.
+- **A notice for nobody:** when nobody is signed in at the press, nothing
+  runs. A notice for another user than the one signed in can't be told
+  apart yet (a notice carries no user); a switch of account (RFC 0031)
+  signs the first out, and the server refuses what isn't theirs.
+- **The failure's notice** is "Couldn't approve", with the first's title
+  and the server's reason; it isn't read, and its click opens the first.
+- **`make:resource --backend --approval`** writes `{p}_notices(actions)`
+  in the commands (re-exported by the resource), and prints
+  `.notification_actions(resources::{module}::{p}_notices(NotificationActions::new()))`.
+- **Tested** in `framework/tests/notification_actions.rs` (the button on
+  an approval's notice and none on another kind's, pressed: approved
+  through the backend and read, nothing brought forward, answered once;
+  a 409: the failure's notice, not read, its click opening the record;
+  at most two buttons, one model's own), the notifications' and the
+  reminders' tests unchanged, and by `make:resource --backend --approval`
+  in the smoke (its `{p}_notices` compiled).
 
 ## Not in this RFC
 

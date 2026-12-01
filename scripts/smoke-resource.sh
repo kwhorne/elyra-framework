@@ -150,6 +150,8 @@ grep -q "protected \$assignees = \['handler_id'\];" out.txt || fail "no person h
 grep -q 'pub async fn invoices_people(' src/resources/invoice/commands.rs || fail "no invoices_people command (RFC 0096)"
 grep -q "Route::elyraApprovals(\['invoices'" out.txt || fail "no approvals hint (RFC 0097): $(cat out.txt)"
 grep -q 'pub async fn invoices_approve(' src/resources/invoice/commands.rs || fail "no invoices_approve command (RFC 0097)"
+grep -q 'invoices_approve::run(ctx, notice.record_id()?)' src/resources/invoice/commands.rs || fail "no Approve in the invoices' notices (RFC 0103)"
+grep -qF '.notification_actions(resources::invoice::invoices_notices(' out.txt || fail "no notices hint (RFC 0103): $(cat out.txt)"
 grep -q 'onapprove={() => api.invoices_approve(id)}' app/src/resources/invoices/Show.svelte || fail "the invoice has no Approval card (RFC 0097)"
 grep -q 'onclick={toggleMine}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Assigned to me (RFC 0096)"
 grep -q 'onclick={toggleWaitingForMe}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Waiting for me (RFC 0098)"
@@ -199,6 +201,9 @@ s = s.replace(
     "                .offline(),\n"
     "        )\n"
     "        .listen(resources::outbox_sent)\n"
+    "        .notification_actions(resources::invoice::invoices_notices(\n"
+    "            elyra::notifications::NotificationActions::new(),\n"
+    "        ))\n"
     "        .commands(resources::commands())",
     1,
 )
@@ -270,7 +275,8 @@ grep -q 'customers_index(query: CustomerQuery): Promise<Page<Customer>>' app/src
   fail "bindings lack the typed customers_index"
 grep -q 'export type JsonValue' app/src/bindings.ts || fail "bindings lack JsonValue"
 (cd app && npm install --no-audit --no-fund && npm run build 2>&1 | tee ../build.txt)
-if grep -qi 'warn' build.txt; then fail "the frontend build warns: $(grep -i warn build.txt)"; fi
+# A warning is a word: an asset's hash may have the letters in it (`Checkbox-7LBWARNV.js`).
+if grep -qiE '\bwarn' build.txt; then fail "the frontend build warns: $(grep -iE '\bwarn' build.txt)"; fi
 
 step "rata make:ui copies a component into the app"
 # To a file first: `grep -q` stops reading at the match, and rata writing
