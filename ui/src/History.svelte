@@ -216,6 +216,11 @@
           {#if line.action === "created"}{words.created(who(line))}
           {:else if line.action === "deleted"}{words.deleted(who(line))}
           {:else if line.action === "restored"}{words.restored(who(line))}
+          {:else if line.action === "asked"}{words.asked(who(line))}
+          {:else if line.action === "approved"}{words.approved(who(line))}
+          {:else if line.action === "declined"}{words.declined(who(line))}
+          {:else if line.action === "withdrawn"}{words.withdrawn(who(line))}
+          {:else if line.action === "reopened"}{words.reopened(who(line))}
           {:else if line.put_back}{words.putBackLine(who(line))}
           {:else}{words.updated(who(line))}{/if}
           {#if line.batch && line.batch_size > 1}<span class="batch">{words.batch(line.batch_size - 1)}</span>{/if}
