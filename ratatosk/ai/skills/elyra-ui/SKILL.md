@@ -95,7 +95,9 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   onputbackbatch>` puts a change back from the history (RFC 0091); don't
   write a "restore old value" form. `<Comments of onpost onedit ondelete
   people me channel>` is a record's conversation with `@mentions`
-  (RFC 0092); `<History comments>` puts them in the timeline.
+  (RFC 0092); `<History comments>` puts them in the timeline. `<Remind>`
+  sets a reminder on a record and `<Reminders>` lists the user's
+  (RFC 0095).
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

@@ -310,6 +310,28 @@ rata make:resource Invoice --generate number:string status:string --history --co
   card is the signed-in user's (`$auth.user?.id`) and listens to the
   record's channel. rata prints the Laravel side.
 
+### A reminder on a record
+
+`--remind` lets a user set reminders on a record
+([RFC 0095](proposals/0095-a-reminder-on-a-record.md)):
+
+```sh
+rata make:resource Invoice --generate number:string --remind
+rata make:reminders                                  # the user's #/reminders page
+rata make:reminders --backend /api/elyra/reminders   # over Laravel
+```
+
+- The model gets `reminders` ([reminders](models.md#reminders)), and
+  the commands `{plural}_reminders(id)` (live), `{plural}_remind(id, at,
+  note)`, `{plural}_reminder_done(id, reminder)` and
+  `{plural}_reminder_delete(id, reminder)`, with the `view` ability.
+- The detail view's header has [`<Remind>`](ui/remind.md).
+- `make:reminders` writes `reminders_index(done)`, `reminders_done(id)`,
+  `reminders_snooze(id, at)` and `reminders_delete(id)`, and `#/reminders`
+  with [`<Reminders>`](ui/remind.md), each linked to its record's page.
+- Locally, add `.provider(elyra::RemindersProvider::new())` to the `App`
+  so the OS tells them; over Laravel, rata prints the server's side.
+
 ### The app's activity
 
 `rata make:activity` gathers every resource that keeps its history into

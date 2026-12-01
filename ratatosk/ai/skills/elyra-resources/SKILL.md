@@ -32,7 +32,8 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   detail view, RFC 0089); `rata make:activity` (`--backend` over
   Laravel) gathers them into an `#/activity` page (RFC 0090).
   `--comments` gives a record its comments and a *Comments* card
-  (RFC 0092).
+  (RFC 0092). `--remind` a *Remind* button in its header, and `rata
+  make:reminders` the user's `#/reminders` page (RFC 0095).
   `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata

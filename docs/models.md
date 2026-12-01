@@ -823,6 +823,46 @@ comments::delete(&db, c.id, moderate).await?;
 [`<Comments>`](ui/comments.md) shows them; `rata make:resource
 --comments` writes the attribute, the commands and a *Comments* card.
 
+## Reminders
+
+`reminders` in `#[model(...)]` lets a user set a reminder on a record
+([RFC 0095](proposals/0095-a-reminder-on-a-record.md)): a time and a
+note, the user's own, kept in `_elyra_reminders`, made the first time
+one is set.
+
+```rust
+#[derive(Model)]
+#[model(table = "invoices", timestamps, history, comments, reminders)]
+struct Invoice { /* … */ }
+```
+
+```rust
+use elyra::db::reminders;
+
+// The command's user's own (as a history line is); `at` is unix seconds.
+let title = reminders::title_of(&invoice);
+let r = reminders::set(&db, Invoice::TABLE, &id.to_string(), title.as_deref(), at, "Call if not paid").await?;
+
+reminders::of_record(&db, Invoice::TABLE, &id.to_string()).await?; // the open ones on it
+reminders::mine(&db, false, 200).await?;                            // all the user's open ones
+reminders::snooze(&db, r.id, later).await?;                         // told again then
+reminders::done(&db, r.id).await?;
+reminders::delete(&db, r.id).await?;
+```
+
+- **The user's own:** another user can't read or change it; outside a
+  signed-in command, they're the app's own.
+- **Told by the OS:** `.provider(elyra::RemindersProvider::new())` on the
+  `App` looks once a minute (and once at start, for the ones due while
+  it was closed) for reminders due and not told, shows each with the
+  `Notifier` ("Reminder: 2041", the note below), and a click opens the
+  record's page (`/{table}/{record}`, or `.path(|r| …)`'s).
+- **Live:** a reminder written re-runs the live queries that read them.
+
+[`<Remind>` and `<Reminders>`](ui/remind.md) show them; `rata
+make:resource --remind` writes the attribute, the commands and the
+header's button, and `rata make:reminders` the user's page.
+
 ## v1 assumptions
 
 - A model with a [composite key](#composite-keys) can't be a relation's
