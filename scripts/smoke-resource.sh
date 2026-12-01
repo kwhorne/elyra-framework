@@ -57,12 +57,15 @@ PY
 
 step "generate Team and Customer"
 # A team's writes are kept (RFC 0089, --history).
-"$rata" make:resource Team --history --comments --generate "${TEAM[@]}"
+"$rata" make:resource Team --history --comments --remind --generate "${TEAM[@]}"
 grep -q 'timestamps, history' src/resources/team/model.rs || fail "the team's model doesn't keep its history"
 grep -q 'pub async fn teams_history' src/resources/team/commands.rs || fail "no teams_history command"
 grep -q 'pub async fn teams_put_back_batch' src/resources/team/commands.rs || fail "no teams_put_back_batch command (RFC 0091)"
 grep -q 'history, comments)\]' src/resources/team/model.rs || fail "the team's model has no comments (RFC 0092)"
 grep -q 'pub async fn teams_comment_delete' src/resources/team/commands.rs || fail "no teams_comment_delete command (RFC 0092)"
+grep -q 'comments, reminders)\]' src/resources/team/model.rs || fail "the team's model has no reminders (RFC 0095)"
+grep -q 'pub async fn teams_remind(' src/resources/team/commands.rs || fail "no teams_remind command (RFC 0095)"
+grep -q '<Remind of={() => api.teams_reminders(id)}' app/src/resources/teams/Show.svelte || fail "the team's header has no Remind (RFC 0095)"
 "$rata" make:resource Customer --generate "${CUSTOMER[@]}" | tee out.txt
 grep -q 'mod resources;' out.txt || fail "no wiring hint for main.rs"
 if "$rata" make:resource Customer --generate name:string >out.txt 2>&1; then
@@ -81,6 +84,8 @@ s = s.replace(
     "        .migrations(resources::migrations())\n"
     "        .seeders(resources::seeders())\n"
     "        .allow_abilities(resources::abilities())\n"
+    # RFC 0095: the reminders told by the OS.
+    "        .provider(elyra::RemindersProvider::new())\n"
     "        .commands(commands![",
     1,
 )
@@ -127,9 +132,11 @@ if "$rata" make:resource Note --generate 'doc:file' >out.txt 2>&1; then
   fail "a file field was accepted without --backend"
 fi
 grep -q 'use it with `--backend' out.txt || fail "no reason for refusing the file field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --generate number:string total:float \
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --remind --generate number:string total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
+grep -q "Route::elyraReminders(\['invoices'" out.txt || fail "no reminders hint (RFC 0095): $(cat out.txt)"
+grep -q '.patch(format!("/api/elyra/reminders/{reminder}"))' src/resources/invoice/commands.rs || fail "the invoice's reminder isn't done at the package's route (RFC 0095)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"
@@ -207,6 +214,13 @@ grep -q '("teams", Some("teams.view"))' src/resources/activity/mod.rs || fail "t
 ! grep -q '"invoices"' src/resources/activity/mod.rs || fail "a local activity reads a Laravel resource's lines"
 grep -q '"./activity/index.js"' app/src/resources/index.js || fail "the activity not in the registry"
 if "$rata" make:activity >out.txt 2>&1; then fail "make:activity replaced its files without --force"; fi
+
+step "the user's reminders (RFC 0095)"
+"$rata" make:reminders | tee out.txt
+grep -q 'over teams' out.txt || fail "the reminders aren't over the team's: $(cat out.txt)"
+grep -q 'reminders::mine(&db, done, 200)' src/resources/reminders/mod.rs || fail "the reminders don't read the user's own"
+grep -q '"./reminders/index.js"' app/src/resources/index.js || fail "the reminders not in the registry"
+grep -q 'teams: "/teams"' app/src/resources/reminders/Index.svelte || fail "a reminder doesn't link to its team"
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 
