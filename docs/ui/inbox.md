@@ -25,14 +25,20 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
     const reminders = inbox.reminders.filter((r) => r.reminder.id !== item.reminder.id);
     inbox = { ...inbox, reminders, counts: { ...inbox.counts, reminders: reminders.length } };
   };
+  const decided = (item) => {
+    const waiting = inbox.waiting.filter((w) => w.record !== item.record);
+    inbox = { ...inbox, waiting, counts: { ...inbox.counts, waiting: waiting.length } };
+  };
 
-  // In an app, the commands: `api.inbox_index()`, `api.reminders_update(id, { done: true })`, …
+  // In an app, the commands: `api.inbox_index()`, `api.inbox_done(id)`, `api.invoices_approve(id)`, …
   const of = async () => inbox;
   const ondone = async (item) => without(item);
   const onsnooze = async (item) => without(item);
+  const onapprove = async (item) => decided(item);
+  const ondecline = async (item) => decided(item);
 </script>
 
-<Inbox {of} {ondone} {onsnooze} />
+<Inbox {of} {ondone} {onsnooze} {onapprove} {ondecline} />
 ```
 
 - **Three sections,** each with its count: *Waiting for my approval*
@@ -42,7 +48,9 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.
 - **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next
-  Monday); after either the inbox reads again and calls `onchange`.
+  Monday); **an item waiting for approval** has *Approve* and *Decline…*
+  (a reason, [RFC 0100](../proposals/0100-approve-from-where-you-are.md));
+  after any of them the inbox reads again and calls `onchange`.
 - **The count in the navigation** is `inboxCount(read)` from
   `@elyra/runtime`: the sections' sum, read again when a notice that
   changes it arrives (asked to approve, assigned, a reminder due), not
@@ -77,7 +85,9 @@ page and the navigation item ([Resources](../resources.md#the-inbox)).
 | `of` | `() => Promise<{ waiting, assigned, reminders, counts }>` | — | The user's inbox: `inbox_index()`. |
 | `ondone` | `(item) => Promise<unknown>` | — | A reminder done: `reminders_update(item.reminder.id, { done: true })`. |
 | `onsnooze` | `(item, at: number) => Promise<unknown>` | — | A reminder moved to `at` (unix seconds). |
-| `onchange` | `() => void` | — | After a reminder is done or snoozed: the count's `refresh`. |
+| `onapprove` | `(item) => Promise<unknown>` | — | Approves a waiting item: its model's `{p}_approve(item.record)`. |
+| `ondecline` | `(item, reason: string) => Promise<unknown>` | — | Declines it, saying why: `{p}_decline(item.record, reason)`. |
+| `onchange` | `() => void` | — | After an item is acted on: the count's `refresh`. |
 | `models` | `Record<string, { one }>` | `{}` | What a model's record is called, over the server's `kind`. |
 | `watch` | `unknown` | — | Reads again whenever it changes. |
 | `labels` | `object` | `{}` | Its words, translated. |

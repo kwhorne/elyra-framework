@@ -11,6 +11,20 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Approving from where you are** (`@elyra/ui`, `rata make:resource`,
+  `rata make:inbox`, the Laravel package, RFC 0100).
+  `Route::elyraApprovals()` adds `POST /{resource}/approvals/approve` and
+  `.../decline` (`{ ids, reason }`): each record waiting for the user
+  decided by the same rules as one, the rest skipped with why, at most
+  500 a call, and the person who asked told once for many ("Bob approved
+  12 invoices"). `<ApproveMany>` approves or declines a list's selection
+  (asking first for more than one, one reason for all, every match in
+  calls of 500, a toast of what was decided and skipped); `<Inbox>` has
+  *Approve* and *Decline…* on an item waiting for approval.
+  `make:resource --backend --approval` writes `{p}_approve_many` and
+  `{p}_decline_many` and the selection's buttons; `make:inbox` approves
+  from the inbox. Tested against a real Laravel app in CI.
+
 - ***For me*, one inbox across the app** (`@elyra/ui`, `@elyra/runtime`,
   `rata make:inbox`, the Laravel package, RFC 0099).
   `Route::elyraInbox([...])` answers the user's open work across the
