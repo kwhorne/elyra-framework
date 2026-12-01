@@ -1,6 +1,6 @@
 # RFC 0103 — Act from the notification: *Approve* in the OS's notice
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0097](0097-approvals.md), [RFC 0100](0100-approve-from-where-you-are.md) and [RFC 0102](0102-teams.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0097](0097-approvals.md), [RFC 0100](0100-approve-from-where-you-are.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -101,6 +101,18 @@ app gives.
 4. **Does the app come forward after *Approve*?** *Recommendation:* no:
    the point is not to. Its lists follow (RFC 0005), and a failure is
    said in a notice.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Only the app's actions,** registered in Rust and picked by the
+   notice's kind; the server's data never names a command.
+2. **No decline from the notice;** it opens the record.
+3. **Windows has the click only,** until its toast's buttons can be had
+   without a COM activator of our own.
+4. **The app doesn't come forward** after an action; a failure is a
+   notice of its own.
 
 ## Not in this RFC
 
