@@ -289,6 +289,8 @@ pub(crate) fn render_index(
             .iter()
             .find(|f| f.is_person() && f.filter().is_some()),
     );
+    // Waiting for me (RFC 0098): the list by its approvals, over the backend.
+    let approval = backend.is_some() && m.approval;
     let shown: Vec<&Field> = m
         .editable
         .iter()
@@ -321,7 +323,7 @@ pub(crate) fn render_index(
     let offline = offline_index(l, n, backend);
 
     // The command takes `filters` when a field has one (RFC 0069).
-    let filters_init = if m.editable.iter().any(|f| f.filter().is_some()) {
+    let filters_init = if approval || m.editable.iter().any(|f| f.filter().is_some()) {
         "filters: null, "
     } else {
         ""
@@ -396,6 +398,27 @@ pub(crate) fn render_index(
             })
             .collect()
     };
+    // Each row's approval (RFC 0098): its badge, and the filter the server
+    // answers by the approvals; not sorted, as the server doesn't.
+    let columns = if approval {
+        let options = [
+            ("mine", "waiting_for_me", "Waiting for me"),
+            ("waiting", "approval_waiting", "Waiting"),
+            ("approved", "approval_approved", "Approved"),
+            ("declined", "approval_declined", "Declined"),
+            ("none", "approval_none", "Not sent for approval"),
+        ]
+        .iter()
+        .map(|(value, key, en)| format!("[\"{value}\", {}]", l.js(key, en)))
+        .collect::<Vec<_>>()
+        .join(", ");
+        format!(
+            "{columns}    {{ key: \"approval\", label: {}, sortable: false, filter: {{ options: [{options}] }} }},\n",
+            l.js("approval", "Approval")
+        )
+    } else {
+        columns
+    };
     let link = |value: &str| format!("<a href={{href(`/{p}/${{row.{pk}}}`)}}>{value}</a>");
     let cells: String = if shown.is_empty() {
         format!("      {}\n", link(&format!("#{{row.{pk}}}")))
@@ -418,12 +441,28 @@ pub(crate) fn render_index(
         out.push_str("      {/if}\n");
         out
     };
+    // The approval's cell: the row's, beside the page.
+    let cells = if approval {
+        let badge =
+            format!("<ApprovalBadge approval={{$list.value?.approvals?.[row.{pk}] ?? null}} />");
+        match cells.strip_suffix("      {/if}\n") {
+            Some(rest) => {
+                format!("{rest}      {{:else if col.key === \"approval\"}}{badge}\n      {{/if}}\n")
+            }
+            None => format!(
+                "      {{#if col.key === \"approval\"}}{badge}\n      {{:else}}{}      {{/if}}\n",
+                cells.trim_start()
+            ),
+        }
+    } else {
+        cells
+    };
 
     format!(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
   import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
-  import {{ Button, {offline_ui}Empty, Table }} from "@elyra/ui";
+  import {{ {approval_import}Button, {offline_ui}Empty, Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   // What the list asks for: the Table writes the search, the sort and the
@@ -460,12 +499,12 @@ pub(crate) fn render_index(
   }}
 
   const message = (e) => e?.detail ?? e?.message ?? String(e);
-{inline_script}{offline_script}{mine_script}</script>
+{inline_script}{offline_script}{mine_script}{waiting_script}</script>
 
 <div class="resource">
   <div class="head">
     <h2>{title}</h2>
-{mine_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
+{mine_button}{waiting_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
   </div>
 {offline_markup}
   <Table
@@ -546,6 +585,24 @@ pub(crate) fn render_index(
                 l.m("assigned_to_me", "Assigned to me")
             ),
             None => String::new(),
+        },
+        approval_import = if approval { "ApprovalBadge, " } else { "" },
+        waiting_script = if approval {
+            "\n  // Waiting for me (RFC 0098): the list filtered by its approvals, waiting for the user.\n  \
+             const waitingForMe = $derived(\n    Array.isArray(query.filters?.approval) &&\n      query.filters.approval.length === 1 &&\n      query.filters.approval[0] === \"mine\",\n  );\n  \
+             function toggleWaitingForMe() {\n    const filters = { ...(query.filters ?? {}) };\n    if (waitingForMe) delete filters.approval;\n    else filters.approval = [\"mine\"];\n    \
+             query = { ...query, filters: Object.keys(filters).length ? filters : null, page: 1 };\n  }\n"
+                .to_string()
+        } else {
+            String::new()
+        },
+        waiting_button = if approval {
+            format!(
+                "    <Button variant={{waitingForMe ? \"default\" : \"ghost\"}} aria-pressed={{waitingForMe}} onclick={{toggleWaitingForMe}}>{}</Button>\n",
+                l.m("waiting_for_me", "Waiting for me")
+            )
+        } else {
+            String::new()
         },
         cell_params = if shown.iter().any(|f| named(f)) {
             "row, col, text"
