@@ -1,6 +1,6 @@
 # RFC 0093 — Comments everywhere: in the activity, offline, and one card
 
-**Status:** accepted (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.68.0 · builds on [RFC 0007](0007-offline-and-sync.md), [RFC 0090](0090-the-apps-activity.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -186,6 +186,43 @@ Accepted 2026-12-01, with the open questions' recommendations:
 3. **The activity's comments have their own route**
    (`/api/elyra/activity/comments`, `activity_comments` locally).
 4. **`title` is kept** with each comment, as the history's is.
+
+## As built
+
+As designed, with these differences:
+
+- **The API:** `comments::post(db, model, record, title, body)` takes
+  the title, which `comments::title_of(&record)` reads as the history
+  does (the model's `title = "…"`, else a `name`, `title` or `number`).
+  Over Laravel, `commentTitle()` uses `$historyTitle`'s attribute first,
+  then those, then the key (`#12`).
+- **`comments::authors(db, models)`** gives *Who* the comments' authors:
+  `/elyra/activity/users` and the generated local `activity_users`
+  merge them with the lines' users, each once.
+- **`rata make:activity`** takes a model with `comments` and no
+  `history` too; `activity_comments` is `live` locally, as
+  `activity_index` is.
+- **The query's `actions`** may name `commented` for the lines too:
+  Laravel's validation takes it, and no line matches it. `<Activity>`
+  doesn't ask for the lines when *What* is *Commented*.
+- **`<Comments queued>`** takes the outbox's writes for these comments;
+  the generated view filters `$outbox` by the comments' path. A write
+  the server refused shows its error where *Waiting to be sent* was.
+- **The list view's own writes** are now only the resource's (its path,
+  or one record's): a comment refused offline is fixed on the record,
+  not offered as the record's edit.
+- **The words** are `activity.commentedRecord(name, one)`,
+  `activity.commented` and `comments.queued`; the card's title is the
+  app's `activity` label.
+- **Tested** against real SQLite (`framework/tests/comments.rs`: across
+  records, by author and action, a page at a time, the authors), in the
+  components' tests (the two feeds paged without either running ahead;
+  a post, an edit and a delete waiting, then sent, then refused), by
+  the smoke (the team's *Activity* card with tabs, the invoice's
+  comments queued and shown, `make:activity`'s `activity_comments`), and
+  against the test app the Laravel CI job builds:
+  `framework/tests/laravel_activity.rs` has a test of its own for the
+  comments in the activity.
 
 ## Not in this RFC
 
