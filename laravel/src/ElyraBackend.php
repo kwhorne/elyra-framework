@@ -43,4 +43,19 @@ final class ElyraBackend
     {
         app('migrator')->path(__DIR__.'/../database/migrations/comments');
     }
+
+    /**
+     * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
+     * migration, for `php artisan migrate`, and `elyra:reminders` in the
+     * schedule every minute (`php artisan schedule:work`, or the server's
+     * cron). With `use ElyraReminders;` on the models and
+     * `Route::elyraReminders([...])` in routes/api.php.
+     */
+    public static function reminders(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/reminders');
+        $schedule = fn ($schedule) => $schedule->command('elyra:reminders')->everyMinute()->withoutOverlapping();
+        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
+        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
+    }
 }
