@@ -4,7 +4,9 @@
   reads `{ waiting, assigned, reminders, counts }`, as `inbox_index()`
   answers; each item links to its record (`url`, in the app) with its kind
   and since when. A reminder has *Done* and *Snooze*: `ondone(item)`,
-  `onsnooze(item, at)`; then it reads again and calls `onchange()` (the
+  `onsnooze(item, at)`; an item waiting for approval has *Approve* and
+  *Decline…* (RFC 0100): `onapprove(item)`, `ondecline(item, reason)`.
+  After any of them it reads again and calls `onchange()` (the
   navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
 -->
@@ -21,6 +23,8 @@
     of,
     ondone = undefined,
     onsnooze = undefined,
+    onapprove = undefined,
+    ondecline = undefined,
     onchange = undefined,
     models = {},
     watch = undefined,
@@ -30,11 +34,15 @@
   } = $props();
 
   const words = useWords("inbox", () => labels);
+  const approvalWords = useWords("approval", () => labels);
   const appLocale = useAppLocale();
 
   let inbox = $state.raw(null);
   let loading = $state(false);
   let failed = $state(null);
+  /** The item being declined, by its key, and why. */
+  let declining = $state(null);
+  let reason = $state("");
 
   async function read() {
     loading = true;
@@ -75,6 +83,8 @@
     failed = null;
     try {
       await write();
+      declining = null;
+      reason = "";
       await read();
       onchange?.();
     } catch (error) {
@@ -115,6 +125,16 @@
                   </p>
                   {#if item.reminder?.note}<p class="note">{item.reminder.note}</p>{/if}
                 </div>
+                {#if name === "waiting" && declining === keyOf(name, item)}
+                  <span class="decline">
+                    <input bind:value={reason} aria-label={approvalWords.reason} placeholder={approvalWords.reason} />
+                    <Button size="sm" variant="ghost" onclick={() => ((declining = null), (reason = ""))}>{approvalWords.cancel}</Button>
+                    <Button size="sm" variant="danger" disabled={!reason.trim()} onclick={() => act(() => ondecline(item, reason.trim()))}>{approvalWords.declineAction}</Button>
+                  </span>
+                {:else if name === "waiting"}
+                  {#if onapprove}<Button size="sm" variant="primary" onclick={() => act(() => onapprove(item))}>{approvalWords.approve}</Button>{/if}
+                  {#if ondecline}<Button size="sm" variant="ghost" onclick={() => ((declining = keyOf(name, item)), (reason = ""))}>{approvalWords.decline}</Button>{/if}
+                {/if}
                 {#if item.reminder && ondone}<Button size="sm" variant="ghost" onclick={() => act(() => ondone(item))}>{words.done}</Button>{/if}
                 {#if item.reminder && onsnooze}
                   <Dropdown label={words.snooze} size="sm" variant="ghost">
@@ -144,4 +164,9 @@
   .elyra-inbox .kind, .elyra-inbox time, .elyra-inbox .none, .elyra-inbox .more { color: var(--elyra-muted); font-size: 0.9em; margin: 0; }
   .elyra-inbox .note { margin: 2px 0 0; overflow-wrap: anywhere; }
   .elyra-inbox .failed { color: var(--elyra-danger); }
+  .elyra-inbox .decline { display: inline-flex; gap: 4px; align-items: center; grid-column: 2 / -1; }
+  .elyra-inbox .decline input {
+    font: inherit; padding: 4px 8px; border-radius: 6px; min-width: 160px;
+    border: 1px solid var(--elyra-border); background: var(--elyra-surface); color: var(--elyra-text);
+  }
 </style>
