@@ -422,7 +422,7 @@ pub struct ActivityFilter {
 }
 
 /// `IN (..)` over `items`, its placeholders numbered from `values`' length.
-fn any_of(driver: crate::Driver, items: &[String], values: &mut Vec<Value>) -> String {
+pub(crate) fn any_of(driver: crate::Driver, items: &[String], values: &mut Vec<Value>) -> String {
     let marks: Vec<String> = items
         .iter()
         .map(|item| {

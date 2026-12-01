@@ -1570,8 +1570,9 @@ pub async fn {p}_comments(ctx: Ctx, id: i64, before: Option<i64>) -> Result<Vec<
 {can}
 pub async fn {p}_comment(ctx: Ctx, id: i64, body: String) -> Result<elyra::db::comments::Comment> {{
     let db = ctx.get::<Database>();
-    find(&db, id).await?;
-    Ok(elyra::db::comments::post(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), &body).await?)
+    let record = find(&db, id).await?;
+    let title = elyra::db::comments::title_of(&record);
+    Ok(elyra::db::comments::post(&db, <{ty} as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), &body).await?)
 }}
 
 /// Change a comment on the {human}: its author's, or with `comments.moderate`.
@@ -3295,7 +3296,7 @@ pub struct Customer {
         let n = names("Customer");
         let src = render_commands(&m, &n, true);
         assert!(src.contains("#[command(live, can = \"customers.view\")]\npub async fn customers_comments(ctx: Ctx, id: i64, before: Option<i64>)"), "{src}");
-        assert!(src.contains("elyra::db::comments::post(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), &body)"), "{src}");
+        assert!(src.contains("elyra::db::comments::post(&db, <Customer as elyra::Model>::TABLE, &id.to_string(), title.as_deref(), &body)"), "{src}");
         assert!(
             src.contains("let moderate = elyra::security::may(&ctx, \"comments.moderate\");"),
             "{src}"
