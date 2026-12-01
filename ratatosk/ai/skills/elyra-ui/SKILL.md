@@ -97,7 +97,8 @@ from `@elyra/ui/tokens.css` (imported in `main.js`), dark and light.
   people me channel>` is a record's conversation with `@mentions`
   (RFC 0092); `<History comments>` puts them in the timeline,
   `<Activity comments>` in the app's activity, and `<Comments queued>`
-  shows the ones waiting in the outbox (RFC 0093).
+  shows the ones waiting in the outbox (RFC 0093). `<Watch of onwatch>`
+  is a record watched, its watchers told (RFC 0094).
   `oncreate={(values) => api.x_store({ ...blankInput(), ...values })}`
   (with `ondelete` for undo, and a column's `create` for the name) gives
   the table a new row at its end, and a paste there makes many; don't

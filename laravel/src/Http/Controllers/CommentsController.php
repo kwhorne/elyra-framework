@@ -5,6 +5,7 @@ namespace Elyra\Backend\Http\Controllers;
 use Elyra\Backend\Comments\Comments;
 use Elyra\Backend\Events\CommentPosted;
 use Elyra\Backend\Notifications\CommentMentioned;
+use Elyra\Backend\Watchers\Watchers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -59,7 +60,9 @@ class CommentsController
         $record = self::record($model, $id);
         $comment = Comments::post($record, $request->input('body'), $request->user());
         self::tell($resource, $record, $comment);
-        self::mention($resource, $record, $comment, [], $request->user());
+        $told = self::mention($resource, $record, $comment, [], $request->user());
+        // Who watches it is told, and its author watches it (RFC 0094).
+        Watchers::commented($record, $comment, $told, $request->user());
 
         return $comment;
     }
@@ -122,9 +125,13 @@ class CommentsController
         }
     }
 
-    /** Each person the comment mentions, but not `$already` and not its author, if they may see the record. */
-    private static function mention(string $resource, Model $record, array $comment, array $already, $author): void
+    /**
+     * Each person the comment mentions, but not `$already` and not its
+     * author, if they may see the record; the ids of those told.
+     */
+    private static function mention(string $resource, Model $record, array $comment, array $already, $author): array
     {
+        $told = [];
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         $title = method_exists($record, 'commentTitle') ? $record->commentTitle() : '#'.$record->getKey();
         $url = '/'.trim($resource, '/').'/'.$record->getKey();
@@ -139,9 +146,12 @@ class CommentsController
             }
             try {
                 $user->notify(new CommentMentioned($comment, $title, $url));
+                $told[] = (string) $mention['id'];
             } catch (\Throwable $e) {
                 report($e);
             }
         }
+
+        return $told;
     }
 }

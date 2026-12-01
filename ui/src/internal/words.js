@@ -179,6 +179,13 @@ export const WORDS = {
     loading: "Loading the comments",
     people: "People",
   },
+  watch: {
+    watch: "Watch",
+    watching: "Watching",
+    watchers: [":count watching", "count"],
+    watchHint: "Be told when it changes or is commented on",
+    stopHint: "Stop being told",
+  },
   history: {
     history: "History",
     created: [":name created it", "name"],

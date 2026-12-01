@@ -371,6 +371,8 @@ pub(crate) struct ModelInfo {
     pub(crate) history: bool,
     /// `#[model(comments)]` (RFC 0092), or `--comments`: a record's comments.
     pub(crate) comments: bool,
+    /// `--watch` (RFC 0094), over Laravel: a record's watchers.
+    pub(crate) watch: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -393,6 +395,8 @@ struct Options {
     backend: Option<String>,
     /// `--presence`: the views show who else has a record open (RFC 0015).
     presence: bool,
+    /// `--watch`: a record watched, its watchers told (RFC 0094).
+    watch: bool,
     /// `--inline`: the list's cells are edited where they are (RFC 0078).
     inline: bool,
     /// `--history`: each write kept, and shown on the detail view (RFC 0089).
@@ -402,7 +406,7 @@ struct Options {
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -414,6 +418,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         fields: Vec::new(),
         backend: None,
         presence: false,
+        watch: false,
         inline: false,
         history: false,
         comments: false,
@@ -437,6 +442,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--no-abilities" => opts.abilities = false,
             "--view" => opts.view = true,
             "--presence" => opts.presence = true,
+            "--watch" => opts.watch = true,
             "--inline" => opts.inline = true,
             "--history" => opts.history = true,
             "--comments" => opts.comments = true,
@@ -453,6 +459,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     if opts.backend.is_some() && !opts.generate {
         return Err(format!(
             "--backend goes with `--generate <fields>`: the fields say what the API answers\n{usage}"
+        ));
+    }
+    if opts.watch && opts.backend.is_none() {
+        return Err(format!(
+            "--watch tells a record's watchers through Laravel's notifications: it goes with `--backend`\n{usage}"
         ));
     }
     if opts.presence && opts.backend.is_none() {
@@ -697,6 +708,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
         soft_deletes,
         history,
         comments,
+        watch: false,
         editable,
         columns,
         generated: false,
@@ -1077,7 +1089,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1099,6 +1111,11 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
                     String::new()
                 }
             )
+        } else {
+            String::new()
+        },
+        watch_command = if m.watch {
+            format!("        {0}_watching,\n        {0}_watch,\n", n.plural)
         } else {
             String::new()
         },
@@ -2518,6 +2535,11 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     } else {
         model
     };
+    // `--watch` (RFC 0094): Laravel's, nothing on the Rust model.
+    let model = ModelInfo {
+        watch: opts.watch,
+        ..model
+    };
 
     let manifest = std::fs::read_to_string(cfg.root.join("Cargo.toml"))
         .map_err(|e| format!("Cargo.toml: {e}"))?;
@@ -2735,6 +2757,18 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  `ElyraBackend::comments()` in a service provider's `boot` (then `php artisan migrate`),\n\
                  and `Route::elyraComments(['{route}' => {ty}::class])` inside `auth:sanctum`;\n\
                  the record's channel `{route}.{{id}}` (routes/channels.php) carries them live.",
+                human = n.human,
+                ty = model.name,
+            );
+        }
+        if model.watch {
+            // A record's watchers, kept by the package (RFC 0094).
+            println!(
+                "\nWho watches each {human} (RFC 0094): `use ElyraWatchers;` on the {ty} model (with\n\
+                 `ElyraHistory` for its changes, `ElyraComments` for its comments),\n\
+                 `ElyraBackend::watchers()` in a service provider's `boot` (then `php artisan migrate`),\n\
+                 and `Route::elyraWatchers(['{route}' => {ty}::class])` inside `auth:sanctum`;\n\
+                 a watcher is told in the app's notifications.",
                 human = n.human,
                 ty = model.name,
             );
@@ -3390,6 +3424,67 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_resource_watched_over_laravel() {
+        // RFC 0094: the flag (with --backend only), the commands, the
+        // registration, the toggle in the detail view's header.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let err = parse_args(&args(&["Customer", "--view", "--watch"])).unwrap_err();
+        assert!(err.contains("--watch tells a record's watchers"), "{err}");
+        assert!(
+            parse_args(&args(&[
+                "Customer",
+                "--generate",
+                "name:string",
+                "--backend",
+                "/api/customers",
+                "--watch"
+            ]))
+            .unwrap()
+            .watch
+        );
+        let m = ModelInfo {
+            watch: true,
+            ..customer()
+        };
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains(
+                "pub async fn customers_watching(ctx: Ctx, id: i64) -> Result<Watching> {"
+            ),
+            "{backend}"
+        );
+        assert!(
+            backend.contains(
+                "pub async fn customers_watch(ctx: Ctx, id: i64, on: bool) -> Result<Watching> {"
+            ),
+            "{backend}"
+        );
+        assert!(backend.contains("backend.put(path)"), "{backend}");
+        assert!(backend.contains("pub struct Watching {"), "{backend}");
+        let registry = render_mod(&m, &n, true, Some("/api/customers"));
+        assert!(
+            registry.contains("customers_watching,\n        customers_watch,\n"),
+            "{registry}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let show = &files.iter().find(|(f, _)| f == "Show.svelte").unwrap().1;
+        assert!(
+            show.contains("Spinner, Watch } from \"@elyra/ui\""),
+            "{show}"
+        );
+        assert!(
+            show.contains("{#snippet actions()}<Watch of={() => api.customers_watching(id)} onwatch={(on) => api.customers_watch(id, on)} />{/snippet}"),
+            "{show}"
+        );
+        // Without it, none of it.
+        let plain =
+            crate::resource_backend::render_commands(&customer(), &n, true, "/api/customers");
+        assert!(!plain.contains("watch"), "{plain}");
+    }
+
+    #[test]
     fn a_resource_with_history_shows_it() {
         // RFC 0089: the flag, the command, the registration, the card.
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -3552,6 +3647,7 @@ pub struct Customer {
             soft_deletes: false,
             history: false,
             comments: false,
+            watch: false,
             editable: fields,
             columns: vec![],
             generated: true,

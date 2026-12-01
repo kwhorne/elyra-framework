@@ -11,6 +11,17 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Watching a record** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0094). Over Laravel, `use ElyraWatchers;`,
+  `ElyraBackend::watchers()` and `Route::elyraWatchers([...])`: a watcher
+  gets `RecordChanged` in the app's notifications when someone else
+  changes, deletes, restores or comments on the record, once for a
+  change to many, and not again for a mention. Its maker, a commenter
+  and the people mentioned watch it without asking, each one config
+  away. `<Watch of onwatch>` is the toggle with the count;
+  `make:resource --backend --watch` writes the commands and puts it in
+  the detail view's header. Tested against a real Laravel app in CI.
+
 - **Comments everywhere** (`elyra-db`, `@elyra/ui`, `rata`, the Laravel
   package, RFC 0093). A comment keeps its record's title
   (`comments::title_of`), and `comments::activity` and

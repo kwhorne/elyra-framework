@@ -78,4 +78,17 @@ return [
         // Requests per user per minute.
         'per_minute' => (int) env('ELYRA_TRANSCRIPTION_PER_MINUTE', 20),
     ],
+
+    /*
+     * Who watches a record (RFC 0094): besides the ones who ask, its maker,
+     * whoever comments on it and whoever a comment mentions watch it from
+     * then on; each of these can be turned off.
+     */
+    'watchers' => [
+        'auto' => [
+            'created' => (bool) env('ELYRA_WATCH_CREATED', true),
+            'commented' => (bool) env('ELYRA_WATCH_COMMENTED', true),
+            'mentioned' => (bool) env('ELYRA_WATCH_MENTIONED', true),
+        ],
+    ],
 ];

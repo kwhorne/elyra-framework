@@ -1293,7 +1293,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner{tabs_import} }} from "@elyra/ui";
+  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1379,13 +1379,24 @@ pub(crate) fn render_show(
             ""
         },
         presence_import = if presence { "Presence, " } else { "" },
-        // Who else has it open, on the web or another desktop.
-        presence_actions = if presence {
-            format!(
-                "    {{#snippet actions()}}<Presence channel={{`{p}.${{id}}`}} />{{/snippet}}\n"
-            )
-        } else {
-            String::new()
+        watch_import = if m.watch { ", Watch" } else { "" },
+        // Who else has it open, on the web or another desktop; and whether
+        // the user watches it (RFC 0094).
+        presence_actions = {
+            let mut header = String::new();
+            if presence {
+                header.push_str(&format!("<Presence channel={{`{p}.${{id}}`}} />"));
+            }
+            if m.watch {
+                header.push_str(&format!(
+                    "<Watch of={{() => api.{p}_watching(id)}} onwatch={{(on) => api.{p}_watch(id, on)}} />"
+                ));
+            }
+            if header.is_empty() {
+                String::new()
+            } else {
+                format!("    {{#snippet actions()}}{header}{{/snippet}}\n")
+            }
         },
         edit_open = if gate {
             format!("{{#if record.can?.update ?? $can(\"{p}.update\")}}")
