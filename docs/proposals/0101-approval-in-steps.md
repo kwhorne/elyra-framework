@@ -1,6 +1,6 @@
 # RFC 0101 — An approval in steps: one after another, and by rule
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md), [RFC 0099](0099-for-me.md) and [RFC 0100](0100-approve-from-where-you-are.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0098](0098-waiting-for-me.md), [RFC 0099](0099-for-me.md) and [RFC 0100](0100-approve-from-where-you-are.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -123,6 +123,19 @@ class Invoice extends Model
    assignees, which RFC 0096 left out.
 5. **Approving many (RFC 0100) across steps?** *Recommendation:* yes,
    unchanged: each record's current step, if it's the user's.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Steps from both:** the people the asker picks, then the model's
+   `approvalSteps()`.
+2. **One after another only;** it waits for one person at a time.
+3. **A change in the middle of a chain** asks again from step 1.
+4. **A step is a person;** a role or a team goes with teams as
+   assignees, later.
+5. **Approving many (RFC 0100)** decides each record's current step, if
+   it's the user's.
 
 ## Not in this RFC
 
