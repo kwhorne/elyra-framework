@@ -9,6 +9,26 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- ***Waiting for me*** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0098). `elyraList` takes a filter of kind `approval`
+  (`'approval' => 'approval'`) on a model with `ElyraApprovals`: `mine`
+  (waiting for the signed-in user), `waiting`, `approved`, `declined` or
+  `none`, by each record's current approval, and answers each row's
+  approval beside the page in `approvals`, by its key (`Page::approvals`,
+  `RowApproval`). The scopes `waitingFor($user)` and
+  `approvalState($states)` serve the app's own queries. `<ApprovalBadge>`
+  shows a row's in a cell; `make:resource --backend --approval` adds
+  *Waiting for me*, an *Approval* column and its filter to the list.
+  Tested against a real Laravel app in CI.
+
+### Changed
+
+- **`Page` has `approvals`** (RFC 0098), `None` unless the list answers
+  it. Code that builds a `Page` with a struct literal adds
+  `approvals: None`; `Page::new` is unchanged.
+
 ## [0.68.0] — 2026-12-01
 
 **People on a record.** A record has a person on it: `handler_id:user`

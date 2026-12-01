@@ -52,6 +52,38 @@ the buttons the server says the user may press.
 `rata make:resource --backend --approval` puts it on the detail view,
 with *Waiting for me* in the list ([Resources](../resources.md#approvals)).
 
+## In a list
+
+A Laravel list with an `approval` filter ([RFC 0098](../proposals/0098-waiting-for-me.md),
+[backend](../backend.md#approvals)) answers each row's approval beside
+the page, in `approvals` by the row's key; `<ApprovalBadge>` shows one in
+a cell.
+
+<!-- example: approval/badge -->
+```svelte
+<script>
+  import { ApprovalBadge } from "@elyra/ui";
+
+  // Each row's approval, as a list's page gives them in `approvals`.
+  const approvals = {
+    2041: { state: "waiting", asked_of: "9", asked_of_name: "Grace Hopper" },
+    2042: { state: "approved", asked_of: "9", asked_of_name: "Grace Hopper" },
+    2043: { state: "declined", asked_of: "7", asked_of_name: "Ada" },
+  };
+</script>
+
+{#each [2041, 2042, 2043, 2044] as id (id)}
+  <p>Invoice {id}: <ApprovalBadge approval={approvals[id] ?? null} /></p>
+{/each}
+```
+
+- ***Waiting for Grace*** (the warning colour), ***Approved*** (success),
+  ***Declined*** (danger); nothing for a row never asked or withdrawn.
+- **The list's filter** takes `mine` (*Waiting for me*), `waiting`,
+  `approved`, `declined` and `none`: a column's `filter: { options }`
+  with the words `waitingForMe`, `waiting`, `approved`, `declined` and
+  `notAsked`.
+
 ## Accessibility
 
 - A `<section>` named "Approval"; each time a `<time>` with its
@@ -74,3 +106,13 @@ with *Waiting for me* in the list ([Resources](../resources.md#approvals)).
 | `class` | `string` | `""` | |
 
 Other attributes go to the `<section>`.
+
+### ApprovalBadge
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `approval` | `{ state, asked_of, asked_of_name } \| null` | `null` | A row's approval: a page's `approvals[key]`, or `<Approval>`'s current one. |
+| `labels` | `object` | `{}` | Its words, translated. |
+| `class` | `string` | `""` | |
+
+Other attributes go to the `<Badge>`'s `<span>`.

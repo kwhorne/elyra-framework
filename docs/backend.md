@@ -538,10 +538,34 @@ Route::elyraPeople(); // who may be asked (RFC 0096)
 - **In the history:** with `ElyraHistory`, each step is a line (`asked`,
   `approved`, `declined`, `withdrawn`, `reopened`), the person named.
 - **In the app's own rules:** `$invoice->isApproved()`, and
-  `Invoice::approved()` for the approved ones.
+  `Invoice::approved()` for the approved ones,
+  `Invoice::waitingFor($user)` for the ones waiting for someone, and
+  `Invoice::approvalState(['declined', 'none'])` for any of the states.
 
-`make:resource --backend --approval` writes the commands and the
-*Approval* card, and prints this.
+### In the list
+
+A list filters by the records' approvals
+([RFC 0098](proposals/0098-waiting-for-me.md)) with a filter of kind
+`approval`:
+
+```php
+return Invoice::query()->elyraList($request, [
+    'filters' => ['status' => 'options', 'approval' => 'approval'],
+]);
+```
+
+- **`filters[approval][]=`** any of `mine` (waiting, asked of the
+  signed-in user: *Waiting for me*), `waiting`, `approved`, `declined`
+  and `none` (never asked, or withdrawn); each is the record's current
+  approval, and an unknown one is ignored.
+- **Each row's approval beside the page,** in `approvals`, by the row's
+  key: `{ state, asked_of, asked_of_name }`, in one query; a row never
+  asked, or withdrawn, isn't in it. Under an API Resource collection it's
+  in `meta`. `Page::approvals` reads it, and
+  [`<ApprovalBadge>`](ui/approval.md#in-a-list) shows one.
+
+`make:resource --backend --approval` writes the commands, the
+*Approval* card and *Waiting for me* in the list, and prints this.
 
 ## Saved views on the server
 
