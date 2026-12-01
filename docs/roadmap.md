@@ -551,6 +551,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   may see it, told when given it, and *Assigned to me* ([RFC 0096](proposals/0096-assigned-to.md), done in v0.68.0).
   Next: approvals, a record sent to someone to approve, undone by a
   change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), done in v0.68.0).
+  Next: *Waiting for me*, a list filtered by its approvals, and the state
+  on each row ([RFC 0098](proposals/0098-waiting-for-me.md), proposed).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
