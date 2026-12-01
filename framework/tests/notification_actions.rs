@@ -52,6 +52,14 @@ fn laravel() -> HttpFake {
             409,
             json!({ "message": "Nothing waits for approval." }),
         )
+        // A reminder's, done or snoozed (RFC 0104).
+        .on(
+            Method::Patch,
+            format!("{BASE}/api/elyra/reminders/5"),
+            200,
+            json!({ "id": 5 }),
+        )
+        .post(format!("{BASE}/api/notifications/r/read"), 204, Value::Null)
         .post(format!("{BASE}/api/notifications/a/read"), 204, Value::Null)
         .post(format!("{BASE}/api/notifications/b/read"), 204, Value::Null)
 }
@@ -85,7 +93,9 @@ async fn signed_in(fake: &HttpFake) -> (TestApp, PusherFake) {
                     .notifications(),
             )
             .token_store(Arc::new(MemoryTokens::new().with(KEY, "7|earlier")))
-            .notification_actions(actions())
+            .notification_actions(
+                actions().merge(NotificationActions::reminders("/api/elyra/reminders")),
+            )
             .swap(Http::fake(fake.clone()))
             .swap(Notifier::fake())
             .swap(Store::fake()),
@@ -230,4 +240,47 @@ fn at_most_two_buttons_a_kind_and_one_models_own() {
     assert_eq!(invoice.record().as_deref(), Some("7"));
     assert_eq!(invoice.record_id().unwrap(), 7);
     assert!(order.record_id().is_err());
+}
+
+#[tokio::test]
+async fn done_and_snooze_in_a_reminders_notice() {
+    let fake = laravel();
+    let (app, pusher) = signed_in(&fake).await;
+    let notifier = app.get::<Notifier>();
+    // `ReminderDue`'s data, with its kind (RFC 0104).
+    pusher.broadcast(
+        CHANNEL,
+        BROADCAST_EVENT,
+        json!({
+            "id": "r",
+            "type": "Elyra\\Backend\\Notifications\\ReminderDue",
+            "title": "Reminder: 2041",
+            "url": "/invoices/2041",
+            "action": "reminder",
+            "reminder": 5,
+            "model": "invoices",
+            "record": "2041",
+        }),
+    );
+    eventually("shown", || notifier.shown().len() == 1).await;
+    let labels: Vec<String> = notifier.buttons(0).into_iter().map(|b| b.label).collect();
+    assert_eq!(labels, ["Done", "Snooze"]);
+
+    assert!(notifier.press(0, "snooze"));
+    let url = format!("{BASE}/api/elyra/reminders/5");
+    eventually("snoozed", || !fake.sent_to("PATCH", &url).is_empty()).await;
+    let sent = fake.sent_to("PATCH", &url);
+    let body: Value = sent[0].body.clone().unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let at = body["at"].as_i64().unwrap();
+    assert!((now + 3500..=now + 3700).contains(&at), "{body}");
+    eventually("read", || {
+        !fake
+            .sent_to("POST", &format!("{BASE}/api/notifications/r/read"))
+            .is_empty()
+    })
+    .await;
 }

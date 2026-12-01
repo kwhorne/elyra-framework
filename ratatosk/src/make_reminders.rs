@@ -168,10 +168,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
             "\nOn the Laravel side (RFC 0095), inside `auth:sanctum`, answering `{path}`:\n\n  \
              Route::elyraReminders([...]);\n\n\
              with `ElyraBackend::reminders()` in a service provider's `boot`, and the scheduler\n\
-             running (`elyra:reminders` every minute tells the ones due)."
+             running (`elyra:reminders` every minute tells the ones due).\n\n\
+             *Done* and *Snooze* in a reminder's notice in the OS (RFC 0104), on the `App`:\n\n  \
+             .notification_actions(elyra::notifications::NotificationActions::reminders(\"{path}\"))"
         ),
         None => println!(
-            "\nA reminder is told by the OS when it's due: add\n\n  \
+            "\nA reminder is told by the OS when it's due, with *Done* and *Snooze* (RFC 0104): add\n\n  \
              .provider(elyra::RemindersProvider::new())\n\n\
              to the App in main.rs."
         ),

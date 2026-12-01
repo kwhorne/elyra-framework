@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use crate::container::Ctx;
 use crate::db::reminders::{self, Reminder};
-use crate::notifier::{Notifier, Shown};
+use crate::notifier::{Button, Notifier, Response, Shown};
 use crate::Database;
 
 /// The channel an in-app path reaches the router on, to be opened: the
@@ -69,6 +69,22 @@ impl RemindersProvider {
         };
         let due = reminders::due(&db, now).await?;
         let translator = ctx.try_get::<crate::i18n::Translator>();
+        // *Done* and *Snooze* (RFC 0104), in the app's words when it has them.
+        let word = |key: &str, english: &str| match &translator {
+            Some(t) if t.has(key) => t.get(key, &[]),
+            _ => english.to_string(),
+        };
+        let buttons = vec![
+            Button {
+                id: "done".into(),
+                label: word("elyra.reminders.done", "Done"),
+            },
+            Button {
+                id: "snooze".into(),
+                label: word("elyra.reminders.snooze", "Snooze"),
+            },
+        ];
+        let runtime = tokio::runtime::Handle::try_current().ok();
         for reminder in &due {
             let title = reminder
                 .title
@@ -95,7 +111,30 @@ impl RemindersProvider {
                     let _ = bus.emit(NAVIGATE_CHANNEL, &path);
                 }
             };
-            if let Err(e) = notifier.show(shown, Some(Box::new(opened))) {
+            // Pressed: done, or an hour on (RFC 0104), in the app's database;
+            // nothing comes forward, and the live lists follow.
+            let (db_for, runtime_for, id) = (db.clone(), runtime.clone(), reminder.id);
+            let on: crate::notifier::OnResponse = Box::new(move |response| match response {
+                Response::Clicked => opened(),
+                Response::Pressed(button) => {
+                    let Some(runtime) = runtime_for else {
+                        return;
+                    };
+                    runtime.spawn(async move {
+                        let done = match button.as_str() {
+                            "done" => reminders::done(&db_for, id).await.map(|_| ()),
+                            "snooze" => reminders::snooze(&db_for, id, unix_now() + SNOOZE)
+                                .await
+                                .map(|_| ()),
+                            _ => Ok(()),
+                        };
+                        if let Err(e) = done {
+                            crate::warn!(target: "elyra::reminders", "couldn't {button} reminder {id}: {e}");
+                        }
+                    });
+                }
+            });
+            if let Err(e) = notifier.show_with(shown, buttons.clone(), Some(on)) {
                 crate::debug!(target: "elyra::reminders", "not shown in the OS: {e}");
             }
             reminders::told(&db, reminder.id).await?;
@@ -103,6 +142,9 @@ impl RemindersProvider {
         Ok(due.len())
     }
 }
+
+/// How far *Snooze* in a reminder's notice moves it (RFC 0104): an hour.
+pub const SNOOZE: i64 = 3600;
 
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
@@ -203,5 +245,65 @@ mod tests {
         let custom = RemindersProvider::new().path(|r| format!("#/{}/{}", r.model, r.record));
         assert_eq!(custom.tell_due(app.ctx(), 6_000).await.unwrap(), 1);
         notifier.assert_shown(|n| n.title == "Reminder: #3" && n.body.is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn done_and_snooze_from_the_notice() {
+        // RFC 0104: the notice's buttons, pressed in the OS, in the app's database.
+        let path = std::env::temp_dir().join(format!(
+            "elyra-reminders-buttons-{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let db = Database::connect(&crate::db::sqlite_url(&path))
+            .await
+            .unwrap();
+        let paid = reminders::set(&db, "invoices", "12", Some("2041"), 1_000, "")
+            .await
+            .unwrap();
+        let later = reminders::set(&db, "invoices", "13", Some("2042"), 1_000, "")
+            .await
+            .unwrap();
+        let app = crate::testing::TestApp::new(crate::App::new().bind(db).swap(Notifier::fake()));
+        let db = app.get::<Database>();
+        assert_eq!(
+            RemindersProvider::new()
+                .tell_due(app.ctx(), 2_000)
+                .await
+                .unwrap(),
+            2
+        );
+        let notifier = app.get::<Notifier>();
+        let ids: Vec<String> = notifier.buttons(0).into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["done", "snooze"]);
+        assert_eq!(notifier.buttons(0)[1].label, "Snooze");
+
+        let find = |id: i64| {
+            let db = db.clone();
+            async move {
+                reminders::mine(&db, true, 50)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .find(|r| r.id == id)
+                    .unwrap()
+            }
+        };
+        assert!(notifier.press(0, "done"));
+        assert!(notifier.press(1, "snooze"));
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let (a, b) = (find(paid.id).await, find(later.id).await);
+            if a.done_at.is_some() && b.at > 2_000 {
+                // An hour on from now, and to be told again.
+                assert!(b.at >= unix_now() + SNOOZE - 60, "{b:?}");
+                assert!(b.told_at.is_none() && b.done_at.is_none(), "{b:?}");
+                break;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "never: {a:?} {b:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 }
