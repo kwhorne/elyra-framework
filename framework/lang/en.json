@@ -359,7 +359,17 @@
       "waitingForMe": "Waiting for me",
       "waiting": "Waiting",
       "approved": "Approved",
-      "declined": "Declined"
+      "declined": "Declined",
+      "approveMany": "Approve :count",
+      "declineMany": "Decline :count…",
+      "confirmApprove": "Approve :count selected?",
+      "decided": ":count decided",
+      "skipped": ":count skipped",
+      "skippedNotWaiting": "no longer waiting",
+      "skippedNotAsked": "asked of someone else",
+      "skippedOwn": "your own request",
+      "skippedMissing": "gone",
+      "skippedHidden": "not yours to see"
     },
     "history": {
       "history": "History",

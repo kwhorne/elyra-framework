@@ -281,6 +281,11 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **What waits for me (v0.69.0)** —
+  [RFC 0098](proposals/0098-waiting-for-me.md): *Waiting for me*, a list
+  by its approvals; [RFC 0099](proposals/0099-for-me.md): one inbox
+  across the app; [RFC 0100](proposals/0100-approve-from-where-you-are.md):
+  approving from the inbox and many at once.
 - **People on a record (v0.68.0)** —
   [RFC 0096](proposals/0096-assigned-to.md): assigned to, a person on a
   record; [RFC 0097](proposals/0097-approvals.md): approvals.
@@ -552,13 +557,19 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: approvals, a record sent to someone to approve, undone by a
   change after, kept in the history ([RFC 0097](proposals/0097-approvals.md), done in v0.68.0).
   Next: *Waiting for me*, a list filtered by its approvals, and the state
-  on each row ([RFC 0098](proposals/0098-waiting-for-me.md), done for v0.69.0).
+  on each row ([RFC 0098](proposals/0098-waiting-for-me.md), done in v0.69.0).
   Next: *For me*, one inbox across the app: waiting for my approval,
-  assigned to me, reminders due, with a count ([RFC 0099](proposals/0099-for-me.md), done for v0.69.0).
+  assigned to me, reminders due, with a count ([RFC 0099](proposals/0099-for-me.md), done in v0.69.0).
   Next: approving from where you are, in the inbox and many at once from
-  the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), accepted).
+  the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), done in v0.69.0).
   Next: an approval in steps, one after another and by the model's rule,
   a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), accepted).
+  Next: teams, a record given to a group and taken by one of them, the
+  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), accepted).
+  Next: acting from the notification, *Approve* in the OS's notice, the
+  app's own actions by the notice's kind ([RFC 0103](proposals/0103-act-from-the-notification.md), done for v0.70.0).
+  Next: *Done* and *Snooze* in a reminder's notice, locally and over
+  Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

@@ -393,6 +393,10 @@ rata make:resource Invoice --backend /api/invoices --generate number:string tota
   and its filter (*Waiting for me*, *Waiting*, *Approved*, *Declined*,
   *Not sent for approval*); the query sends `filters.approval`, and the
   `elyraList` rata prints allows it ([RFC 0098](proposals/0098-waiting-for-me.md)).
+- The list's rows can be selected, and the selection approved or
+  declined at once: [`<ApproveMany>`](ui/approval.md#many-at-once) over
+  `{plural}_approve_many(ids)` and `{plural}_decline_many(ids, reason)`
+  ([RFC 0100](proposals/0100-approve-from-where-you-are.md)).
 - rata prints the Laravel side.
 
 ### The app's activity
@@ -434,7 +438,9 @@ rata make:inbox --backend /api/elyra/inbox
   the package's `/elyra/reminders`.
 - `#/inbox`: [`<Inbox>`](ui/inbox.md), each item linked to its record's
   page, read again when the count changes; *For me* in the navigation
-  with the count, `inboxCount(() => api.inbox_counts())`.
+  with the count, `inboxCount(() => api.inbox_counts())`. An item waiting
+  for approval is approved or declined there, through its model's
+  `{plural}_approve` and `{plural}_decline` (RFC 0100).
 - rata prints `Route::elyraInbox([...])` with the resources. Locally
   there's no inbox: [`make:reminders`](#a-reminder-on-a-record) is the page for a local
   app's reminders.

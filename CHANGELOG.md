@@ -23,6 +23,38 @@ called out under **Changed** with a migration note.
   `record_id`, `model`. `make:resource --backend --approval` writes
   `{p}_notices` with *Approve*.
 
+## [0.69.0] — 2026-12-01
+
+**What waits for me.** A list filters by its records' approvals, with
+*Waiting for me* beside *Assigned to me* and each row's state as a badge
+(RFC 0098). One inbox gathers the user's open work across the app: what
+waits for their approval, what's assigned to them, their reminders that
+are due, with a count in the navigation (RFC 0099). And they approve
+where they are: in the inbox, or many at once from the list, by the same
+rules as one (RFC 0100). Over Laravel; `make:resource` and `make:inbox`
+write it.
+
+**Upgrading:** nothing to migrate. Code that builds a `Page` with a
+struct literal adds `approvals: None` (below); everything else is opted
+into: `'approval' => 'approval'` in a list's `elyraList` filters,
+`Route::elyraInbox([...])` and `rata make:inbox`.
+
+### Added
+
+- **Approving from where you are** (`@elyra/ui`, `rata make:resource`,
+  `rata make:inbox`, the Laravel package, RFC 0100).
+  `Route::elyraApprovals()` adds `POST /{resource}/approvals/approve` and
+  `.../decline` (`{ ids, reason }`): each record waiting for the user
+  decided by the same rules as one, the rest skipped with why, at most
+  500 a call, and the person who asked told once for many ("Bob approved
+  12 invoices"). `<ApproveMany>` approves or declines a list's selection
+  (asking first for more than one, one reason for all, every match in
+  calls of 500, a toast of what was decided and skipped); `<Inbox>` has
+  *Approve* and *Decline…* on an item waiting for approval.
+  `make:resource --backend --approval` writes `{p}_approve_many` and
+  `{p}_decline_many` and the selection's buttons; `make:inbox` approves
+  from the inbox. Tested against a real Laravel app in CI.
+
 - ***For me*, one inbox across the app** (`@elyra/ui`, `@elyra/runtime`,
   `rata make:inbox`, the Laravel package, RFC 0099).
   `Route::elyraInbox([...])` answers the user's open work across the
@@ -5749,7 +5781,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0

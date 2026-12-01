@@ -74,3 +74,28 @@ describe("Inbox", () => {
     expect(document.querySelector(".elyra-inbox").textContent).toContain("Sak");
   });
 });
+
+describe("Inbox: approving from it (RFC 0100)", () => {
+  it("a waiting item approved, or declined with a reason: read again, onchange", async () => {
+    const user = userEvent.setup();
+    const of = vi.fn(async () => inbox());
+    const onapprove = vi.fn(async () => {});
+    const ondecline = vi.fn(async () => {});
+    const onchange = vi.fn();
+    render(Inbox, { of, onapprove, ondecline, onchange });
+    await settle();
+    // Only a waiting item has them.
+    expect(screen.getAllByText("Approve")).toHaveLength(1);
+    await user.click(screen.getByText("Approve"));
+    await settle();
+    expect(onapprove).toHaveBeenCalledWith(expect.objectContaining({ model: "invoices", record: "2041" }));
+    expect(of).toHaveBeenCalledTimes(2);
+    expect(onchange).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByText("Decline…"));
+    await user.type(screen.getByLabelText("Why"), "Not ours");
+    await user.click(screen.getByText("Decline"));
+    await settle();
+    expect(ondecline).toHaveBeenCalledWith(expect.objectContaining({ record: "2041" }), "Not ours");
+    expect(onchange).toHaveBeenCalledTimes(2);
+  });
+});

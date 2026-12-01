@@ -1163,7 +1163,7 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
         },
         approval_command = if m.approval {
             format!(
-                "        {0}_approval,\n        {0}_ask_approval,\n        {0}_approve,\n        {0}_decline,\n        {0}_withdraw_approval,\n",
+                "        {0}_approval,\n        {0}_ask_approval,\n        {0}_approve,\n        {0}_decline,\n        {0}_withdraw_approval,\n        {0}_approve_many,\n        {0}_decline_many,\n",
                 n.plural
             )
         } else {
@@ -3839,6 +3839,9 @@ pub struct Customer {
             "pub async fn customers_approve(ctx: Ctx, id: i64)",
             "pub async fn customers_decline(ctx: Ctx, id: i64, reason: String)",
             "pub async fn customers_withdraw_approval(ctx: Ctx, id: i64)",
+            "pub async fn customers_approve_many(ctx: Ctx, ids: Vec<i64>)",
+            "pub async fn customers_decline_many(ctx: Ctx, ids: Vec<i64>, reason: String)",
+            ".post(format!(\"{PATH}/approvals/approve\"))",
             // *Approve* in the OS's notice (RFC 0103), for this model's only.
             "pub fn customers_notices(",
             "actions.on(\"approval:customers\", \"approve\", \"Approve\", |ctx, notice| async move {",
@@ -3849,7 +3852,7 @@ pub struct Customer {
         }
         let registry = render_mod(&m, &n, true, Some("/api/customers"));
         assert!(
-            registry.contains("customers_withdraw_approval,\n        customers_people,\n"),
+            registry.contains("customers_withdraw_approval,\n        customers_approve_many,\n        customers_decline_many,\n        customers_people,\n"),
             "{registry}"
         );
         let (files, _) =
@@ -3896,7 +3899,10 @@ pub struct Customer {
             crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
         let index = &files.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
         for part in [
-            "import { ApprovalBadge, Button,",
+            "import { ApprovalBadge, ApproveMany, Button,",
+            // Many approved or declined at once, the selected (RFC 0100).
+            "    select\n",
+            "{#snippet bulk(ids, clear)}\n      <ApproveMany {ids} onapprove={(ids) => api.customers_approve_many(ids)} ondecline={(ids, reason) => api.customers_decline_many(ids, reason)} {clear} />\n    {/snippet}",
             "aria-pressed={waitingForMe} onclick={toggleWaitingForMe}>Waiting for me</Button>",
             "else filters.approval = [\"mine\"];",
             "{ key: \"approval\", label: \"Approval\", sortable: false, filter: { options: [[\"mine\", \"Waiting for me\"], [\"waiting\", \"Waiting\"], [\"approved\", \"Approved\"], [\"declined\", \"Declined\"], [\"none\", \"Not sent for approval\"]] } },",
