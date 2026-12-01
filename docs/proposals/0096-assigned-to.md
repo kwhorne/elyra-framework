@@ -1,6 +1,6 @@
 # RFC 0096 — Assigned to: a person on a record
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md)
+**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0082](0082-a-related-record-in-a-cell.md), [RFC 0083](0083-a-filter-by-a-related-record.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -142,6 +142,17 @@ notification's `:name assigned you :one :title` and `:name assigned you
 5. **The history's names: kept, or looked up when shown?**
    *Recommendation:* kept with the line, as RFC 0090 keeps a record's
    title: a person who leaves is still named in what they did.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **One person per field;** a record may have several person fields.
+2. **Who may be assigned** is the `people` route's (the `elyra.people`
+   gate); the notice goes only to someone who may view the record.
+3. **The one it was taken from** isn't told apart; they watch it.
+4. **Over Laravel only;** a local person field is refused.
+5. **The names are kept** with the history's line.
 
 ## Not in this RFC
 
