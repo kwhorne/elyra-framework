@@ -9,6 +9,26 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.67.0] — 2026-12-01
+
+**A record's story.** A model with `history` keeps who changed what, and
+when, with a many-row write as one batch (RFC 0089); the app's activity
+shows every record's history in one place (RFC 0090), and a change is put
+back from it, only where nobody changed it since (RFC 0091). A record has
+its comments beside its history, with mentions that notify (RFC 0092),
+in the activity and offline too (RFC 0093). Over Laravel, a user watches
+a record and is told when someone else changes it or comments on it
+(RFC 0094), and anyone sets a reminder on a record, told by the OS
+locally or by the server's notifications (RFC 0095). `make:resource`
+(`--history`, `--comments`, `--watch`, `--remind`), `make:activity` and
+`make:reminders` write all of it, and the Laravel package answers each.
+
+**Upgrading:** nothing has to change. Each part is opted into: a model's
+`history`, `comments` or `reminders`, and on the server `ElyraHistory`,
+`ElyraComments`, `ElyraWatchers` and `ElyraReminders` with their
+`ElyraBackend::history()`, `comments()`, `watchers()` and `reminders()`
+migrations, then `php artisan migrate`.
+
 ### Added
 
 - **A reminder on a record** (`elyra-db`, `elyra`, `@elyra/ui`, `rata`,
@@ -5643,7 +5663,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/kwhorne/elyra-framework/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/kwhorne/elyra-framework/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/kwhorne/elyra-framework/compare/v0.63.0...v0.64.0

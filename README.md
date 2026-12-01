@@ -164,12 +164,21 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.66.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.67.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.66.0** — **lists that change in bulk**: a [`Table`](docs/ui/table.md)
+**v0.67.0** — **a record's story**: a model with `history` keeps who
+changed what, and when ([History](docs/ui/history.md)), the app's
+[activity](docs/ui/activity.md) shows every record's in one place, and a
+change is put back from it where nobody changed it since. A record has
+its [comments](docs/ui/comments.md), with mentions that notify, in the
+activity and offline too; over Laravel a user
+[watches](docs/ui/watch.md) a record and is told when someone else
+changes it, and anyone sets a [reminder](docs/ui/remind.md) on one, told
+by the OS or by the server ([backend](docs/backend.md#reminders)).
+In 0.66.0, **lists that change in bulk**: a [`Table`](docs/ui/table.md)
 sets a column for thousands of selected rows in calls of 500, deletes
 them with one question, and keeps a soft-deleting list's
 [trash](docs/ui/table.md#the-trash) to restore from, a delete undone with
@@ -562,7 +571,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1531 Rust tests and 1373
+Every milestone is compiled, clippy-clean and tested — 1570 Rust tests and 1420
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.
