@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{reminders}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -469,6 +469,74 @@ pub async fn {p}_comment_people(ctx: Ctx, id: i64, search: String) -> Result<Vec
         .query(&Search {{ search }})
         .json()
         .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        reminders = if m.reminders {
+            // The user's own, at the package's `/elyra/reminders` beside the API.
+            let mine = format!(
+                "{}/elyra/reminders",
+                path.rsplit_once('/').map(|(root, _)| root).unwrap_or("")
+            );
+            format!(
+                r#"/// The user's open reminders on the {human} (RFC 0095): `GET {{PATH}}/{{id}}/reminders`,
+/// kept by the package's `ElyraReminders`, soonest first.
+{can}
+pub async fn {p}_reminders(ctx: Ctx, id: i64) -> Result<Vec<elyra::db::reminders::Reminder>> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/reminders"))
+        .json()
+        .await?)
+}}
+
+/// Remind the user of the {human} at `at` (unix seconds), with `note` (RFC 0095);
+/// the server tells them when it's due.
+{can}
+pub async fn {p}_remind(ctx: Ctx, id: i64, at: i64, note: String) -> Result<elyra::db::reminders::Reminder> {{
+    #[derive(Serialize)]
+    struct Remind {{
+        at: i64,
+        note: String,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/reminders"))
+        .body(&Remind {{ at, note }})
+        .json()
+        .await?)
+}}
+
+/// Mark the user's reminder `reminder` on the {human} done.
+{can}
+pub async fn {p}_reminder_done(ctx: Ctx, id: i64, reminder: i64) -> Result<elyra::db::reminders::Reminder> {{
+    // The package's route is the user's own reminder's, whatever the record.
+    let _ = id;
+    Ok(ctx
+        .get::<Backend>()
+        .patch(format!("{mine}/{{reminder}}"))
+        .body(&serde_json::json!({{ "done": true }}))
+        .json()
+        .await?)
+}}
+
+/// Delete the user's reminder `reminder` on the {human}.
+{can}
+pub async fn {p}_reminder_delete(ctx: Ctx, id: i64, reminder: i64) -> Result<()> {{
+    // The package's route is the user's own reminder's, whatever the record.
+    let _ = id;
+    ctx.get::<Backend>()
+        .delete(format!("{mine}/{{reminder}}"))
+        .send()
+        .await?;
+    Ok(())
 }}
 
 "#,
