@@ -1,6 +1,6 @@
 # RFC 0094 — Watching a record: told when it changes or is commented on
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0092](0092-comments-on-a-record.md)
+**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0092](0092-comments-on-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -128,6 +128,17 @@ watch`, in `words.js`, `en`/`nb` and the package's translations.
 5. **Should a watcher see who else watches?** *Recommendation:* the
    count only. Who watches a record is a list nobody needs to read, and
    is easy to add (`GET .../watchers?list=1`) if it's asked for.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Watched without asking** by the one who made it, commented on it
+   or was mentioned in it, each one config away.
+2. **Every write** is told, with the fields changed.
+3. **A notice per act,** one per batch; no digest.
+4. **Over Laravel only;** a local `--watch` is refused.
+5. **The count** of watchers is shown, not who they are.
 
 ## Not in this RFC
 
