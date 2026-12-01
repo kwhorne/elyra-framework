@@ -1,6 +1,6 @@
 # RFC 0104 — *Done* and *Snooze* in a reminder's notice
 
-**Status:** proposed (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md) and [RFC 0103](0103-act-from-the-notification.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md) and [RFC 0103](0103-act-from-the-notification.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -73,6 +73,15 @@ notice two buttons, locally and over Laravel:
 3. **The labels' language?** *Recommendation:* the app's words
    (`elyra.reminders.done`, `.snooze`) when its catalog has them, else
    English, as the rest of the shell's own text.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. ***Snooze* is an hour,** fixed; the reminders page keeps the choices.
+2. **Locally and over Laravel.**
+3. **The labels are the app's words** when its catalog has them, else
+   English.
 
 ## Not in this RFC
 
