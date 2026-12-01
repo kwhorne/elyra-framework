@@ -11,6 +11,17 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **A person on a record** (`@elyra/ui`, `rata make:resource`, the
+  Laravel package, RFC 0096). `handler_id:user` in `make:resource
+  --backend --generate` is a person: picked in the form and the list from
+  `Route::elyraPeople()` (the users the `elyra.people` gate lets the user
+  see), filtered by, with *Assigned to me*, and shown by `<Person>`. Over
+  Laravel, `use ElyraAssignments;` with `$assignees` tells the person
+  assigned (`RecordAssigned`, once for a change to many), and the
+  history's lines keep their names (`names`), so `<History>` and
+  `<Activity>` say "Handler from Ada to Grace". Tested against a real
+  Laravel app in CI.
+
 - **Comments everywhere** (`elyra-db`, `@elyra/ui`, `rata`, the Laravel
   package, RFC 0093). A comment keeps its record's title
   (`comments::title_of`), and `comments::activity` and

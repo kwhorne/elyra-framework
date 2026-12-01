@@ -124,6 +124,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `CommentMentioned` notification, a comment broadcast on the record's
   channel; `elyraActivity` answers `/elyra/activity/comments` too, and
   the generated comment writes wait in the outbox offline (RFC 0093).
+  A person field (`make:resource --backend --generate handler_id:user`,
+  RFC 0096) is `use ElyraAssignments;` with `$assignees`, and
+  `Route::elyraPeople()`: the person assigned gets `RecordAssigned`;
+  don't write an observer that notifies.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

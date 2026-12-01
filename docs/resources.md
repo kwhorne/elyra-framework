@@ -314,6 +314,23 @@ rata make:resource Invoice --generate number:string status:string --history --co
   waits in the outbox, and the card shows it (`queued`) until it's
   sent. rata prints the Laravel side.
 
+### A person on a record
+
+A `user` field over a backend is a person
+([RFC 0096](proposals/0096-assigned-to.md)):
+
+```sh
+rata make:resource Case --backend /api/cases --generate title:string handler_id:user?
+```
+
+- `{plural}_people(search)` and `{plural}_person(id)` ask the package's
+  `/elyra/people`.
+- The form picks the person in a `Combobox`; the list shows them by name,
+  picks them in place (RFC 0082) and filters by them (RFC 0083), with
+  *Assigned to me*; the detail view shows [`<Person>`](ui/person.md).
+- It's named `<name>_id`, and only over Laravel: locally there's no one
+  else to assign. rata prints the server's side.
+
 ### The app's activity
 
 `rata make:activity` gathers every resource that keeps its history, or
