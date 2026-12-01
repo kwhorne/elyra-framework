@@ -415,6 +415,48 @@ Route::elyraWatchers(['invoices' => Invoice::class]);
 `make:resource --backend --watch` writes the commands and the toggle in
 the detail view's header, and prints this.
 
+## Reminders
+
+A user's reminders on a record ([RFC 0095](proposals/0095-a-reminder-on-a-record.md)),
+told by the server when they're due:
+
+```php
+// The model
+class Invoice extends Model
+{
+    use ElyraReminders;
+}
+
+// A service provider's boot, then `php artisan migrate`; it also puts
+// `elyra:reminders` in the schedule, every minute.
+ElyraBackend::reminders();
+
+// routes/api.php, inside auth:sanctum
+Route::elyraReminders(['invoices' => Invoice::class]);
+```
+
+| Route | Does |
+|---|---|
+| `GET /invoices/{id}/reminders` | the user's open ones on the record, soonest first |
+| `POST /invoices/{id}/reminders` | sets one: `{ at, note }`, `at` in unix seconds |
+| `GET /elyra/reminders` | the user's own, open first; `?done=1` the done ones too |
+| `PATCH /elyra/reminders/{id}` | `{ at }` snoozes it (told again then), `{ done: true }` marks it done |
+| `DELETE /elyra/reminders/{id}` | deletes it |
+
+- **The user's own:** a record's through its `view` policy, and nobody
+  else's reminder is found.
+- **Told:** `php artisan elyra:reminders` (the schedule's, every minute;
+  run the scheduler) sends each one due `ReminderDue` (database and
+  broadcast, queued when the app has a queue): "Reminder: 2041", the
+  note, linked to the record, or to `/reminders` when the record is
+  gone. Each is told once, and again after a snooze.
+- **Its title** is the record's when it was set: `reminderTitle()`, the
+  comments' or history's title, which a model may override.
+
+`make:resource --backend --remind` writes the commands and the header's
+button, `make:reminders --backend /api/elyra/reminders` the user's page,
+and both print this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

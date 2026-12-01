@@ -31,6 +31,7 @@ pub mod history;
 pub mod live;
 mod migrate;
 pub mod model;
+pub mod reminders;
 pub mod schema;
 
 pub use capture::CaptureStatus;
@@ -110,6 +111,7 @@ pub struct Database {
     pub(crate) history_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Whether `_elyra_comments` is known to exist (RFC 0092).
     pub(crate) comments_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) reminders_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Pool tuning. Defaults are explicit rather than sqlx's, because a desktop app
@@ -227,6 +229,7 @@ impl Database {
             capture,
             history_ready: Default::default(),
             comments_ready: Default::default(),
+            reminders_ready: Default::default(),
         }
     }
 

@@ -1293,7 +1293,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
+  import {{ Button, Callout, Card, {comments_import}{history_import}{presence_import}{remind_import}Spinner{tabs_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1379,9 +1379,10 @@ pub(crate) fn render_show(
             ""
         },
         presence_import = if presence { "Presence, " } else { "" },
+        remind_import = if m.reminders { "Remind, " } else { "" },
         watch_import = if m.watch { ", Watch" } else { "" },
-        // Who else has it open, on the web or another desktop; and whether
-        // the user watches it (RFC 0094).
+        // Who else has it open, on the web or another desktop; whether the
+        // user watches it (RFC 0094); and their reminders on it (RFC 0095).
         presence_actions = {
             let mut header = String::new();
             if presence {
@@ -1390,6 +1391,11 @@ pub(crate) fn render_show(
             if m.watch {
                 header.push_str(&format!(
                     "<Watch of={{() => api.{p}_watching(id)}} onwatch={{(on) => api.{p}_watch(id, on)}} />"
+                ));
+            }
+            if m.reminders {
+                header.push_str(&format!(
+                    "<Remind of={{() => api.{p}_reminders(id)}} onremind={{(at, note) => api.{p}_remind(id, at, note)}} ondone={{(r) => api.{p}_reminder_done(id, r.id)}} ondelete={{(r) => api.{p}_reminder_delete(id, r.id)}} />"
                 ));
             }
             if header.is_empty() {

@@ -11,6 +11,18 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **A reminder on a record** (`elyra-db`, `elyra`, `@elyra/ui`, `rata`,
+  the Laravel package, RFC 0095). `#[model(reminders)]` and
+  `elyra::db::reminders` keep a user's own reminders, a time and a note;
+  `RemindersProvider` shows the ones due in the OS, and a click opens the
+  record. Over Laravel, `use ElyraReminders;`,
+  `ElyraBackend::reminders()` (with `elyra:reminders` in the schedule)
+  and `Route::elyraReminders([...])` send `ReminderDue`. `<Remind>` sets
+  one from quick times by the user's clock; `<Reminders>` lists them,
+  overdue first, to mark done, snooze or delete. `make:resource --remind`
+  puts the button in the detail view's header; `rata make:reminders`
+  writes the `#/reminders` page. Tested against a real Laravel app in CI.
+
 - **Watching a record** (`@elyra/ui`, `rata make:resource`, the Laravel
   package, RFC 0094). Over Laravel, `use ElyraWatchers;`,
   `ElyraBackend::watchers()` and `Route::elyraWatchers([...])`: a watcher

@@ -49,6 +49,10 @@ struct Post {
   user, `@[name](id)` for a mention, with the record's title
   (`comments::title_of`); `comments::activity` reads them across records
   (RFC 0093). Don't add a `notes` table.
+- `reminders` in `#[model(..)]` and `elyra::db::reminders` (`set`,
+  `of_record`, `mine`, `done`, `snooze`, `delete`, RFC 0095) keep a user's
+  reminders on a record; `RemindersProvider` shows them in the OS when
+  due. Don't add a `follow_up_at` column.
 - Relations: `has_many`, `has_one`, `belongs_to`, `belongs_to_many` on the
   struct (lazy accessor + `load_<name>` for a batch) or on a field
   (`with_<field>` hydrates). Avoid N+1: load in batches.

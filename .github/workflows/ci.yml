@@ -702,6 +702,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_comments -- --nocapture
+      # RFC 0095: a user's reminders on a customer, theirs only, told when
+      # due by what the schedule runs, done and snoozed.
+      - name: Reminders over Laravel (elyraReminders)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_reminders -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)
