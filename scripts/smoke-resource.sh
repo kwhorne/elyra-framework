@@ -138,7 +138,7 @@ if "$rata" make:resource Note --generate 'owner_id:user' >out.txt 2>&1; then
   fail "a person field was accepted without --backend (RFC 0096)"
 fi
 grep -q 'a person on the Laravel backend' out.txt || fail "no reason for refusing the person field: $(cat out.txt)"
-"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --watch --remind --generate number:string handler_id:user? total:float \
+"$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --watch --remind --approval --generate number:string handler_id:user? total:float \
   'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
 grep -q "Route::elyraWatchers(\['invoices'" out.txt || fail "no watchers hint (RFC 0094): $(cat out.txt)"
@@ -148,6 +148,9 @@ grep -q "Route::elyraReminders(\['invoices'" out.txt || fail "no reminders hint 
 grep -q '.patch(format!("/api/elyra/reminders/{reminder}"))' src/resources/invoice/commands.rs || fail "the invoice's reminder isn't done at the package's route (RFC 0095)"
 grep -q "protected \$assignees = \['handler_id'\];" out.txt || fail "no person hint (RFC 0096): $(cat out.txt)"
 grep -q 'pub async fn invoices_people(' src/resources/invoice/commands.rs || fail "no invoices_people command (RFC 0096)"
+grep -q "Route::elyraApprovals(\['invoices'" out.txt || fail "no approvals hint (RFC 0097): $(cat out.txt)"
+grep -q 'pub async fn invoices_approve(' src/resources/invoice/commands.rs || fail "no invoices_approve command (RFC 0097)"
+grep -q 'onapprove={() => api.invoices_approve(id)}' app/src/resources/invoices/Show.svelte || fail "the invoice has no Approval card (RFC 0097)"
 grep -q 'onclick={toggleMine}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Assigned to me (RFC 0096)"
 grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svelte || fail "the invoice's handler isn't a Person (RFC 0096)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"

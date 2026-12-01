@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}{watch}{reminders}{people}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{watch}{reminders}{approval}{people}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -590,7 +590,70 @@ pub async fn {p}_reminder_delete(ctx: Ctx, id: i64, reminder: i64) -> Result<()>
         } else {
             String::new()
         },
-        people = if m.editable.iter().any(|f| f.is_person()) {
+        approval = if m.approval {
+            format!(
+                r#"/// The {human}'s approval and what the user may do with it (RFC 0097):
+/// `GET {{PATH}}/{{id}}/approval`, kept by the package's `ElyraApprovals`.
+{can}
+pub async fn {p}_approval(ctx: Ctx, id: i64) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/approval"))
+        .json()
+        .await?)
+}}
+
+/// Ask `person` to approve the {human}, with `note` (RFC 0097); they're told.
+{can}
+pub async fn {p}_ask_approval(ctx: Ctx, id: i64, person: String, note: String) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/approval"))
+        .body(&serde_json::json!({{ "person": person, "note": note }}))
+        .json()
+        .await?)
+}}
+
+/// Approve the {human}: the person asked only, never the one who asked.
+{can}
+pub async fn {p}_approve(ctx: Ctx, id: i64) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/approval/approve"))
+        .json()
+        .await?)
+}}
+
+/// Decline the {human}'s approval, saying why.
+{can}
+pub async fn {p}_decline(ctx: Ctx, id: i64, reason: String) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/approval/decline"))
+        .body(&serde_json::json!({{ "reason": reason }}))
+        .json()
+        .await?)
+}}
+
+/// Withdraw the {human}'s waiting approval: the one who asked only.
+{can}
+pub async fn {p}_withdraw_approval(ctx: Ctx, id: i64) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .delete(format!("{{PATH}}/{{id}}/approval"))
+        .json()
+        .await?)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        people = if m.approval || m.editable.iter().any(|f| f.is_person()) {
             // The package's `/elyra/people`, beside the API.
             let people = format!(
                 "{}/elyra/people",
