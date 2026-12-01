@@ -1,6 +1,6 @@
 # RFC 0099 — For me: one inbox across the app
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md) and [RFC 0098](0098-waiting-for-me.md) · see [Open questions](#open-questions)
+**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md) and [RFC 0098](0098-waiting-for-me.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -117,6 +117,19 @@ This RFC gives the app one page for it:
 5. **Locally?** *Recommendation:* no. Without a backend there are no
    approvals or person fields, and `<Reminders>` is already the page for
    a local app's reminders.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Three sections:** waiting for my approval, assigned to me,
+   reminders due.
+2. **Every record assigned,** unless the model narrows it with
+   `scopeInbox`.
+3. **A count in the navigation,** read again on the notices that change
+   it and when the page acts; no polling.
+4. **The first 50 per section,** newest first, with the count of all.
+5. **Over Laravel only.**
 
 ## Not in this RFC
 
