@@ -457,6 +457,49 @@ Route::elyraReminders(['invoices' => Invoice::class]);
 button, `make:reminders --backend /api/elyra/reminders` the user's page,
 and both print this.
 
+## A person on a record
+
+Who a record is assigned to ([RFC 0096](proposals/0096-assigned-to.md)):
+a user's id on it, picked from the people, told when given it.
+
+```php
+// A nullable string column, `exists:users,id` in the rules
+class Invoice extends Model
+{
+    use ElyraHistory, ElyraAssignments;
+
+    protected $assignees = ['handler_id'];
+}
+
+// routes/api.php, inside auth:sanctum
+Route::elyraPeople();
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/people?search=` | the people, by name or email, 20 at most |
+| `GET /elyra/people?ids[]=` | the people with these ids, by name |
+
+- **Who's listed:** the users the `elyra.people` gate lets the user see,
+  `Gate::define('elyra.people', fn ($user, $person) => …)`; any, unless
+  the app defines it.
+- **Told:** when a person field changes to someone other than the user
+  making the change, that person gets `RecordAssigned` (database and
+  broadcast, queued when the app has a queue): "Ada assigned you invoice
+  2041", if they may `view` it. A change to many (RFC 0086) is one
+  notice per person: "Ada assigned you 12 invoices". With
+  `ElyraWatchers` (RFC 0094) they watch it from then on.
+- **Named in the history:** with `ElyraHistory`, the line keeps the
+  people's names beside their ids (`names`), so "Handler from Ada to
+  Grace" reads after they leave.
+- **The words:** `assignedName()`, `assignedNames()`, `assignedTitle()`
+  and `assignedUrl()` on the model, each one it may override; the
+  sentences go through `__()`.
+
+`make:resource --backend --generate handler_id:user?` writes the
+commands, the form's and the list's picker, *Assigned to me*, and prints
+this.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

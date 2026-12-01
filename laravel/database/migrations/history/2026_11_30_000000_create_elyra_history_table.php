@@ -23,6 +23,8 @@ return new class extends Migration
             $table->string('action', 20);
             // `{ field: [before, after] }`.
             $table->json('changes');
+            // A person field's ids, named (RFC 0096): `{ id: name }`.
+            $table->json('names')->nullable();
             // Who, as they were named then; null for the app itself.
             $table->string('user_id', 100)->nullable();
             $table->string('user_name')->nullable();

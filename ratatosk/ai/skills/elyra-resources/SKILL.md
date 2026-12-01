@@ -36,7 +36,9 @@ rata make:resource Customer --backend /api/customers --generate name:string emai
   `make:activity` shows the comments too (RFC 0093); `--watch` (with
   `--backend`) a *Watch* toggle in its header (RFC 0094). `--remind` a
   *Remind* button in its header, and `rata make:reminders` the user's
-  `#/reminders` page (RFC 0095).
+  `#/reminders` page (RFC 0095). `handler_id:user?` (with `--backend`)
+  is a person on the record: picked from the people, *Assigned to me* in
+  the list (RFC 0096); don't make the users a resource for it.
   `--dry-run` shows the files, `--force` regenerates (do
   it before editing, or diff afterwards), `--no-abilities` for a prototype.
 - It needs `elyra` with `database`, `serde_json`, and `tokio` for tests; rata

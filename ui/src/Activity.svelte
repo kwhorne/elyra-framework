@@ -180,7 +180,10 @@
   const titleOf = (line) => line.title ?? `#${line.record}`;
   const linkOf = (line) => (href && line.action !== "deleted" ? href(line.model, line.record) : null);
   const label = (line, field) => modelOf(line).fields?.[field] ?? field.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-  function text(value) {
+  function text(value, line = undefined) {
+    // A person field's, named with the line (RFC 0096).
+    const person = value === null || value === undefined ? undefined : line?.names?.[String(value)];
+    if (person) return person;
     if (value === null || value === undefined || value === "") return said.empty;
     if (typeof value === "boolean") return value ? said.yes : said.no;
     const s = typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -257,10 +260,10 @@
     <ul class="changes">
       {#each list as [field, [before, after]] (field)}
         <li>
-          {#if line.batch_size > 1}{said.set(label(line, field), text(after))}
-          {:else if before === null || before === undefined || before === ""}{said.set(label(line, field), text(after))}
+          {#if line.batch_size > 1}{said.set(label(line, field), text(after, line))}
+          {:else if before === null || before === undefined || before === ""}{said.set(label(line, field), text(after, line))}
           {:else if after === null || after === undefined || after === ""}{said.emptied(label(line, field))}
-          {:else}{said.changedFrom(label(line, field), text(before), text(after))}{/if}
+          {:else}{said.changedFrom(label(line, field), text(before, line), text(after, line))}{/if}
         </li>
       {/each}
     </ul>

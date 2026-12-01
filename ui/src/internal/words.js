@@ -179,6 +179,11 @@ export const WORDS = {
     loading: "Loading the comments",
     people: "People",
   },
+  person: {
+    nobody: "Nobody",
+    assignToMe: "Assign to me",
+    assignedToMe: "Assigned to me",
+  },
   reminders: {
     reminders: "Reminders",
     remind: "Remind me",

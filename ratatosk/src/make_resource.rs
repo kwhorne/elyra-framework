@@ -56,6 +56,9 @@ pub(crate) enum Format {
     Date,
     /// `references:Model` — a foreign key.
     Reference,
+    /// `user` — a person on the Laravel backend (RFC 0096): a user's id,
+    /// picked from `Route::elyraPeople()`, shown by name.
+    Person,
     /// `file` — a file on the Laravel backend (RFC 0009): the record has its
     /// name, the commands take a `ChosenFile`, and one downloads it.
     File,
@@ -241,6 +244,8 @@ impl Field {
             {
                 Some(Filter::Keys)
             }
+            // A person: picked by searching the people (RFC 0096).
+            (_, Format::Person) => Some(Filter::Keys),
             (_, Format::File | Format::Reference) => None,
             (Kind::Text, Format::Date) => Some(Filter::Dates),
             (Kind::Text, _) => Some(Filter::Text),
@@ -255,11 +260,16 @@ impl Field {
         self.format == Format::File
     }
 
+    /// A `user` field: a person, picked from the people (RFC 0096).
+    pub(crate) fn is_person(&self) -> bool {
+        self.format == Format::Person
+    }
+
     /// Its editor in a list edited in place (RFC 0078, `--inline`): not a
     /// file, a parent, long text or JSON.
     pub(crate) fn edit(&self) -> Option<&'static str> {
         match (self.kind, self.format) {
-            (_, Format::File | Format::Reference | Format::Long) => None,
+            (_, Format::File | Format::Reference | Format::Person | Format::Long) => None,
             (Kind::Text, Format::Date) => Some("date"),
             (Kind::Text, _) => Some("text"),
             (Kind::Int | Kind::Float, _) => Some("number"),
@@ -1005,6 +1015,7 @@ fn rules(field: &Field, table: &str) -> String {
             let r = field.references.as_ref().expect("a reference");
             format!("|integer|exists:{},{}", r.table, r.pk)
         }
+        (_, Format::Person) => "|exists:users,id".to_string(),
         (Kind::Text, _) => "|string".to_string(),
         (Kind::Int, _) => "|integer".to_string(),
         (Kind::Float, _) => "|numeric".to_string(),
@@ -1099,7 +1110,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{people_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1121,6 +1132,12 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
                     String::new()
                 }
             )
+        } else {
+            String::new()
+        },
+        // A person field's people (RFC 0096), over the backend.
+        people_command = if backend.is_some() && m.editable.iter().any(Field::is_person) {
+            format!("        {0}_people,\n        {0}_person,\n", n.plural)
         } else {
             String::new()
         },
@@ -2627,6 +2644,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     let manifest = std::fs::read_to_string(cfg.root.join("Cargo.toml"))
         .map_err(|e| format!("Cargo.toml: {e}"))?;
     let files = model.editable.iter().any(Field::is_file);
+    if model.editable.iter().any(Field::is_person) && opts.backend.is_none() {
+        return Err(
+            "a `user` field is a person on the Laravel backend (RFC 0096): use it with `--backend /api/<plural>`"
+                .into(),
+        );
+    }
     if files && opts.backend.is_none() {
         return Err(
             "a `file` field is a file on the Laravel backend: use it with `--backend /api/<plural>`"
@@ -2842,6 +2865,27 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  the record's channel `{route}.{{id}}` (routes/channels.php) carries them live.",
                 human = n.human,
                 ty = model.name,
+            );
+        }
+        let people: Vec<&str> = model
+            .editable
+            .iter()
+            .filter(|f| f.is_person())
+            .map(|f| f.column.as_str())
+            .collect();
+        if !people.is_empty() {
+            // A person field, the package's people (RFC 0096).
+            println!(
+                "\nA person on each {human} (RFC 0096): `Route::elyraPeople()` inside `auth:sanctum` (the\n\
+                 people the `elyra.people` gate lets a user see), a nullable string column for {cols},\n\
+                 the rule `exists:users,id`, and on the {ty} model, so the person is told and the\n\
+                 history names them:\n\n  \
+                 use ElyraAssignments;\n  \
+                 protected $assignees = [{list}];",
+                human = n.human,
+                ty = model.name,
+                cols = people.join(", "),
+                list = people.iter().map(|c| format!("'{c}'")).collect::<Vec<_>>().join(", "),
             );
         }
         if model.reminders {
@@ -3523,6 +3567,89 @@ pub struct Customer {
         );
         assert!(show.contains("{:else}\n          <History\n"), "{show}");
         assert_eq!(show.matches("<Card title=").count(), 2, "{show}");
+    }
+
+    #[test]
+    fn a_person_on_a_record_over_laravel() {
+        // RFC 0096: `handler_id:user`, picked from the people, shown by name,
+        // filtered, with *Assigned to me*; refused without --backend.
+        let mut m = customer();
+        // Second, so the list shows it.
+        m.editable.insert(
+            1,
+            Field {
+                name: "handler_id".into(),
+                column: "handler_id".into(),
+                kind: Kind::Text,
+                nullable: true,
+                ty: "Option<String>".into(),
+                format: Format::Person,
+                unique: false,
+                index: false,
+                default: None,
+                references: None,
+            },
+        );
+        let n = names("Customer");
+        let backend = crate::resource_backend::render_commands(&m, &n, true, "/api/customers");
+        assert!(
+            backend.contains("pub async fn customers_people(ctx: Ctx, search: String) -> Result<Vec<elyra::db::history::Actor>> {"),
+            "{backend}"
+        );
+        assert!(backend.contains(".get(\"/api/elyra/people\")"), "{backend}");
+        assert!(
+            backend.contains("pub async fn customers_person(ctx: Ctx, id: String)"),
+            "{backend}"
+        );
+        let registry = render_mod(&m, &n, true, Some("/api/customers"));
+        assert!(
+            registry.contains("customers_people,\n        customers_person,\n"),
+            "{registry}"
+        );
+        assert!(!render_mod(&m, &n, true, None).contains("customers_people"));
+
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
+        let index = file("Index.svelte");
+        assert!(
+            index.contains("ref: { search: (search) => api.customers_people(search), find: (id) => api.customers_person(id), value: \"id\", label: \"name\" }"),
+            "{index}"
+        );
+        assert!(index.contains("import { auth, "), "{index}");
+        assert!(
+            index.contains("filters.handler_id = [String($auth.user?.id)];"),
+            "{index}"
+        );
+        assert!(
+            index.contains("aria-pressed={mine} onclick={toggleMine}>Assigned to me</Button>"),
+            "{index}"
+        );
+        let form = file("Form.svelte");
+        assert!(
+            form.contains("<Combobox bind:value={form.handler_id} bind:label={names.handler_id} options={parents.handler_id} optionValue=\"id\" optionLabel=\"name\" />"),
+            "{form}"
+        );
+        assert!(
+            form.contains("handler_id: (search) => api.customers_people(search),"),
+            "{form}"
+        );
+        assert!(
+            form.contains(
+                "api.customers_person(record.handler_id).then((p) => (names.handler_id = p.name))"
+            ),
+            "{form}"
+        );
+        let show = file("Show.svelte");
+        assert!(show.contains("Card, Person, Spinner"), "{show}");
+        assert!(show.contains("<Person person={record.handler_id == null ? null : { id: record.handler_id, name: names.handler_id ?? `#${record.handler_id}` }} />"), "{show}");
+        assert!(
+            show.contains(
+                "api.customers_person(handler_id).then((p) => (names.handler_id = p.name))"
+            ),
+            "{show}"
+        );
+        assert!(!show.contains("import { href"), "{show}");
     }
 
     #[test]
