@@ -28,6 +28,14 @@ decided.
   filter, *Take it*), and `make:inbox` takes from the inbox. Tested
   against a real Laravel app in CI.
 
+- ***Done* and *Snooze* in a reminder's notice** (`elyra`, the Laravel
+  package, `rata make:reminders`, RFC 0104). A due reminder's notice in
+  the OS has the two buttons (*Snooze*: an hour on), in the app's words:
+  locally `RemindersProvider` does them in the app's database; over
+  Laravel `ReminderDue` gains `action: "reminder"` and
+  `NotificationActions::reminders(path)` does them through the package's
+  route. `NotificationActions::merge` and `worded(key)`.
+
 - **An approval in steps** (`@elyra/ui`, `rata make:resource`, the
   Laravel package, RFC 0101). An approval asks the people the asker
   picks, in order (`{ people }`), then the model's `approvalSteps()`, one

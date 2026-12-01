@@ -194,6 +194,8 @@ async fn reminders_on_a_customer_over_laravel() {
     );
     assert_eq!(notices[0]["data"]["body"], "Call if not paid");
     assert_eq!(notices[0]["data"]["url"], format!("/customers/{id}"));
+    // Its kind, for *Done* and *Snooze* in the OS's notice (RFC 0104).
+    assert_eq!(notices[0]["data"]["action"], "reminder");
     assert!(told(&ada, &later["id"]).await.is_empty());
 
     // Bob may not touch Ada's.

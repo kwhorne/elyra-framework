@@ -450,6 +450,11 @@ Route::elyraReminders(['invoices' => Invoice::class]);
   broadcast, queued when the app has a queue): "Reminder: 2041", the
   note, linked to the record, or to `/reminders` when the record is
   gone. Each is told once, and again after a snooze.
+- ***Done* and *Snooze* in the notice** in the OS (RFC 0104): its data's
+  `action` is `reminder`, and
+  `.notification_actions(NotificationActions::reminders("/api/elyra/reminders"))`
+  on the `App` gives it the two buttons (an hour on), through `PATCH
+  /elyra/reminders/{id}`; `.merge(...)` adds them to the app's own.
 - **Its title** is the record's when it was set: `reminderTitle()`, the
   comments' or history's title, which a model may override.
 

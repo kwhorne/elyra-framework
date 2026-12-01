@@ -31,6 +31,8 @@ class ReminderDue extends Notification implements ShouldQueue
             'body' => mb_strimwidth($r['note'], 0, 200, '…'),
             'url' => $this->gone ? '/reminders' : '/'.$r['model'].'/'.$r['record'],
             'reminder' => $r['id'],
+            // Its kind, for the desktop's *Done* and *Snooze* (RFC 0104).
+            'action' => 'reminder',
             'model' => $r['model'],
             'record' => $r['record'],
             'gone' => $this->gone,

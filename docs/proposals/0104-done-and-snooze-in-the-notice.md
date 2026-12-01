@@ -1,6 +1,6 @@
 # RFC 0104 — *Done* and *Snooze* in a reminder's notice
 
-**Status:** accepted (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md) and [RFC 0103](0103-act-from-the-notification.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-01) · **Target:** 0.70.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md) and [RFC 0103](0103-act-from-the-notification.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -82,6 +82,32 @@ Accepted 2026-12-01, with the open questions' recommendations:
 2. **Locally and over Laravel.**
 3. **The labels are the app's words** when its catalog has them, else
    English.
+
+## As built
+
+As designed, with these differences:
+
+- **Locally,** `RemindersProvider` shows each due reminder with `done` and
+  `snooze`, and a press does `reminders::done` or `reminders::snooze`
+  (`SNOOZE`, an hour from the press) on the app's runtime; the click
+  opens the record as before.
+- **Over Laravel,** `NotificationActions::reminders(path)` registers both
+  on the `reminder` kind, through `PATCH {path}/{id}` (`{ done: true }`,
+  `{ at }`), the reminder's id from the notice's `reminder`; the notice is
+  read after, as RFC 0103 does.
+- **The labels** are the app's `elyra.reminders.done` and `.snooze` when
+  its `Translator` has them (the framework's own words have them, in
+  English and Norwegian), else *Done* and *Snooze*: `worded(key)` gives
+  any action's label a key, and the notices look it up when shown.
+- **`merge`** puts the reminders' buttons with the app's own; a notice
+  shows at most two of its kind, as before.
+- **`make:reminders`** says so: locally beside the provider, over Laravel
+  with the line for the `App`.
+- **Tested:** the provider's buttons pressed in a database
+  (`done_and_snooze_from_the_notice`); a reminder's notice over an
+  `HttpFake` snoozed through the route and read
+  (`notification_actions.rs`); `ReminderDue`'s `action` in
+  `laravel_reminders.rs`; the hint in the smoke.
 
 ## Not in this RFC
 
