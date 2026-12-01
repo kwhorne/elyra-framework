@@ -23,7 +23,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::backend::BackendError;
-use crate::notifier::{Notifier, Shown};
+use crate::notifier::{Button, Notifier, Response, Shown};
 
 use crate::container::{Ctx, WeakCtx};
 use crate::event::EventBus;
@@ -130,6 +130,37 @@ pub struct Notification {
 }
 
 impl Notification {
+    /// The record it's about: its data's `record` (RFC 0103), as text.
+    pub fn record(&self) -> Option<String> {
+        match self.data.get("record")? {
+            Value::String(s) if !s.is_empty() => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+
+    /// The record's key as a number, for a command that takes an `i64`;
+    /// an error when the notice has none.
+    pub fn record_id(&self) -> crate::Result<i64> {
+        self.record()
+            .and_then(|r| r.parse().ok())
+            .ok_or_else(|| crate::Error::command("the notification names no record"))
+    }
+
+    /// The model its record is of: its data's `model` (`invoices`).
+    pub fn model(&self) -> Option<&str> {
+        self.data.get("model")?.as_str()
+    }
+
+    /// What kind of notice it is, for its actions: its data's `action`
+    /// (`approval`, `assigned`), else its `type`.
+    pub fn action_kind(&self) -> &str {
+        self.data
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or(&self.kind)
+    }
+
     /// One from a broadcast's payload: the data, with `id` and `type` beside
     /// it. `None` without an id.
     pub(crate) fn from_broadcast(payload: Value) -> Option<Self> {
@@ -151,6 +182,89 @@ impl Notification {
             read_at: None,
             created_at: None,
         })
+    }
+}
+
+type ActionHandler = Arc<
+    dyn Fn(
+            Ctx,
+            Notification,
+        )
+            -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::Result<()>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// The app's own buttons on a kind of notice (RFC 0103), registered in
+/// Rust: the server's data picks the kind (`action: "approval"`) and the
+/// record, and never names what runs.
+///
+/// ```ignore
+/// App::new().notification_actions(
+///     NotificationActions::new().on("approval", "approve", "Approve", |ctx, notice| async move {
+///         invoices_approve::run(ctx, notice.record_id()?).await.map(|_| ())
+///     }),
+/// )
+/// ```
+#[derive(Clone, Default)]
+pub struct NotificationActions {
+    actions: Vec<(String, Button, ActionHandler)>,
+}
+
+impl NotificationActions {
+    /// The most buttons a notice shows: what macOS shows without a menu.
+    pub const MAX: usize = 2;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A button `label` (`id`) on notices of `kind`: pressed, `handler`
+    /// runs in the background as the signed-in user. `kind` is the notice's
+    /// (`approval`), or one model's of it (`approval:invoices`), so two
+    /// resources' *Approve* don't both show.
+    pub fn on<F, Fut>(mut self, kind: &str, id: &str, label: &str, handler: F) -> Self
+    where
+        F: Fn(Ctx, Notification) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = crate::Result<()>> + Send + 'static,
+    {
+        let handler: ActionHandler = Arc::new(move |ctx, notice| Box::pin(handler(ctx, notice)));
+        self.actions.push((
+            kind.to_string(),
+            Button {
+                id: id.to_string(),
+                label: label.to_string(),
+            },
+            handler,
+        ));
+        self
+    }
+
+    /// The buttons a notice has, by its kind and its model, at most
+    /// [`MAX`](Self::MAX).
+    pub fn buttons(&self, notice: &Notification) -> Vec<Button> {
+        self.actions
+            .iter()
+            .filter(|(k, _, _)| Self::matches(k, notice))
+            .take(Self::MAX)
+            .map(|(_, b, _)| b.clone())
+            .collect()
+    }
+
+    fn handler(&self, notice: &Notification, id: &str) -> Option<(Button, ActionHandler)> {
+        self.actions
+            .iter()
+            .find(|(k, b, _)| Self::matches(k, notice) && b.id == id)
+            .map(|(_, b, h)| (b.clone(), h.clone()))
+    }
+
+    /// `approval` matches an approval's notice; `approval:invoices` only
+    /// an invoice's.
+    fn matches(kind: &str, notice: &Notification) -> bool {
+        match kind.split_once(':') {
+            Some((kind, model)) => kind == notice.action_kind() && Some(model) == notice.model(),
+            None => kind == notice.action_kind(),
+        }
     }
 }
 
@@ -742,8 +856,65 @@ impl Notifications {
                 body: None,
             }
         };
-        let (me, clicked) = (self.clone(), received.clone());
-        if let Err(e) = notifier.show(shown, Some(Box::new(move || me.clicked(clicked)))) {
+        // The app's buttons for its kind (RFC 0103).
+        let buttons = self
+            .ctx()
+            .and_then(|c| c.try_get::<NotificationActions>())
+            .map(|a| a.buttons(&received.notification))
+            .unwrap_or_default();
+        let (me, answered) = (self.clone(), received.clone());
+        let on: crate::notifier::OnResponse = Box::new(move |response| match response {
+            Response::Clicked => me.clicked(answered),
+            Response::Pressed(id) => me.pressed(answered, id),
+        });
+        if let Err(e) = notifier.show_with(shown, buttons, Some(on)) {
+            crate::debug!(target: "elyra::notifications", "not shown in the OS: {e}");
+        }
+    }
+
+    /// A button on a notice was pressed (RFC 0103): its handler runs as the
+    /// signed-in user, in the background; done, the notice is read; failed,
+    /// a notice of its own says so, its click opening the first's.
+    fn pressed(&self, received: NotificationReceived, id: String) {
+        let Some(ctx) = self.ctx() else {
+            return;
+        };
+        let Some((button, handler)) = ctx
+            .try_get::<NotificationActions>()
+            .and_then(|a| a.handler(&received.notification, &id))
+        else {
+            return;
+        };
+        self.spawn(|me| async move {
+            // Nobody signed in (signed out since): nothing runs.
+            if me.store_and_user().await.is_none() {
+                return;
+            }
+            let Some(ctx) = me.ctx() else {
+                return;
+            };
+            match handler(ctx, received.notification.clone()).await {
+                Ok(()) => {
+                    if let Err(e) = me.mark_read(&received.notification.id).await {
+                        crate::debug!(target: "elyra::notifications", "couldn't mark it read: {e}");
+                    }
+                }
+                Err(e) => me.show_failed(&button, received, &e.to_string()),
+            }
+        });
+    }
+
+    /// "Couldn't approve", why, and the first notice's title.
+    fn show_failed(&self, button: &Button, received: NotificationReceived, why: &str) {
+        let Some(notifier) = self.ctx().and_then(|c| c.try_get::<Notifier>()) else {
+            return;
+        };
+        let shown = Shown {
+            title: format!("Couldn't {}", button.label.to_lowercase()),
+            body: Some(format!("{}: {why}", received.presented.title)),
+        };
+        let me = self.clone();
+        if let Err(e) = notifier.show(shown, Some(Box::new(move || me.clicked(received)))) {
             crate::debug!(target: "elyra::notifications", "not shown in the OS: {e}");
         }
     }

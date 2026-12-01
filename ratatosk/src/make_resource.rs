@@ -2942,9 +2942,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 "\nAn approval on each {human} (RFC 0097): `use ElyraApprovals;` on the {ty} model (with\n\
                  `$approvalFields` for the fields whose change asks again), `ElyraBackend::approvals()`\n\
                  in a service provider's `boot` (then `php artisan migrate`), and, inside `auth:sanctum`,\n\
-                 `Route::elyraApprovals(['{route}' => {ty}::class])` and `Route::elyraPeople()`.",
+                 `Route::elyraApprovals(['{route}' => {ty}::class])` and `Route::elyraPeople()`.\n\
+                 *Approve* in the OS's notices (RFC 0103), on the `App`:\n\n  \
+                 .notification_actions(resources::{module}::{p}_notices(elyra::notifications::NotificationActions::new()))",
                 human = n.human,
                 ty = model.name,
+                module = n.module,
             );
         }
         if model.watch {
@@ -3836,6 +3839,10 @@ pub struct Customer {
             "pub async fn customers_approve(ctx: Ctx, id: i64)",
             "pub async fn customers_decline(ctx: Ctx, id: i64, reason: String)",
             "pub async fn customers_withdraw_approval(ctx: Ctx, id: i64)",
+            // *Approve* in the OS's notice (RFC 0103), for this model's only.
+            "pub fn customers_notices(",
+            "actions.on(\"approval:customers\", \"approve\", \"Approve\", |ctx, notice| async move {",
+            "customers_approve::run(ctx, notice.record_id()?).await.map(|_| ())",
             "pub async fn customers_people(ctx: Ctx, search: String)",
         ] {
             assert!(backend.contains(command), "{command}: {backend}");

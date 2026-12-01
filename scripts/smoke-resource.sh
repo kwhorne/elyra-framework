@@ -150,6 +150,8 @@ grep -q "protected \$assignees = \['handler_id'\];" out.txt || fail "no person h
 grep -q 'pub async fn invoices_people(' src/resources/invoice/commands.rs || fail "no invoices_people command (RFC 0096)"
 grep -q "Route::elyraApprovals(\['invoices'" out.txt || fail "no approvals hint (RFC 0097): $(cat out.txt)"
 grep -q 'pub async fn invoices_approve(' src/resources/invoice/commands.rs || fail "no invoices_approve command (RFC 0097)"
+grep -q 'invoices_approve::run(ctx, notice.record_id()?)' src/resources/invoice/commands.rs || fail "no Approve in the invoices' notices (RFC 0103)"
+grep -qF '.notification_actions(resources::invoice::invoices_notices(' out.txt || fail "no notices hint (RFC 0103): $(cat out.txt)"
 grep -q 'onapprove={() => api.invoices_approve(id)}' app/src/resources/invoices/Show.svelte || fail "the invoice has no Approval card (RFC 0097)"
 grep -q 'onclick={toggleMine}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Assigned to me (RFC 0096)"
 grep -q 'onclick={toggleWaitingForMe}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Waiting for me (RFC 0098)"

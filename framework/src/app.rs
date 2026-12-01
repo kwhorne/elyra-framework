@@ -377,6 +377,14 @@ impl App {
         self
     }
 
+    /// The app's own buttons on Laravel's notices in the OS (RFC 0103),
+    /// by the notice's kind: *Approve* on an approval's, say. Pressed, the
+    /// handler runs in the background as the signed-in user.
+    #[cfg(feature = "backend")]
+    pub fn notification_actions(self, actions: crate::notifications::NotificationActions) -> Self {
+        self.bind(actions)
+    }
+
     /// Where the backend's token is kept: the OS keychain unless this says
     /// otherwise. `TestApp` uses memory, so a test never touches the keychain.
     #[cfg(feature = "backend")]
