@@ -37,6 +37,7 @@ final class Comments
         $id = DB::table(self::TABLE)->insertGetId([
             'model' => $model->getTable(),
             'record' => (string) $model->getKey(),
+            'title' => method_exists($model, 'commentTitle') ? mb_substr($model->commentTitle(), 0, 255) : null,
             'author_id' => $user ? (string) $user->getAuthIdentifier() : null,
             'author_name' => $user ? ($user->name ?? $user->email ?? null) : null,
             'body' => $body,
@@ -82,6 +83,50 @@ final class Comments
             ->all();
     }
 
+    /**
+     * The comments across records (RFC 0093), newest first, 25 a page:
+     * `$filter`'s `models` (tables), `user` (the author), `actions` (which,
+     * when given, must name `commented`), `since` and `until`.
+     */
+    public static function activity(array $filter, ?int $before = null, int $limit = 25): array
+    {
+        $actions = $filter['actions'] ?? [];
+        if (($filter['models'] ?? []) === [] || ($actions !== [] && ! in_array('commented', $actions, true))) {
+            return [];
+        }
+
+        return DB::table(self::TABLE)
+            ->whereIn('model', $filter['models'])
+            ->when(($filter['user'] ?? null) !== null, fn ($q) => $q->where('author_id', $filter['user']))
+            ->when(($filter['since'] ?? null) !== null, fn ($q) => $q->where('at', '>=', $filter['since']))
+            ->when(($filter['until'] ?? null) !== null, fn ($q) => $q->where('at', '<', $filter['until']))
+            ->when($before !== null, fn ($q) => $q->where('id', '<', $before))
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($row) => self::shape($row))
+            ->all();
+    }
+
+    /** Who wrote these tables' comments: each once, with their newest name. */
+    public static function authors(array $models): array
+    {
+        if ($models === []) {
+            return [];
+        }
+
+        return DB::table(self::TABLE)
+            ->whereIn('id', DB::table(self::TABLE)
+                ->whereNotNull('author_name')
+                ->whereIn('model', $models)
+                ->groupBy('author_id')
+                ->selectRaw('MAX(id)'))
+            ->orderBy('author_name')
+            ->get(['author_id', 'author_name'])
+            ->map(fn ($row) => ['id' => $row->author_id, 'name' => (string) $row->author_name])
+            ->all();
+    }
+
     /** Whether `$user` wrote the comment. */
     public static function isAuthor(array $comment, $user): bool
     {
@@ -108,6 +153,7 @@ final class Comments
             'id' => (int) $row->id,
             'model' => $row->model,
             'record' => $row->record,
+            'title' => $row->title,
             'at' => (int) $row->at,
             'author' => $row->author_name === null ? null : ['id' => $row->author_id, 'name' => (string) $row->author_name],
             'body' => $row->body,

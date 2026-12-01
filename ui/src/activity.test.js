@@ -77,4 +77,47 @@ describe("Activity", () => {
     expect(of.mock.lastCall[0].before).toBe(8);
     expect(items()).toHaveLength(3);
   });
+
+  it("shows the comments among the lines by time, their first line, and Commented as a choice", async () => {
+    const comment = (id, at, more) => ({ id, model: "invoices", record: "3", title: "INV-3", at, author: { id: "9", name: "Grace" }, body: "@[Ada](7), the address?\nSecond line.", mentions: [ada], edited_at: null, ...more });
+    const of = vi.fn(async () => [line(3, { at: now - 60, changes: { status: ["open", "paid"] } }), line(2, { at: now - 300 })]);
+    const comments = vi.fn(async () => [comment(11, now - 120)]);
+    const { rerender } = render(Activity, { of, comments, models, href: (m, id) => `#/${m}/${id}` });
+    await settle();
+    expect(comments).toHaveBeenCalledWith(of.mock.calls[0][0]);
+    expect(items()[0]).toContain("Ada changed invoice INV-3");
+    expect(items()[1]).toContain("Grace commented on invoice INV-3");
+    expect(items()[1]).toContain("@Ada, the address?");
+    expect(items()[1]).not.toContain("Second line");
+    expect(items()[2]).toContain("Ada changed invoice INV-2");
+    expect(screen.getAllByRole("link", { name: "INV-3" })).toHaveLength(2);
+
+    // Only comments: the lines aren't asked for.
+    of.mockClear();
+    await rerender({ filter: { action: "commented" } });
+    await settle();
+    expect(of).not.toHaveBeenCalled();
+    expect(comments.mock.lastCall[0].actions).toEqual(["commented"]);
+    expect(items()).toHaveLength(1);
+  });
+
+  it("pages the two feeds without either running ahead", async () => {
+    const comment = (id, at) => ({ id, model: "invoices", record: "1", title: "INV-1", at, author: ada, body: `note ${id}`, mentions: [], edited_at: null });
+    // Lines at -10, -20; comments at -15, -100: the comment at -100 waits for the lines older than -20.
+    const of = vi.fn(async (q) => (q.before === null ? [line(9, { at: now - 10 }), line(8, { at: now - 20 })] : [line(7, { at: now - 200 })]));
+    const comments = vi.fn(async (q) => (q.before === null ? [comment(5, now - 15), comment(4, now - 100)] : []));
+    render(Activity, { of, comments, models, pageSize: 2 });
+    await settle();
+    expect(items().map((t) => (t.includes("note") ? "c" : "l"))).toEqual(["l", "c", "l"]);
+    // Both have more; the lines' oldest (-20) is newer than the comments' (-100): the lines first.
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await settle();
+    expect(of.mock.lastCall[0].before).toBe(8);
+    expect(items().map((t) => (t.includes("note") ? "c" : "l"))).toEqual(["l", "c", "l", "c"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await settle();
+    expect(comments.mock.lastCall[0].before).toBe(4);
+    expect(items()).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
 });

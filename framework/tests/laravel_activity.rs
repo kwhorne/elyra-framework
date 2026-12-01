@@ -2,7 +2,8 @@
 //! app's activity, `Route::elyraActivity()` over the package's history:
 //! every customer's lines in one place, a set as one line that opens to
 //! its rows, a deleted record by its title, filtered by who and what, and
-//! none for a user whose `viewAny` says no.
+//! none for a user whose `viewAny` says no; and the comments beside the
+//! lines (RFC 0093), by their title, filtered as the lines are.
 //! Skipped unless `ELYRA_LARAVEL_URL` says where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
@@ -63,6 +64,27 @@ async fn activity_batch(ctx: Ctx, batch: String) -> elyra::Result<Vec<Value>> {
 }
 
 #[command]
+async fn customers_comment(ctx: Ctx, id: i64, body: String) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/comments"))
+        .body(&json!({ "body": body }))
+        .json()
+        .await?)
+}
+
+/// What `make:activity --backend` generates for models with comments.
+#[command]
+async fn activity_comments(ctx: Ctx, query: Value) -> elyra::Result<Vec<Value>> {
+    Ok(ctx
+        .get::<Backend>()
+        .get("/api/elyra/activity/comments")
+        .query(&query)
+        .json()
+        .await?)
+}
+
+#[command]
 async fn activity_users(ctx: Ctx) -> elyra::Result<Vec<Value>> {
     Ok(ctx
         .get::<Backend>()
@@ -78,7 +100,9 @@ fn app(url: &str) -> TestApp {
         customers_destroy_many,
         activity_index,
         activity_batch,
-        activity_users
+        activity_users,
+        customers_comment,
+        activity_comments
     ]))
 }
 
@@ -215,4 +239,94 @@ async fn the_apps_activity_over_laravel() {
     permission(&url, "bob@example.com", "customers.view", false).await;
     assert!(none.is_empty(), "{none:?}");
     assert!(no_users.is_empty(), "{no_users:?}");
+}
+
+#[tokio::test]
+async fn comments_in_the_activity_over_laravel() {
+    let Ok(url) = std::env::var("ELYRA_LARAVEL_URL") else {
+        eprintln!("skipping: set ELYRA_LARAVEL_URL (see scripts/laravel-backend.sh)");
+        return;
+    };
+    let ada = app(&url);
+    let me = ada
+        .get::<Auth>()
+        .sign_in("ada@example.com", "secret")
+        .await
+        .unwrap();
+    let ada_id = me["id"].to_string();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let (since, stamp) = (now.as_secs() as i64 - 1, now.as_nanos());
+    let made: Value = ada
+        .invoke_ok(
+            "customers_store",
+            (json!({
+                "name": format!("Talked about {stamp}"),
+                "email": format!("talk-{stamp}@example.com"),
+            }),),
+        )
+        .await;
+    let id = made["id"].as_i64().unwrap();
+    let record = id.to_string();
+    let first: Value = ada
+        .invoke_ok(
+            "customers_comment",
+            (id, "First, about the address.".to_string()),
+        )
+        .await;
+    let second: Value = ada
+        .invoke_ok("customers_comment", (id, "Second.".to_string()))
+        .await;
+    assert_eq!(first["title"], format!("Talked about {stamp}"), "{first}");
+
+    // Newest first, named by the resource, a page before a comment's id.
+    let query = json!({ "models": ["customers"], "since": since });
+    let found: Vec<Value> = ada.invoke_ok("activity_comments", (query.clone(),)).await;
+    let mine: Vec<&Value> = found
+        .iter()
+        .filter(|c| c["record"].as_str() == Some(record.as_str()))
+        .collect();
+    assert_eq!(mine.len(), 2, "{found:?}");
+    assert_eq!(mine[0]["id"], second["id"]);
+    assert_eq!(mine[0]["model"], "customers");
+    assert_eq!(mine[1]["title"], format!("Talked about {stamp}"));
+    let older: Vec<Value> = ada
+        .invoke_ok(
+            "activity_comments",
+            (json!({ "models": ["customers"], "since": since, "before": second["id"] }),),
+        )
+        .await;
+    assert!(older.iter().any(|c| c["id"] == first["id"]));
+    assert!(!older.iter().any(|c| c["id"] == second["id"]));
+
+    // By who and what: Ada's are hers; asking only for updates is none.
+    let hers: Vec<Value> = ada
+        .invoke_ok(
+            "activity_comments",
+            (json!({ "models": ["customers"], "since": since, "user": ada_id }),),
+        )
+        .await;
+    assert!(hers.iter().any(|c| c["id"] == second["id"]));
+    let updates: Vec<Value> = ada
+        .invoke_ok(
+            "activity_comments",
+            (json!({ "models": ["customers"], "since": since, "actions": ["updated"] }),),
+        )
+        .await;
+    assert!(updates.is_empty(), "{updates:?}");
+    let commented: Vec<Value> = ada
+        .invoke_ok(
+            "activity_comments",
+            (json!({ "models": ["customers"], "since": since, "actions": ["commented"] }),),
+        )
+        .await;
+    assert!(commented.iter().any(|c| c["id"] == second["id"]));
+
+    // The authors are among the people to filter by.
+    let people: Vec<Value> = ada.invoke_ok("activity_users", ()).await;
+    assert!(
+        people.iter().any(|p| p["id"] == json!(ada_id)),
+        "{people:?}"
+    );
 }

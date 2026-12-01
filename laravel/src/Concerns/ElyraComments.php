@@ -15,10 +15,15 @@ namespace Elyra\Backend\Concerns;
  */
 trait ElyraComments
 {
-    /** The title a mention's notification names the record by. */
+    /**
+     * The title a comment keeps and a mention's notification names the
+     * record by: the history's title (`$historyTitle`, RFC 0090), else a
+     * `name`, `title` or `number`, else its key.
+     */
     public function commentTitle(): string
     {
-        foreach (['name', 'title', 'number'] as $column) {
+        $titled = method_exists($this, 'historyTitle') ? $this->historyTitle() : null;
+        foreach (array_filter([$titled, 'name', 'title', 'number']) as $column) {
             if (isset($this->attributes[$column]) && $this->attributes[$column] !== '') {
                 return (string) $this->attributes[$column];
             }

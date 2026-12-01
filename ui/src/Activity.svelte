@@ -7,9 +7,13 @@
   is one line that opens to its rows through `batch(id)`; `users()` gives
   the *Who* filter its people; `href(model, record)` links a line to its
   record. `filter` is bindable, so a page can keep it in its URL.
+  `comments(query)` (RFC 0093) fetches a page of comments with the same
+  query, shown among the lines by time; *Commented* is then a choice of
+  *What*.
 -->
 <script>
   import { useAppLocale, useWords } from "./internal/words.js";
+  import { segments } from "./internal/comments.js";
   import Button from "./Button.svelte";
   import Select from "./Select.svelte";
   import Spinner from "./Spinner.svelte";
@@ -18,6 +22,7 @@
     of,
     models = {},
     batch = undefined,
+    comments = undefined,
     users = undefined,
     href = undefined,
     filter = $bindable({}),
@@ -36,6 +41,9 @@
   let lines = $state.raw([]);
   let loading = $state(false);
   let more = $state(false);
+  /** The comments fetched, and whether there are older ones. */
+  let notes = $state.raw([]);
+  let moreNotes = $state(false);
   let failed = $state(null);
   let people = $state.raw([]);
   /** Each opened batch's rows, by its id. */
@@ -62,20 +70,55 @@
     return Math.floor(d.getTime() / 1000);
   }
 
-  async function fetchPage(before) {
+  const pageOf = (answer) => (Array.isArray(answer) ? answer : (answer?.data ?? []));
+  /** Only comments asked for: no lines to fetch. */
+  const onlyComments = () => Boolean(comments) && filter.action === "commented";
+
+  async function fetchLines(before) {
+    if (onlyComments()) {
+      lines = [];
+      more = false;
+      return;
+    }
+    const page = pageOf(await of(query(before)));
+    lines = before === null ? page : [...lines, ...page];
+    more = page.length >= pageSize;
+  }
+  async function fetchNotes(before) {
+    if (!comments) return;
+    const page = pageOf(await comments(query(before)));
+    notes = before === null ? page : [...notes, ...page];
+    moreNotes = page.length >= pageSize;
+  }
+  /** The newest page of both, or `older`'s next page. */
+  async function fetchPage(older = null) {
     loading = true;
     failed = null;
     try {
-      const answer = await of(query(before));
-      const page = Array.isArray(answer) ? answer : (answer?.data ?? []);
-      lines = before === null ? page : [...lines, ...page];
-      more = page.length >= pageSize;
+      if (older === "lines") await fetchLines(lines.at(-1)?.id ?? null);
+      else if (older === "notes") await fetchNotes(notes.at(-1)?.id ?? null);
+      else await Promise.all([fetchLines(null), fetchNotes(null)]);
     } catch (error) {
       failed = error?.message ?? String(error);
     } finally {
       loading = false;
     }
   }
+  /**
+   * The lines and the comments, newest first. While one has older entries
+   * to fetch, the other's older than its oldest wait, so neither runs
+   * ahead.
+   */
+  const entries = $derived.by(() => {
+    const cut = Math.max(more ? (lines.at(-1)?.at ?? -Infinity) : -Infinity, moreNotes ? (notes.at(-1)?.at ?? -Infinity) : -Infinity);
+    const all = [...lines.map((line) => ({ key: `l${line.id}`, at: line.at, id: line.id, line })), ...notes.map((comment) => ({ key: `c${comment.id}`, at: comment.at, id: comment.id, comment }))];
+    return all.filter((e) => e.at >= cut).sort((a, b) => b.at - a.at || b.id - a.id);
+  });
+  /** Which feed's next page comes first: the one whose oldest is newest. */
+  const older = $derived.by(() => {
+    if (more && moreNotes) return (lines.at(-1)?.at ?? 0) >= (notes.at(-1)?.at ?? 0) ? "lines" : "notes";
+    return more ? "lines" : moreNotes ? "notes" : null;
+  });
 
   // The newest again whenever the source or the filter is another one.
   let source = null;
@@ -86,8 +129,9 @@
     source = of;
     asked = key;
     lines = [];
+    notes = [];
     opened = new Map();
-    void fetchPage(null);
+    void fetchPage();
   });
   // Written meanwhile (`watch` changed): the newest page again, in place.
   let watched = false;
@@ -97,7 +141,7 @@
       watched = true;
       return;
     }
-    void fetchPage(null);
+    void fetchPage();
   });
   // The people to filter by, once.
   $effect(() => {
@@ -143,17 +187,25 @@
     return s.length > 80 ? `${s.slice(0, 79)}…` : s;
   }
 
-  /** The lines by day: "Today", "Yesterday", or the date. */
+  /** The entries by day: "Today", "Yesterday", or the date. */
   const days = $derived.by(() => {
     const out = [];
-    for (const line of lines) {
-      const d = new Date(line.at * 1000);
+    for (const entry of entries) {
+      const d = new Date(entry.at * 1000);
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      if (out.at(-1)?.key !== key) out.push({ key, at: line.at, lines: [] });
-      out.at(-1).lines.push(line);
+      if (out.at(-1)?.key !== key) out.push({ key, at: entry.at, entries: [] });
+      out.at(-1).entries.push(entry);
     }
     return out;
   });
+  /** A comment's first line, mentions as `@name`. */
+  function firstLine(comment) {
+    const text = segments(comment.body)
+      .map((part) => (part.kind === "mention" ? `@${part.name}` : part.text))
+      .join("");
+    const first = text.split("\n").find((l) => l.trim()) ?? "";
+    return first.length > 140 ? `${first.slice(0, 139)}…` : first;
+  }
   function dayName(at) {
     const start = startOfDay(0);
     if (at >= start) return words.today;
@@ -184,6 +236,7 @@
     { value: "updated", label: words.updated },
     { value: "deleted", label: words.deleted },
     { value: "restored", label: words.restored },
+    ...(comments ? [{ value: "commented", label: words.commented }] : []),
   ]);
   const whenOptions = $derived([
     { value: ANY, label: words.anyTime },
@@ -228,7 +281,7 @@
 
   {#if failed}
     <p class="failed" role="alert">{failed}</p>
-  {:else if !loading && lines.length === 0}
+  {:else if !loading && entries.length === 0}
     <p class="none">{words.noActivity}</p>
   {/if}
 
@@ -237,7 +290,19 @@
     {#each days as day (day.key)}
       <h3>{dayName(day.at)}</h3>
       <ol>
-        {#each day.lines as line (line.id)}
+        {#each day.entries as entry (entry.key)}
+          {#if entry.comment}
+            {@const c = entry.comment}
+            <li class="comment">
+              <p class="what">
+                <span>{words.commentedRecord(c.author?.name ?? said.theApp, one(c))}</span>
+                {@render record(c)}
+                <time datetime={new Date(c.at * 1000).toISOString()} title={exact(c.at)}>{time(c.at)}</time>
+              </p>
+              <p class="said">{firstLine(c)}</p>
+            </li>
+          {:else}
+          {@const line = entry.line}
           <li>
             <p class="what">
               {#if line.batch && line.batch_size > 1}
@@ -276,6 +341,7 @@
               {/if}
             {/if}
           </li>
+          {/if}
         {/each}
       </ol>
     {/each}
@@ -283,8 +349,8 @@
 
   {#if loading}
     <Spinner size="sm" label={words.loading} />
-  {:else if more}
-    <Button size="sm" variant="ghost" onclick={() => fetchPage(lines.at(-1)?.id ?? null)}>{words.showMore}</Button>
+  {:else if older}
+    <Button size="sm" variant="ghost" onclick={() => fetchPage(older)}>{words.showMore}</Button>
   {/if}
 </section>
 
@@ -298,4 +364,5 @@
   .elyra-activity time, .elyra-activity .none { color: var(--elyra-muted); font-size: 0.9em; }
   .elyra-activity ul { margin: 4px 0 0; padding-inline-start: 18px; }
   .elyra-activity .failed { color: var(--elyra-danger); }
+  .elyra-activity .said { margin: 2px 0 0; color: var(--elyra-muted); overflow-wrap: anywhere; }
 </style>

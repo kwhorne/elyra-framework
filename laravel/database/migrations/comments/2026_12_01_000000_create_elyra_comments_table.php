@@ -18,6 +18,8 @@ return new class extends Migration
             // The model's table and the record's key.
             $table->string('model', 100);
             $table->string('record', 100);
+            // The record's title when it was posted (RFC 0093).
+            $table->string('title')->nullable();
             // Who, as they were named then.
             $table->string('author_id', 100)->nullable();
             $table->string('author_name')->nullable();

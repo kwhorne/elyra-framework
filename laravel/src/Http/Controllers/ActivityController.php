@@ -2,6 +2,8 @@
 
 namespace Elyra\Backend\Http\Controllers;
 
+use Elyra\Backend\Comments\Comments;
+use Elyra\Backend\Concerns\ElyraComments;
 use Elyra\Backend\History\History;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +24,7 @@ class ActivityController
             'models.*' => ['string'],
             'user' => ['sometimes', 'nullable', 'string'],
             'actions' => ['sometimes', 'array'],
-            'actions.*' => ['in:created,updated,deleted,restored'],
+            'actions.*' => ['in:created,updated,deleted,restored,commented'],
             'since' => ['sometimes', 'nullable', 'integer'],
             'until' => ['sometimes', 'nullable', 'integer'],
             'before' => ['sometimes', 'nullable', 'integer'],
@@ -49,10 +51,52 @@ class ActivityController
         return self::named(History::batchLines($batch, array_keys($tables), $after === null ? null : (int) $after), $tables);
     }
 
-    /** GET /elyra/activity/users: who wrote the lines the user may see. */
+    /**
+     * GET /elyra/activity/comments (RFC 0093): the comments on the models
+     * with `ElyraComments`, newest first, 25 a page, filtered as the lines.
+     */
+    public static function comments(Request $request, array $models): array
+    {
+        $request->validate([
+            'models' => ['sometimes', 'array'],
+            'models.*' => ['string'],
+            'user' => ['sometimes', 'nullable', 'string'],
+            'actions' => ['sometimes', 'array'],
+            'actions.*' => ['in:created,updated,deleted,restored,commented'],
+            'since' => ['sometimes', 'nullable', 'integer'],
+            'until' => ['sometimes', 'nullable', 'integer'],
+            'before' => ['sometimes', 'nullable', 'integer'],
+        ]);
+        $tables = self::commented(self::tables($models, $request->input('models')), $models);
+        $before = $request->input('before');
+
+        return self::named(Comments::activity([
+            'models' => array_keys($tables),
+            'user' => $request->input('user'),
+            'actions' => $request->input('actions', []),
+            'since' => $request->input('since'),
+            'until' => $request->input('until'),
+        ], $before === null ? null : (int) $before), $tables);
+    }
+
+    /** GET /elyra/activity/users: who wrote the lines, or the comments, the user may see. */
     public static function users(Request $request, array $models): array
     {
-        return History::users(array_keys(self::tables($models, null)));
+        $tables = self::tables($models, null);
+        $people = [];
+        $commented = array_keys(self::commented($tables, $models));
+        foreach ([...History::users(array_keys($tables)), ...Comments::authors($commented)] as $person) {
+            $people[$person['id']] ??= $person;
+        }
+        usort($people, fn ($a, $b) => strcmp($a['name'], $b['name']));
+
+        return array_values($people);
+    }
+
+    /** Of `$tables`, the ones whose model has comments. */
+    private static function commented(array $tables, array $models): array
+    {
+        return array_filter($tables, fn ($resource) => in_array(ElyraComments::class, class_uses_recursive($models[$resource]), true));
     }
 
     /**

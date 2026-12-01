@@ -6,7 +6,10 @@
   someone from `people(search)`; ⌘Enter posts. `me` (the signed-in
   user's id) shows *Edit* and *Delete* on one's own. `channel` listens to
   the record's private channel, so a comment posted elsewhere shows at
-  once; `watch` reads the newest again when it changes.
+  once; `watch` reads the newest again when it changes. `queued` (RFC
+  0093) is the outbox's writes for these comments, saved offline: a post
+  shows as *Waiting to be sent*, an edit its new text, a delete hides the
+  comment, until each is sent.
 -->
 <script>
   import { tick } from "svelte";
@@ -26,6 +29,7 @@
     me = undefined,
     channel = undefined,
     watch = undefined,
+    queued = [],
     pageSize = 25,
     labels = {},
     class: className = "",
@@ -98,6 +102,31 @@
       else merge([comment]);
     });
   });
+
+  // --- Saved offline (RFC 0093) ------------------------------------------
+
+  /** The comment a queued write is for: its path's last part, if a number. */
+  const target = (w) => {
+    const last = String(w.path ?? "").split("?")[0].split("/").at(-1);
+    return /^\d+$/.test(last) ? Number(last) : null;
+  };
+  const textOf = (w) => (typeof w.body?.body === "string" ? w.body.body : "");
+  const waiting = $derived((queued ?? []).filter((w) => w && w.method));
+  /** Posts waiting: no comment yet. */
+  const waitingPosts = $derived(waiting.filter((w) => w.method === "POST"));
+  /** Each comment's edit or delete waiting, by its id. */
+  const waitingOn = $derived(new Map(waiting.filter((w) => w.method !== "POST" && target(w) !== null).map((w) => [target(w), w])));
+  const shown = $derived(list.filter((c) => waitingOn.get(c.id)?.method !== "DELETE"));
+  // A write left the outbox (sent): the newest page again, with it in place.
+  let lastWaiting = [];
+  $effect(() => {
+    const ids = waiting.map((w) => w.id);
+    const gone = lastWaiting.some((id) => !ids.includes(id));
+    lastWaiting = ids;
+    if (gone) void fetchPage(null);
+  });
+  /** Saved for later, not failed: the outbox has it. */
+  const isQueued = (error) => error?.kind === "queued";
 
   // `me={null}`: the app's own comments, a local app without sign-in.
   const mine = (c) =>
@@ -243,6 +272,7 @@
       const comment = await onpost(body);
       if (comment?.id !== undefined) merge([comment]);
     } catch (error) {
+      if (isQueued(error)) return;
       failed = error?.message ?? String(error);
       // Back in the box, to try again.
       if (!draft) {
@@ -271,6 +301,10 @@
       merge([changed?.id !== undefined ? changed : { ...c, body, edited_at: Math.floor(Date.now() / 1000) }]);
       editing = null;
     } catch (error) {
+      if (isQueued(error)) {
+        editing = null;
+        return;
+      }
       failed = error?.message ?? String(error);
     }
   }
@@ -281,6 +315,7 @@
       await ondelete(c);
       list = list.filter((x) => x.id !== c.id);
     } catch (error) {
+      if (isQueued(error)) return;
       failed = error?.message ?? String(error);
     }
   }
@@ -316,18 +351,20 @@
     <Button size="sm" variant="ghost" onclick={() => fetchPage(list[0]?.id ?? null)}>{words.earlier}</Button>
   {/if}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
-  {#if !loading && list.length === 0 && sending.length === 0}<p class="none">{words.noComments}</p>{/if}
+  {#if !loading && shown.length === 0 && sending.length === 0 && waitingPosts.length === 0}<p class="none">{words.noComments}</p>{/if}
 
   <ol>
-    {#each list as c (c.id)}
-      <li>
+    {#each shown as c (c.id)}
+      {@const later = waitingOn.get(c.id)}
+      <li class:queued={later}>
         <Avatar name={who(c)} size="sm" />
         <div class="comment">
           <p class="head">
             <strong>{who(c)}</strong>
             <time datetime={new Date(c.at * 1000).toISOString()} title={exact(c.at)}>{when(c.at)}</time>
             {#if c.edited_at}<span class="edited" title={exact(c.edited_at)}>{words.edited}</span>{/if}
-            {#if mine(c) && editing !== c.id}
+            {#if later}<span class="edited">{later.status === "failed" ? (later.error ?? words.queued) : words.queued}</span>{/if}
+            {#if mine(c) && editing !== c.id && !later}
               {#if onedit}<Button size="sm" variant="ghost" onclick={() => startEdit(c)}>{words.edit}</Button>{/if}
               {#if ondelete}<Button size="sm" variant="ghost" onclick={() => remove(c)}>{words.delete}</Button>{/if}
             {/if}
@@ -349,8 +386,16 @@
               </div>
             </div>
           {:else}
-            <p class="body">{@render body(c.body)}</p>
+            <p class="body">{@render body(later ? textOf(later) || c.body : c.body)}</p>
           {/if}
+        </div>
+      </li>
+    {/each}
+    {#each waitingPosts as w (w.id)}
+      <li class="sending" class:failed-write={w.status === "failed"}>
+        <div class="comment">
+          <p class="head"><span class="edited">{w.status === "failed" ? (w.error ?? words.queued) : words.queued}</span></p>
+          <p class="body">{@render body(textOf(w))}</p>
         </div>
       </li>
     {/each}
@@ -392,6 +437,7 @@
   .elyra-comments .body { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .elyra-comments .mention { color: var(--elyra-accent); font-weight: 500; }
   .elyra-comments .sending { opacity: 0.6; grid-template-columns: 1fr; }
+  .elyra-comments .queued .body { opacity: 0.6; }
   .elyra-comments .box { position: relative; display: grid; gap: 6px; }
   .elyra-comments textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--elyra-border); border-radius: 6px; background: var(--elyra-bg); color: var(--elyra-text); resize: vertical; field-sizing: content; min-height: 2.5em; }
   .elyra-comments .actions { display: flex; justify-content: flex-end; gap: 6px; }

@@ -800,7 +800,9 @@ struct Invoice { /* … */ }
 use elyra::db::comments;
 
 // By the command's user (as a history line is); `@[Grace](9)` mentions Grace.
-let c = comments::post(&db, Invoice::TABLE, &id.to_string(), "@[Grace](9), the address?").await?;
+// The record's title is kept with it, for the activity.
+let title = comments::title_of(&invoice);
+let c = comments::post(&db, Invoice::TABLE, &id.to_string(), title.as_deref(), "@[Grace](9), the address?").await?;
 c.mentions;  // [Actor { id: Some("9"), name: "Grace" }]
 
 // A record's, newest first; `before` a comment's id for the next page.
@@ -817,6 +819,11 @@ comments::delete(&db, c.id, moderate).await?;
 - **The author** is the command's signed-in user, or the app (`None`)
   outside one; the app's own comments are changed by the app.
 - **Live:** a comment written re-runs the live queries that read them.
+- **Across records** (RFC 0093): `comments::activity(&db, &filter,
+  before, limit)` reads the comments of the models in an
+  `ActivityFilter`, newest first, by author and time, for the app's
+  [activity](ui/activity.md); `comments::authors(&db, &models)` who
+  wrote them.
 - **Locally, a mention notifies no one:** the person mentioned isn't on
   this machine. Over Laravel it does ([backend](backend.md#comments)).
 

@@ -25,12 +25,22 @@ who changed what, and when, filtered by who, which model, what and when.
     { id: 8, model: "invoices", record: "2040", title: "2040" },
   ];
 
-  // In an app, the commands: `api.activity_index`, `api.activity_batch`, `api.activity_users`.
+  const notes = [
+    { id: 5, model: "invoices", record: "2041", title: "2041", at: now - 600, author: grace, body: "@[Ada](7), paid by card, so no reminder.", mentions: [ada], edited_at: null },
+  ];
+
+  // In an app, the commands: `api.activity_index`, `api.activity_comments`, `api.activity_batch`, `api.activity_users`.
   const of = async (query) =>
     query.before !== null
       ? []
       : lines.filter(
           (l) => query.models.includes(l.model) && (!query.user || l.user?.id === query.user) && (!query.actions.length || query.actions.includes(l.action)),
+        );
+  const comments = async (query) =>
+    query.before !== null
+      ? []
+      : notes.filter(
+          (c) => query.models.includes(c.model) && (!query.user || c.author?.id === query.user) && (!query.actions.length || query.actions.includes("commented")),
         );
   const batch = async () => rows;
   const users = async () => [ada, grace];
@@ -40,7 +50,7 @@ who changed what, and when, filtered by who, which model, what and when.
   };
 </script>
 
-<Activity {of} {batch} {users} {models} href={(model, id) => `#/${model}/${id}`} />
+<Activity {of} {comments} {batch} {users} {models} href={(model, id) => `#/${model}/${id}`} />
 ```
 
 - **A line** says who, what and which record: "Ada changed invoice
@@ -54,8 +64,14 @@ who changed what, and when, filtered by who, which model, what and when.
   days). `bind:filter` keeps them, for a page that puts them in its URL.
 - **By day:** "Today", "Yesterday", then the date; each line's time, the
   whole date and time in its tooltip.
+- **Comments** ([RFC 0093](../proposals/0093-comments-everywhere.md)):
+  with `comments(query)`, the comments on the models with them are among
+  the lines by time, "Grace commented on invoice 2041" with the
+  comment's first line under it (a mention as `@Ada`), and *What* has
+  *Commented*. `activity_comments` answers it.
 - *Show more* fetches the next page, `of({ ...query, before: lastId })`;
-  `watch` reads the newest again when it changes.
+  with comments, of whichever feed's oldest is newer, so neither runs
+  ahead of the other. `watch` reads the newest again when it changes.
 
 `rata make:activity` writes the commands and an `#/activity` page over
 the app's models with history ([Resources](../resources.md#the-apps-activity)).
@@ -76,6 +92,7 @@ the app's models with history ([Resources](../resources.md#the-apps-activity)).
 | `of` | `(query: ActivityQuery) => Promise<Line[] \| Page<Line>>` | — | A page of lines, newest first: `activity_index`. The query has `models`, `user`, `actions`, `since`, `until` and `before`. |
 | `models` | `Record<string, { label, one, many?, fields? }>` | `{}` | The models the feed shows, by their name: a filter's label, a line's word for one record and for many, and their fields' labels. |
 | `batch` | `(id: string) => Promise<Line[]>` | — | A batch's lines: `activity_batch`. Without it, a batch doesn't open. |
+| `comments` | `(query: ActivityQuery) => Promise<Comment[] \| Page<Comment>>` | — | A page of comments, newest first, with the same query: `activity_comments`. Without it, no comments. |
 | `users` | `() => Promise<{ id, name }[]>` | — | Who wrote lines: `activity_users`. Without it, no *Who* filter. |
 | `href` | `(model: string, record: string) => string` | — | A record's link. |
 | `filter` (bindable) | `{ user?, model?, action?, when? }` | `{}` | The filters. `when` is `today`, `week` or `month`. |
