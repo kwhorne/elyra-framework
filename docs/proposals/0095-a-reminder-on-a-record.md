@@ -1,6 +1,6 @@
 # RFC 0095 — A reminder on a record: "remind me about this on Friday"
 
-**Status:** proposed (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md)
+**Status:** accepted (2026-12-01) · **Target:** 0.69.0 · builds on [RFC 0008](0008-laravel-notifications.md), [RFC 0089](0089-a-records-history.md) and [RFC 0094](0094-watching-a-record.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -157,6 +157,18 @@ This RFC lets a user set a reminder on a record:
 5. **Quick times by the user's clock or the server's?**
    *Recommendation:* the user's: "tomorrow morning" is 09:00 where they
    are, sent as unix seconds; the server only compares times.
+
+## Decisions
+
+Accepted 2026-12-01, with the open questions' recommendations:
+
+1. **Locally and over Laravel:** the OS tells a local app's user, Laravel's
+   notifications a server's.
+2. **Only one's own reminders;** reminding someone else is not in this RFC.
+3. **No repeating reminders:** done or snoozed.
+4. **A record that's gone** opens the *Reminders* page, the reminder
+   marked so.
+5. **Quick times by the user's clock,** sent as unix seconds.
 
 ## Not in this RFC
 
