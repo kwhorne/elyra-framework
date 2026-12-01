@@ -11,6 +11,18 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Acting from the notification** (`elyra`, `rata make:resource`,
+  RFC 0103). `App::notification_actions(NotificationActions::new().on(kind,
+  id, label, handler))`: the app's own buttons on Laravel's notices in the
+  OS, by the notice's kind (`approval`, or one model's,
+  `approval:invoices`), at most two, on macOS and Linux. Pressed, the
+  handler runs in the background as the signed-in user; done, the notice
+  is read; failed, a notice of its own says why. The server's data never
+  names what runs. `Notifier::show_with` (buttons and a `Response`),
+  `Notifier::fake()`'s `buttons` and `press`, and `Notification::record`,
+  `record_id`, `model`. `make:resource --backend --approval` writes
+  `{p}_notices` with *Approve*.
+
 - ***For me*, one inbox across the app** (`@elyra/ui`, `@elyra/runtime`,
   `rata make:inbox`, the Laravel package, RFC 0099).
   `Route::elyraInbox([...])` answers the user's open work across the
