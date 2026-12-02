@@ -58,7 +58,8 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
 - **Escalated to me** (RFC 0109): what waited too long and was
   escalated to the user, an overdue record or an approval still waiting,
   each with who has it (*Grace has it*, *nobody has it*, *waiting for
-  Omar*), the longest late first; shown only when there is some
+  Omar*), and one stuck in a stage (RFC 0111) *in Waiting for 6 days*;
+  the longest late first; shown only when there is some
   ([Escalation](../backend.md#escalation)).
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.

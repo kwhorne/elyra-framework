@@ -50,10 +50,29 @@ final class ElyraBackend
      * kept from then on: since when a record is in its stage, a stage's
      * `stale`, and the list's times (`times=1`). `php artisan
      * elyra:stage-moves --from-history` fills in the records from before.
+     * And `elyra:due` in the schedule, which tells whoever the model's
+     * `escalateTo('stale')` names of a record in a stage with `escalate`
+     * for too long (RFC 0111).
      */
     public static function stages(): void
     {
         app('migrator')->path(__DIR__.'/../database/migrations/stages');
+        // RFC 0111: a stage's `escalate` is told by `elyra:due`.
+        self::scheduleDue();
+    }
+
+    /** `elyra:due` in the schedule every minute, once however many ask. */
+    private static function scheduleDue(): void
+    {
+        // Once per application: a test's fresh app schedules it again.
+        static $for = null;
+        if ($for === spl_object_id(app())) {
+            return;
+        }
+        $for = spl_object_id(app());
+        $schedule = fn ($schedule) => $schedule->command('elyra:due')->everyMinute()->withoutOverlapping();
+        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
+        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
     }
 
     /**
@@ -111,9 +130,7 @@ final class ElyraBackend
     {
         app('migrator')->path(__DIR__.'/../database/migrations/due');
         \Elyra\Backend\Due\Due::use($models);
-        $schedule = fn ($schedule) => $schedule->command('elyra:due')->everyMinute()->withoutOverlapping();
-        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
-        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
+        self::scheduleDue();
     }
 
     /**

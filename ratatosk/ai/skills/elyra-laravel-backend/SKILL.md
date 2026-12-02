@@ -172,7 +172,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `board=1`; don't answer one request per column. Time in stage (RFC
   0110) is `ElyraBackend::stages()` (each move kept), a stage's
   `'stale'` and the list's `times=1`; don't add a timestamp column per
-  stage or compute cycle times of your own.
+  stage or compute cycle times of your own. Work stuck in a stage (RFC
+  0111) is the stage's `'escalate'` and `escalateTo('stale')`; don't
+  write a job that looks for it.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

@@ -39,8 +39,9 @@ final class Inbox
      * field has `due` and `overdue`, and those sections put what's due
      * first, soonest (so overdue) first; `overdue` is how many of the
      * user's own are, and `now` the server's clock. An escalated item (RFC
-     * 0109) has `why` (`due` or `approval`), `late` (when it was due or
-     * asked) and `holder` (`{ id, name, team }` who has it or decides it,
+     * 0109) has `why` (`due`, `approval` or `stale`, RFC 0111), `late`
+     * (when it was due, asked or entered its stage; a stuck one's `stage`
+     * too) and `holder` (`{ id, name, team }` who has it or decides it,
      * or null), the longest late first.
      */
     public static function of($user, array $models): array
@@ -116,7 +117,9 @@ final class Inbox
                 if ($seen($late['record'])) {
                     $sections['escalated'][] = self::item($resource, $late['record'], $late['at'])
                         + ['why' => $late['why'], 'late' => $late['late'], 'holder' => $late['holder']]
-                        + ($late['why'] === 'due' ? self::due($late['record'], $now) : []);
+                        + ($late['why'] === 'due' ? self::due($late['record'], $now) : [])
+                        // Stuck in a stage (RFC 0111): which, since `late`.
+                        + (isset($late['stage']) ? ['stage' => $late['stage']] : []);
                 }
             }
 

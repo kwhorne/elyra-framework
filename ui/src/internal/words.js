@@ -332,6 +332,7 @@ export const WORDS = {
     teamHasIt: ["team :name has it", "name"],
     nobodyHasIt: "nobody has it",
     waitingFor: ["waiting for :name", "name"],
+    stuckIn: ["in :stage for :time", "stage", "time"],
   },
   approval: {
     approval: "Approval",
@@ -386,6 +387,7 @@ export const WORDS = {
     reopened: [":name changed it after it was approved", "name"],
     escalatedLate: ["Escalated to :names: overdue", "names"],
     escalatedWaiting: ["Escalated to :names: the approval waited", "names"],
+    escalatedStuck: ["Escalated to :names: in :stage too long", "names", "stage"],
     changedFrom: [":field from :before to :after", "field", "before", "after"],
     set: [":field set to :value", "field", "value"],
     emptied: [":field emptied", "field"],

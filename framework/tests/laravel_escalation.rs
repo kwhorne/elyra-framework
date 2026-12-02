@@ -5,7 +5,9 @@
 //! and not one overdue by less than a day. Ada's inbox lists them under
 //! *Escalated to me* until the date moves; the history keeps a line. An
 //! approval Bob hasn't decided in four days (`--now`) is Cy's, until Bob
-//! approves it. Skipped unless `ELYRA_LARAVEL_URL` and `ELYRA_LARAVEL_DIR`
+//! approves it. And stuck (RFC 0111): a customer in *Waiting* six days
+//! (its move moved back with `php artisan tinker`) is Ada's, once, while
+//! it's still there. Skipped unless `ELYRA_LARAVEL_URL` and `ELYRA_LARAVEL_DIR`
 //! say where the app is; CI starts one.
 #![cfg(feature = "backend")]
 
@@ -64,6 +66,16 @@ async fn customers_approve(ctx: Ctx, id: i64) -> elyra::Result<Value> {
 }
 
 #[command]
+async fn customers_move(ctx: Ctx, id: i64, to: String) -> elyra::Result<Value> {
+    Ok(ctx
+        .get::<Backend>()
+        .post(format!("/api/customers/{id}/stage"))
+        .body(&json!({ "to": to }))
+        .json()
+        .await?)
+}
+
+#[command]
 async fn inbox_index(ctx: Ctx) -> elyra::Result<Value> {
     Ok(ctx.get::<Backend>().get("/api/elyra/inbox").json().await?)
 }
@@ -84,6 +96,7 @@ fn app(url: &str) -> TestApp {
         customers_history,
         customers_ask,
         customers_approve,
+        customers_move,
         inbox_index,
         notifications_index
     ]))
@@ -286,4 +299,64 @@ async fn escalation_over_laravel() {
         .await
         .iter()
         .all(|i| i["why"] != "approval"));
+
+    // Stuck (RFC 0111): six days in *Waiting*, which escalates at five.
+    let made: Value = ada
+        .invoke_ok(
+            "customers_store",
+            (json!({
+                "name": format!("{run} Stuck"),
+                "email": format!("{}-stuck@example.com", run.to_lowercase()),
+                "handler_id": bob_id,
+            }),),
+        )
+        .await;
+    let stuck = made["id"].as_i64().unwrap();
+    for to in ["open", "waiting"] {
+        let _: Value = ada
+            .invoke_ok("customers_move", (stuck, to.to_string()))
+            .await;
+    }
+    artisan(&dir, &["elyra:due"]);
+    assert!(told(&ada, &format!("{run} Stuck")).await.is_empty());
+    artisan(
+        &dir,
+        &[
+            "tinker",
+            &format!("--execute=DB::table('elyra_stage_moves')->where('model', 'customers')->where('record', '{stuck}')->decrement('at', 518400);"),
+        ],
+    );
+    artisan(&dir, &["elyra:due"]);
+    assert_eq!(
+        told(&ada, &format!("{run} Stuck")).await,
+        [format!(
+            "Customer {run} Stuck has been in Waiting for 6 days: Bob has it"
+        )]
+    );
+    // Not who has it; once.
+    assert!(told(&bob, &format!("{run} Stuck")).await.is_empty());
+    artisan(&dir, &["elyra:due"]);
+    assert_eq!(told(&ada, &format!("{run} Stuck")).await.len(), 1);
+    let items = escalated(&ada, &format!("{run} Stuck")).await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["why"], "stale");
+    assert_eq!(items[0]["stage"]["label"], "Waiting", "{}", items[0]);
+    assert_eq!(items[0]["holder"]["name"], "Bob");
+    assert!(
+        now() - items[0]["late"].as_i64().unwrap() >= 518_400,
+        "{}",
+        items[0]
+    );
+    let lines: Vec<Value> = ada.invoke_ok("customers_history", (stuck,)).await;
+    let line = lines
+        .iter()
+        .find(|l| l["action"] == "escalated")
+        .unwrap_or_else(|| panic!("no escalated line: {lines:?}"));
+    assert_eq!(line["changes"]["why"][1], "stale", "{line}");
+    assert_eq!(line["changes"]["stage"][1], "Waiting", "{line}");
+    // Moved on: out of the inbox.
+    let _: Value = ada
+        .invoke_ok("customers_move", (stuck, "open".to_string()))
+        .await;
+    assert!(escalated(&ada, &format!("{run} Stuck")).await.is_empty());
 }

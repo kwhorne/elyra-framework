@@ -3101,9 +3101,10 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                     } else {
                         format!("'next' => ['{}']", stage.stages[i + 1])
                     };
-                    // Time in stage (RFC 0110): how long in one is too long.
+                    // Time in stage (RFC 0110): how long in one is too long,
+                    // and (RFC 0111) when someone is told.
                     let stale = if i == 1 && i != last {
-                        " // 'stale' => '3 days'"
+                        " // 'stale' => '3 days', 'escalate' => '5 days'"
                     } else {
                         ""
                     };
@@ -3122,7 +3123,8 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  }}\n\n\
                  And `Route::elyraStages(['{route}' => {ty}::class])` inside `auth:sanctum`; with\n\
                  `ElyraBackend::stages()` in a service provider's `boot` (then `php artisan migrate`), each\n\
-                 move is kept: since when it's in its stage, a stage's `'stale'`, and the times (RFC 0110).",
+                 move is kept: since when it's in its stage, a stage's `'stale'`, and the times (RFC 0110);\n\
+                 a stage's `'escalate'` tells whoever the model's `escalateTo('stale')` names (RFC 0111).",
                 human = n.human,
                 ty = model.name,
                 col = stage.column,

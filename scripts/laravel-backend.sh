@@ -288,14 +288,17 @@ class Customer extends Model
         return [
             'new' => ['next' => ['open']],
             'open' => ['label' => 'In progress', 'next' => ['waiting', 'signed', 'solved']],
-            // RFC 0110: three days waiting is too long.
-            'waiting' => ['next' => ['open', 'solved'], 'stale' => '3 days'],
+            // RFC 0110: three days waiting is too long; RFC 0111: at five, Ada is told.
+            'waiting' => ['next' => ['open', 'solved'], 'stale' => '3 days', 'escalate' => '5 days'],
             'signed' => ['next' => ['solved'], 'approved' => true],
             'solved' => ['next' => ['open'], 'closed' => true, 'ability' => 'close'],
         ];
     }
 
-    /** RFC 0109: a day overdue, Ada (who leads) is told; an approval waiting, Cy (finance). */
+    /**
+     * RFC 0109: a day overdue, Ada (who leads) is told; an approval waiting,
+     * Cy (finance). RFC 0111: stuck in a stage, Ada too.
+     */
     public function escalateTo(string $why)
     {
         return \App\Models\User::where('email', $why === 'approval' ? 'cy@example.com' : 'ada@example.com')->first();
