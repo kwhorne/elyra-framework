@@ -278,7 +278,7 @@ export const nav = [{{ label: "{title}", path: "{route}" }}];
         title = humanize(&n.plural),
         // The board (RFC 0108): the list by its stages, its own route.
         board_route = if m.board && m.editable.iter().any(|f| f.is_stage()) {
-            format!("  \"{route}/board\": () => import(\"./Index.svelte\"),\n")
+            format!("  \"{route}/board\": () => import(\"./Index.svelte\"),\n  \"{route}/board/times\": () => import(\"./Index.svelte\"),\n")
         } else {
             String::new()
         },
@@ -517,7 +517,7 @@ pub(crate) fn render_index(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
   import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
-  import {{ {approval_import}{board_import}Button, {offline_ui}{due_import}Empty, {board_input}{stage_import}Table }} from "@elyra/ui";
+  import {{ {approval_import}{board_import}Button, {offline_ui}{due_import}Empty, {board_input}{stage_import}{times_import}Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   // What the list asks for: the Table writes the search, the sort and the
@@ -649,17 +649,25 @@ pub(crate) fn render_index(
                 "\n  // The board (RFC 0108): the list by its stages at `/{p}/board`, by the\n  \
                  // same search and filters; a card moved by the stage's rules.\n  \
                  const boardMode = $derived(($route.path ?? \"\").endsWith(\"/board\"));\n  \
-                 const board = $derived(boardMode ? live.{p}_board(query, null, null) : null);\n"
+                 const board = $derived(boardMode ? live.{p}_board(query, null, null) : null);\n  \
+                 // Its times in stage (RFC 0110) at `/{p}/board/times`, by a period.\n  \
+                 const timesMode = $derived(($route.path ?? \"\").endsWith(\"/board/times\"));\n  \
+                 let period = $state(\"30\");\n  \
+                 const periodFrom = (p) =>\n    \
+                 p === \"year\" ? Math.floor(new Date(new Date().getFullYear(), 0, 1).getTime() / 1000) : Math.floor(Date.now() / 1000) - Number(p) * 86_400;\n  \
+                 const times = $derived(timesMode ? live.{p}_stage_times(query, periodFrom(period), null) : null);\n"
             )
         } else {
             String::new()
         },
         board_toggle = if board_on {
             format!(
-                "    <Button variant={{boardMode ? \"ghost\" : \"default\"}} aria-pressed={{!boardMode}} href=\"/{p}\">{}</Button>\n    \
-                 <Button variant={{boardMode ? \"default\" : \"ghost\"}} aria-pressed={{boardMode}} href=\"/{p}/board\">{}</Button>\n",
+                "    <Button variant={{boardMode || timesMode ? \"ghost\" : \"default\"}} aria-pressed={{!boardMode && !timesMode}} href=\"/{p}\">{}</Button>\n    \
+                 <Button variant={{boardMode ? \"default\" : \"ghost\"}} aria-pressed={{boardMode}} href=\"/{p}/board\">{}</Button>\n    \
+                 <Button variant={{timesMode ? \"default\" : \"ghost\"}} aria-pressed={{timesMode}} href=\"/{p}/board/times\">{}</Button>\n",
                 l.m("list", "List"),
-                l.m("board", "Board")
+                l.m("board", "Board"),
+                l.m("times", "Times")
             )
         } else {
             String::new()
@@ -680,13 +688,25 @@ pub(crate) fn render_index(
                  onopen={{(r) => navigate(`/{p}/${{r.{pk}}}`)}}\n    \
                  onmove={{(r, to) => api.{p}_move(r.{pk}, to)}}\n    \
                  onmore={{(key, page) => api.{p}_board(query, key, page)}}\n  />\n\
+                 {{:else if timesMode}}\n  \
+                 <div role=\"group\" aria-label={{{period_label}}}>\n    \
+                 <Button size=\"sm\" variant={{period === \"30\" ? \"default\" : \"ghost\"}} aria-pressed={{period === \"30\"}} onclick={{() => (period = \"30\")}}>{d30}</Button>\n    \
+                 <Button size=\"sm\" variant={{period === \"90\" ? \"default\" : \"ghost\"}} aria-pressed={{period === \"90\"}} onclick={{() => (period = \"90\")}}>{d90}</Button>\n    \
+                 <Button size=\"sm\" variant={{period === \"year\" ? \"default\" : \"ghost\"}} aria-pressed={{period === \"year\"}} onclick={{() => (period = \"year\")}}>{year}</Button>\n  \
+                 </div>\n  \
+                 <StageTimes times={{$times?.value ?? null}} />\n\
                  {{:else}}\n",
                 search = l.js("search", "Search…"),
+                period_label = l.js("period", "Period"),
+                d30 = l.m("last_30_days", "30 days"),
+                d90 = l.m("last_90_days", "90 days"),
+                year = l.m("this_year", "This year"),
             )
         } else {
             String::new()
         },
         board_close = if board_on { "{/if}\n" } else { "" },
+        times_import = if board_on { "StageTimes, " } else { "" },
         due_import = if shown.iter().any(|f| f.due) { "DueBadge, " } else { "" },
         stage_import = if shown.iter().any(|f| f.is_stage()) { "StageBadge, " } else { "" },
         overdue_script = match due {

@@ -12,9 +12,24 @@ called out under **Changed** with a migration note.
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
 migrate` once: the approvals table gains `decided_for`. An app turning on
 `ElyraBackend::due()` runs it too: the `elyra_due_told` and
-`elyra_escalations` tables.
+`elyra_escalations` tables; and `ElyraBackend::stages()`, the
+`elyra_stage_moves` table (then `php artisan elyra:stage-moves
+--from-history` once).
 
 ### Added
+
+- **Time in stage** (the Laravel package, `@elyra/ui`, `rata
+  make:resource --board`, RFC 0110). With `ElyraBackend::stages()` each
+  move between stages is kept (`elyra_stage_moves`). A record's stage
+  and a board card say since when (`since`, `stage_since`), and a stage's
+  `'stale' => '3 days'` marks one there too long. `elyraList` answers
+  `times=1` by the list's filters and a period: per stage how many
+  entered and left, the median and 90th percentile, how many are in it
+  now and the oldest; and the cycle time to a closed stage.
+  `<StageTimes>`; `<StageBadge since stale>`; the board's cards say how
+  long. `--board` writes `/{plural}/board/times` and
+  `{plural}_stage_times`. `elyra:stage-moves --from-history` fills in
+  the records from before. Tested against a real Laravel app in CI.
 
 - **Escalation** (the Laravel package, `@elyra/ui`, RFC 0109). Someone
   else told when work waits too long. The model's `escalateTo($why)`

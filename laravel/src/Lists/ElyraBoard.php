@@ -18,7 +18,10 @@ use Illuminate\Http\Request;
  * An open stage's page is `per_stage` (25) in the list's sort, else due
  * first (RFC 0106) then newest; a closed one's its latest
  * `closed_per_stage` (5). Each card has `stage_next`, the stages the user
- * may move it to now. `stage=open&page=2` is one column's next page.
+ * may move it to now, and `stage_since` and `stale` (RFC 0110): since
+ * when it's in its stage (null when that isn't known), and whether
+ * that's longer than the stage's `stale`. `stage=open&page=2` is one
+ * column's next page.
  */
 final class ElyraBoard implements Arrayable, \JsonSerializable
 {
@@ -55,16 +58,19 @@ final class ElyraBoard implements Arrayable, \JsonSerializable
             $take = $stage['closed'] ? ($only === $key ? $perStage : $closedPerStage) : $perStage;
             self::order($of, $request, $options, $stage['closed']);
             $rows = $take > 0 ? $of->forPage($page, $take)->get() : collect();
+            $since = Stages::sinceMany($model, $rows->modelKeys(), $rows->mapWithKeys(fn ($r) => [(string) $r->getKey() => $key])->all());
             $answer[] = [
                 'key' => $key,
                 'label' => $stage['label'],
                 'closed' => $stage['closed'],
                 'count' => $count,
                 'page' => $page,
-                'data' => $rows->map(function ($record) use ($user) {
-                    $state = Stages::state($record, $user);
+                'data' => $rows->map(function ($record) use ($user, $since, $key, $model) {
+                    $next = Stages::next($record, $user);
                     $row = $record->toArray();
-                    $row['stage_next'] = array_map(fn ($s) => $s['key'], $state['next']);
+                    $row['stage_next'] = array_map(fn ($s) => $s['key'], $next);
+                    $row['stage_since'] = $since[(string) $record->getKey()] ?? null;
+                    $row['stale'] = Stages::isStale($model, $key, $row['stage_since']);
 
                     return $row;
                 })->values()->all(),

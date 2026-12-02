@@ -861,6 +861,27 @@ pub async fn {p}_board(ctx: Ctx, query: {ty}Query, stage: Option<String>, page: 
         .await?)
 }}
 
+/// How long the {human_plural} sit in each stage (RFC 0110): `GET {{PATH}}?times=1`,
+/// by the list's search and filters, for `from`..`to` (Unix seconds; the last
+/// 30 days unless they say): `{{ stages: [{{ key, label, entered, left, median,
+/// p90, now, oldest }}], cycle }}`.
+{can}
+pub async fn {p}_stage_times(ctx: Ctx, query: {ty}Query, from: Option<i64>, to: Option<i64>) -> Result<serde_json::Value> {{
+    #[derive(Serialize)]
+    struct Period {{
+        times: u8,
+        from: Option<i64>,
+        to: Option<i64>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .get(PATH)
+        .query(&query)
+        .query(&Period {{ times: 1, from, to }})
+        .json()
+        .await?)
+}}
+
 "#,
                         p = n.plural,
                         human_plural = crate::resource_views::humanize(&n.plural).to_lowercase(),

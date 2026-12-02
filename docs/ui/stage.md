@@ -74,6 +74,10 @@ Other attributes go to the `<span>`.
 |---|---|---|---|
 | `stage` | `string \| object \| null` | `null` | Its key, or `{ key, label, closed }`; nothing without one. |
 | `stages` | `array` | `[]` | The model's stages, to name a key and say if it's closed. |
+| `since` | `number \| null` | `null` | When it entered the stage, Unix seconds (RFC 0110): *Waiting · 5 days*. |
+| `stale` | `boolean` | `false` | Longer than the stage's `stale`: the warning colour. |
+| `now` | `number` | — | The server's clock, Unix seconds; else this one's. |
+| `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |
 
 Other attributes go to the `<Badge>`.

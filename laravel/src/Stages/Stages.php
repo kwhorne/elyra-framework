@@ -3,11 +3,14 @@
 namespace Elyra\Backend\Stages;
 
 use Elyra\Backend\Concerns\ElyraStages;
+use Elyra\Backend\Escalations\Escalations;
 use Elyra\Backend\Events\StageMoved;
 use Elyra\Backend\Notifications\RecordChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -21,6 +24,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class Stages
 {
+    /** Each move (RFC 0110), with `ElyraBackend::stages()`. */
+    public const MOVES = 'elyra_stage_moves';
+
+    /** Whether the moves' table is there, once a process. */
+    private static ?bool $keeps = null;
+
     /** Each model's resource name, as `Route::elyraStages()` names it: for a notice's link. */
     private static array $resources = [];
 
@@ -31,6 +40,12 @@ final class Stages
     public static function resource(string $class, string $resource): void
     {
         self::$resources[$class] = trim($resource, '/');
+    }
+
+    /** The models `Route::elyraStages()` names, by class. */
+    public static function models(): array
+    {
+        return array_keys(self::$resources);
     }
 
     /** Whether `$model` has stages. */
@@ -52,9 +67,10 @@ final class Stages
 
     /**
      * The model's stages, in order: each `{ label, next, closed, approved,
-     * ability }`, `next` null when it may go anywhere.
+     * ability, stale }`, `next` null when it may go anywhere, `stale` the
+     * seconds in it that are too long (RFC 0110), or null.
      *
-     * @return array<string, array{label: string, next: ?list<string>, closed: bool, approved: bool, ability: ?string}>
+     * @return array<string, array{label: string, next: ?list<string>, closed: bool, approved: bool, ability: ?string, stale: ?int}>
      */
     public static function of(Model $model): array
     {
@@ -71,6 +87,7 @@ final class Stages
                 'closed' => (bool) ($stage['closed'] ?? false),
                 'approved' => (bool) ($stage['approved'] ?? false),
                 'ability' => isset($stage['ability']) ? (string) $stage['ability'] : null,
+                'stale' => isset($stage['stale']) ? Escalations::seconds($stage['stale']) : null,
             ];
         }
 
@@ -97,22 +114,38 @@ final class Stages
         return ['key' => $key, 'label' => $stage['label'] ?? $key, 'closed' => $stage['closed'] ?? false];
     }
 
-    /** The record's stage: `{ stage, label, closed, next }`, `next` what `$user` may move it to. */
+    /**
+     * The record's stage: `{ stage, label, closed, next, since, stale }`,
+     * `next` what `$user` may move it to, `since` when it entered it (RFC
+     * 0110; null when that isn't known) and `stale` whether that's longer
+     * than the stage's `stale`.
+     */
     public static function state(Model $model, $user): array
     {
         $field = $model->stageField();
         $now = (string) $model->getAttribute($field);
         $here = self::shape($model, $now);
+        $since = self::since($model);
 
         return [
             'stage' => $now,
             'label' => $here['label'],
             'closed' => $here['closed'],
-            'next' => array_values(array_map(
-                fn ($key) => self::shape($model, $key),
-                array_filter(array_keys(self::of($model)), fn ($key) => self::whyNot($model, $now, $key, $user) === null),
-            )),
+            'since' => $since,
+            'stale' => self::isStale($model, $now, $since),
+            'next' => self::next($model, $user),
         ];
+    }
+
+    /** Where `$user` may move the record now: each `{ key, label, closed }`. */
+    public static function next(Model $model, $user): array
+    {
+        $now = (string) $model->getAttribute($model->stageField());
+
+        return array_values(array_map(
+            fn ($key) => self::shape($model, $key),
+            array_filter(array_keys(self::of($model)), fn ($key) => self::whyNot($model, $now, $key, $user) === null),
+        ));
     }
 
     /**
@@ -166,6 +199,15 @@ final class Stages
         }
     }
 
+    /** After a new record is written: its first stage, kept (RFC 0110). */
+    public static function created(Model $model): void
+    {
+        $stage = $model->getAttribute($model->stageField());
+        if ($stage !== null && $stage !== '') {
+            self::keep($model, null, (string) $stage);
+        }
+    }
+
     /** Before a change is written: a move the rules don't allow is refused. */
     public static function updating(Model $model): void
     {
@@ -195,6 +237,7 @@ final class Stages
         $from = $from === null ? null : (string) $from;
         $to = (string) $model->getAttribute($field);
         $by = auth()->user();
+        self::keep($model, $from, $to);
         event(new StageMoved($model, $from, $to, $by));
         self::tellAssigned($model, $from, $to, $by);
     }
@@ -275,6 +318,89 @@ final class Stages
         }
 
         return $counts;
+    }
+
+    /** Whether the moves are kept: `ElyraBackend::stages()`'s table is there. */
+    public static function keeps(): bool
+    {
+        return self::$keeps ??= Schema::hasTable(self::MOVES);
+    }
+
+    /** `$model`'s moves, in order: each `{ from, to, at, by }`. */
+    public static function moves(Model $model): array
+    {
+        if (! self::keeps()) {
+            return [];
+        }
+
+        return DB::table(self::MOVES)->where('model', $model->getTable())->where('record', (string) $model->getKey())
+            ->orderBy('at')->orderBy('id')->get()
+            ->map(fn ($m) => ['from' => $m->from, 'to' => $m->to, 'at' => (int) $m->at, 'by' => $m->by_id === null ? null : ['id' => $m->by_id, 'name' => $m->by_name]])
+            ->all();
+    }
+
+    /** When `$model` entered its stage (RFC 0110), or null when that isn't known. */
+    public static function since(Model $model): ?int
+    {
+        return self::sinceMany($model, [$model->getKey()], [(string) $model->getKey() => (string) $model->getAttribute($model->stageField())])[(string) $model->getKey()] ?? null;
+    }
+
+    /**
+     * When each of `$keys` entered its stage, by key: its last move's, when
+     * that's into the stage it's in now (`$stages`, key => stage); a record
+     * whose moves weren't kept, or not all of them, has none.
+     */
+    public static function sinceMany(Model $model, array $keys, array $stages): array
+    {
+        if (! self::keeps() || $keys === []) {
+            return [];
+        }
+        $last = [];
+        foreach (array_chunk(array_map('strval', $keys), 500) as $chunk) {
+            $rows = DB::table(self::MOVES)->where('model', $model->getTable())->whereIn('record', $chunk)
+                ->orderBy('at')->orderBy('id')->get(['record', 'to', 'at']);
+            foreach ($rows as $row) {
+                $last[(string) $row->record] = $row;
+            }
+        }
+        $since = [];
+        foreach ($last as $key => $row) {
+            if ((string) $row->to === (string) ($stages[$key] ?? '')) {
+                $since[$key] = (int) $row->at;
+            }
+        }
+
+        return $since;
+    }
+
+    /** Whether a record in `$stage` since `$since` has been there too long. */
+    public static function isStale(Model $model, string $stage, ?int $since, ?int $now = null): bool
+    {
+        $after = self::of($model)[$stage]['stale'] ?? null;
+
+        return $after !== null && $since !== null && ($now ?? time()) - $since >= $after;
+    }
+
+    /** The move kept (RFC 0110), when the table is there; it mustn't undo the write. */
+    private static function keep(Model $model, ?string $from, string $to): void
+    {
+        if (! self::keeps()) {
+            return;
+        }
+        $by = auth()->user();
+        try {
+            DB::table(self::MOVES)->insert([
+                'model' => $model->getTable(),
+                'record' => (string) $model->getKey(),
+                'from' => $from,
+                'to' => $to,
+                'at' => time(),
+                'by_id' => $by ? (string) $by->getAuthIdentifier() : null,
+                'by_name' => $by ? (string) ($by->name ?? $by->email ?? '') : null,
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** The person assigned, when someone else moved it and they don't watch it (the watchers are told already). */

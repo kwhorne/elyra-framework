@@ -765,6 +765,13 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_board -- --nocapture
+      # RFC 0110: each move kept; a card's time in its stage and *Waiting*
+      # stale after three days (time moved back with tinker); the list's
+      # times per stage and the cycle, by a period; moves from the history.
+      - name: Stage times over Laravel (elyraList times)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 ELYRA_LARAVEL_DIR="$RUNNER_TEMP/api" \
+            cargo test -p elyra --features backend --test laravel_stage_times -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)

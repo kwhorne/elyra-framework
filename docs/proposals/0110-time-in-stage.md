@@ -1,6 +1,6 @@
 # RFC 0110 — Time in stage: how long work sits, and where
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0107](0107-stages.md), [RFC 0108](0108-the-board.md) and [RFC 0109](0109-escalation.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0107](0107-stages.md), [RFC 0108](0108-the-board.md) and [RFC 0109](0109-escalation.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -173,6 +173,42 @@ Accepted 2026-12-02, with the open questions' recommendations:
 5. **No working days.**
 6. **Who may see the list may see the times,** by its filters.
 7. **Computed when asked;** no cache or summary table yet.
+
+## As built
+
+As designed, with these differences:
+
+- **The times are the list's,** `times=1` on the list's own route when
+  its `elyraList` has `'board' => 'stage'`, as the board's `board=1` is,
+  not a route of the package's. So they're narrowed by the list's
+  search and filters and its controller's policy without repeating them.
+  The answer has `left` too (how many stays ended in the period, the
+  median's count).
+- **Since when** is the last kept move's, when that move is into the
+  stage the record is in now; else null. A record whose moves weren't all
+  kept doesn't get a wrong time.
+- **Not built:** the scopes `staleIn($stage)` and `inStageSince($at)`.
+  `Stages::moves($record)`, `Stages::since($record)` and
+  `Stages::sinceMany($model, $keys, $stages)` are there for an app's own
+  code; the scopes can come when an app needs to query by them.
+- **Where the time shows:** a board card (*5 days in this stage*, and
+  *Stale* with a warning border) and `<StageBadge since stale>`. The
+  generated list's badge and the record's `<Stage>` don't show it yet:
+  the list's rows don't carry `since`.
+- **rata:** `/{plural}/board/times` is the list's third mode, *List*,
+  *Board* and *Times* side by side, with *30 days*, *90 days* and *This
+  year*; `{plural}_stage_times(query, from, to)` is a live command. The
+  `stages()` hint marks the second stage's `'stale'`, commented out, and
+  names `ElyraBackend::stages()`.
+- **Tested** against the test app the Laravel CI job builds:
+  `framework/tests/laravel_stage_times.rs` is a step of its own (a card's
+  `stage_since`; *Waiting* stale once its move is four days back, moved
+  with `php artisan tinker`; the times per stage and the cycle for 30
+  days and for the last day; a record's moves deleted and written again
+  by `elyra:stage-moves --from-history`); the components' tests (the
+  durations, `<StageBadge>`'s since, a card's time and *Stale*,
+  `<StageTimes>`'s rows, scale and cycle); and the ticket's times in the
+  smoke.
 
 ## Not in this RFC
 

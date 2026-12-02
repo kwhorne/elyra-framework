@@ -957,6 +957,57 @@ return CaseFile::query()->elyraList($request, [
 make:resource --backend --board --generate ... status:stage(...)` writes
 the command, the route and the toggle.
 
+## Time in stage
+
+How long work sits in each stage, and how long it takes from start to
+done ([RFC 0110](proposals/0110-time-in-stage.md)):
+
+```php
+// A service provider's boot: the moves' table (then `php artisan migrate`).
+ElyraBackend::stages();
+
+protected function stages(): array
+{
+    return [
+        'new' => ['next' => ['open']],
+        'waiting' => ['next' => ['open', 'solved'], 'stale' => '3 days'],   // or seconds
+        // ...
+    ];
+}
+```
+
+- **Each move is kept** in `elyra_stage_moves` (`from`, `to`, `at`, who),
+  a new record's first stage included, on the same write. Without the
+  table nothing is kept, and nothing below is answered.
+  `Stages::moves($record)` reads a record's.
+- **Since when:** `GET /{resource}/{id}/stage` gains `since` (Unix
+  seconds, null when it isn't known) and `stale`; so does each board card
+  (`stage_since`, `stale`). A stage's `stale` only marks: nobody is told.
+- **The times:** `elyraList` with `'board' => 'stage'` answers `times=1`
+  (`from`, `to`, Unix seconds; the last 30 days unless they say), by the
+  list's search and filters:
+
+  ```json
+  { "stages": [{ "key": "waiting", "label": "Waiting", "closed": false,
+      "entered": 12, "left": 9, "median": 172800, "p90": 950400,
+      "now": 9, "oldest": 1759276800 }],
+    "cycle": { "count": 30, "median": 345600, "p90": 1209600 },
+    "from": 1762041600, "to": 1764633600 }
+  ```
+
+  A stay counts in the period it ends (`left`, `median`, `p90`, seconds);
+  `entered` began in it; `now` and `oldest` are the stage as it is. A
+  record that went back has a stay each time. The cycle is from a
+  record's first stage to the last time it entered a closed one, for the
+  ones closed in the period. Calendar time; computed when asked.
+- **The records from before:** `php artisan elyra:stage-moves
+  --from-history` writes their moves once from the history (RFC 0089)
+  where the model keeps one; else only the first stage at `created_at`,
+  and its time in a later stage stays unknown until it next moves.
+
+`<StageTimes>` shows them ([ui/stage-times.md](ui/stage-times.md));
+`--board` writes `/{plural}/board/times` and `{plural}_stage_times`.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept
