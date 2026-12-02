@@ -1,6 +1,6 @@
 # RFC 0106 — Due by: a date on a record's work, and told before it's late
 
-**Status:** proposed (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0102](0102-teams.md)
+**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -139,6 +139,20 @@ notices' *:one :title is due tomorrow* and *:one :title is overdue*.
 6. **Told again when it's still overdue?** *Recommendation:* no, once.
    The inbox's order and count keep it in sight; a daily notice for each
    late case is what makes people turn notices off.
+
+## Decisions
+
+Accepted 2026-12-02, with the open questions' recommendations:
+
+1. **A date or a date and time,** by the due column's type.
+2. **The person assigned is told,** the morning before and once when
+   overdue; not the team, not whoever asked for it.
+3. **The inbox puts overdue first** in *Assigned to me* and *For my
+   teams*, then soonest due, then newest; *Waiting for my approval*
+   stays newest first.
+4. **A record is done when the model's `scopeInbox` leaves it out.**
+5. **No working days;** the date is read as given.
+6. **Told once** when overdue.
 
 ## Not in this RFC
 
