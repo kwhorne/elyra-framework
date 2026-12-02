@@ -86,13 +86,16 @@ fn parse_field(
         "file" => (Kind::Text, "String", Format::File),
         "user" => (Kind::Text, "String", Format::Person),
         "team" => (Kind::Text, "String", Format::Team),
+        // A day the work is due by (RFC 0106): a date, read as a deadline.
+        "due" => (Kind::Text, "String", Format::Date),
         other => {
             return Err(bad(&format!(
                 "unknown type `{other}` — expected string, text, email, integer, bigint, float, \
-                 bool, date, json, file, user, team or references:<Model>"
+                 bool, date, due, json, file, user, team or references:<Model>"
             )))
         }
     };
+    let due = ty == "due";
 
     if format == Format::Person && !name.ends_with("_id") {
         return Err(bad(
@@ -170,6 +173,7 @@ fn parse_field(
         index,
         default,
         references,
+        due,
     })
 }
 

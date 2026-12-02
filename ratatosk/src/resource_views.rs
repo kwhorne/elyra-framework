@@ -144,6 +144,10 @@ fn field_label(l: &mut Labels, f: &Field) -> String {
 /// How a value reads in the list and the detail view.
 fn display(f: &Field, var: &str, l: &mut Labels) -> String {
     let v = format!("{var}.{}", f.name);
+    // Due by (RFC 0106): *Due tomorrow*, *2 days overdue*.
+    if f.due {
+        return format!("<DueBadge due={{{v}}} />");
+    }
     if f.is_file() {
         return format!("{{{v} ?? \"—\"}}");
     }
@@ -291,12 +295,21 @@ pub(crate) fn render_index(
     );
     // Waiting for me (RFC 0098): the list by its approvals, over the backend.
     let approval = backend.is_some() && m.approval;
-    let shown: Vec<&Field> = m
+    // Due by (RFC 0106): *Overdue*, the list by its due field, over the backend.
+    let due = backend.and(m.editable.iter().find(|f| f.due));
+    let mut shown: Vec<&Field> = m
         .editable
         .iter()
         .filter(|f| f.kind != Kind::Other)
         .take(MAX_COLUMNS)
         .collect();
+    // A due date is the list's, past the first columns too: in the last one.
+    if let Some(f) = m.editable.iter().find(|f| f.due) {
+        if !shown.iter().any(|s| s.name == f.name) {
+            shown.pop();
+            shown.push(f);
+        }
+    }
 
     let confirm_delete = l.js("confirm_delete", &format!("Delete this {human}?"));
     let delete_js = l.js("delete", "Delete");
@@ -349,6 +362,14 @@ pub(crate) fn render_index(
                         ", filter: {{ options: [[true, {}], [false, {}]] }}",
                         l.js("yes", "Yes"),
                         l.js("no", "No")
+                    ),
+                    // Due by (RFC 0106): as the server answers it, by its clock.
+                    Some(Filter::Due) => format!(
+                        ", filter: {{ options: [[\"overdue\", {}], [\"today\", {}], [\"week\", {}], [\"none\", {}]] }}",
+                        l.js("due_overdue", "Overdue"),
+                        l.js("due_today", "Due today"),
+                        l.js("due_week", "Due this week"),
+                        l.js("due_none", "No due date")
                     ),
                     None => String::new(),
                 };
@@ -466,7 +487,7 @@ pub(crate) fn render_index(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
   import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
-  import {{ {approval_import}Button, {offline_ui}Empty, Table }} from "@elyra/ui";
+  import {{ {approval_import}Button, {offline_ui}{due_import}Empty, Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   // What the list asks for: the Table writes the search, the sort and the
@@ -503,12 +524,12 @@ pub(crate) fn render_index(
   }}
 
   const message = (e) => e?.detail ?? e?.message ?? String(e);
-{inline_script}{offline_script}{mine_script}{waiting_script}</script>
+{inline_script}{offline_script}{mine_script}{overdue_script}{waiting_script}</script>
 
 <div class="resource">
   <div class="head">
     <h2>{title}</h2>
-{mine_button}{waiting_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
+{mine_button}{overdue_button}{waiting_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
   </div>
 {offline_markup}
   <Table
@@ -591,6 +612,24 @@ pub(crate) fn render_index(
             None => String::new(),
         },
         approval_import = if approval { "ApprovalBadge, ApproveMany, " } else { "" },
+        due_import = if shown.iter().any(|f| f.due) { "DueBadge, " } else { "" },
+        overdue_script = match due {
+            Some(f) => format!(
+                "\n  // Overdue (RFC 0106): the list filtered by its {0}, past it.\n  \
+                 const overdue = $derived(\n    Array.isArray(query.filters?.{0}) &&\n      query.filters.{0}.length === 1 &&\n      query.filters.{0}[0] === \"overdue\",\n  );\n  \
+                 function toggleOverdue() {{\n    const filters = {{ ...(query.filters ?? {{}}) }};\n    if (overdue) delete filters.{0};\n    else filters.{0} = [\"overdue\"];\n    \
+                 query = {{ ...query, filters: Object.keys(filters).length ? filters : null, page: 1 }};\n  }}\n",
+                f.column
+            ),
+            None => String::new(),
+        },
+        overdue_button = match due {
+            Some(_) => format!(
+                "    <Button variant={{overdue ? \"default\" : \"ghost\"}} aria-pressed={{overdue}} onclick={{toggleOverdue}}>{}</Button>\n",
+                l.m("overdue", "Overdue")
+            ),
+            None => String::new(),
+        },
         // Many approved or declined at once, the selected (RFC 0100).
         approval_select = if approval { "    select\n" } else { "" },
         approval_bulk = if approval {
@@ -1431,7 +1470,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ {approval_ui}Button, Callout, Card, {comments_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{team_import}{watch_import} }} from "@elyra/ui";
+  import {{ {approval_ui}Button, Callout, Card, {comments_import}{due_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{team_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1487,6 +1526,7 @@ pub(crate) fn render_show(
         can_import = if gate { "can, " } else { "" },
         history_import = if m.history { "History, " } else { "" },
         comments_import = if m.comments { "Comments, " } else { "" },
+        due_import = if m.editable.iter().any(|f| f.due) { "DueBadge, " } else { "" },
         person_import = if m.editable.iter().any(Field::is_person) { "Person, " } else { "" },
         // A team field (RFC 0102): its name, and *Take it* when there's a person field too.
         team_import = match (team_field, person_field) {
@@ -2201,6 +2241,7 @@ mod tests {
                     label: "name".into(),
                 }),
             }),
+            due: false,
         });
         m
     }

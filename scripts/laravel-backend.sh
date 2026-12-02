@@ -228,7 +228,7 @@ python3 - "$migration" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->string('queue_id')->nullable();\n            $table->softDeletes();", 1)
+s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->string('queue_id')->nullable();\n            $table->string('due_on')->nullable();\n            $table->softDeletes();", 1)
 p.write_text(s)
 PY
 cat >app/Models/Customer.php <<'PHP'
@@ -269,12 +269,14 @@ class Customer extends Model
     // RFC 0094: watched, and its watchers told.
     use \Elyra\Backend\Concerns\ElyraWatchers;
 
-    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id'];
+    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id', 'due_on'];
     // RFC 0096: who handles it, told when given it.
     use \Elyra\Backend\Concerns\ElyraAssignments;
     protected $assignees = ['handler_id'];
     // RFC 0102: a team's queue, taken by one of it.
     protected $teamFields = ['queue_id'];
+    // RFC 0106: due by that day, its handler told before and when late.
+    protected $dueField = 'due_on';
 
     /** RFC 0099: a closed customer isn't work in the inbox. */
     public function scopeInbox($query)
@@ -317,7 +319,7 @@ class CustomerController extends Controller
         return Customer::query()->elyraList($request, [
             'search' => ['name', 'email'],
             'sort' => ['name', 'email', 'id', 'credit'],
-            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options', 'approval' => 'approval'],
+            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options', 'approval' => 'approval', 'due_on' => 'due'],
             'totals' => ['credit' => 'sum'],
             'groups' => ['since', 'name'],
             'trashed' => true,
@@ -331,6 +333,7 @@ class CustomerController extends Controller
             'email' => 'required|email|unique:customers',
             'credit' => 'sometimes|integer',
             'since' => 'sometimes|nullable|date_format:Y-m-d',
+            'due_on' => 'sometimes|nullable|date_format:Y-m-d',
             'handler_id' => 'sometimes|nullable|exists:users,id',
             'queue_id' => 'sometimes|nullable|exists:elyra_teams,id',
         ]));
@@ -356,6 +359,8 @@ class CustomerController extends Controller
         $customer->fill($request->validate([
             'name' => 'sometimes|required|string|max:255',
             'email' => ['sometimes', 'required', 'email', Rule::unique('customers')->ignore($customer)],
+            // RFC 0106: the date moved.
+            'due_on' => 'sometimes|nullable|date_format:Y-m-d',
         ]));
         $this->contract($request, $customer);
         $customer->save();
@@ -374,10 +379,11 @@ class CustomerController extends Controller
                 'email' => ['sometimes', 'required', 'email', Rule::unique('customers')],
                 'credit' => 'sometimes|integer',
                 'since' => 'sometimes|nullable|date_format:Y-m-d',
+                'due_on' => 'sometimes|nullable|date_format:Y-m-d',
                 'handler_id' => 'sometimes|nullable|exists:users,id',
                 'queue_id' => 'sometimes|nullable|exists:elyra_teams,id',
             ],
-            'columns' => ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id'],
+            'columns' => ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id', 'due_on'],
         ]);
     }
 
@@ -667,7 +673,7 @@ PY
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n        \\Elyra\\Backend\\ElyraBackend::away();\n        // RFC 0105: who may delete customers sets a colleague away.\n        \\Illuminate\\Support\\Facades\\Gate::define('elyra.away-for', fn ($user, $person) => $user->can('customers.delete'));\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n        \\Elyra\\Backend\\ElyraBackend::away();\n        \\Elyra\\Backend\\ElyraBackend::due(['customers' => \\App\\Models\\Customer::class]);\n        // RFC 0105: who may delete customers sets a colleague away.\n        \\Illuminate\\Support\\Facades\\Gate::define('elyra.away-for', fn ($user, $person) => $user->can('customers.delete'));\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }

@@ -5,6 +5,7 @@ namespace Elyra\Backend;
 use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Console\AwayCommand;
 use Elyra\Backend\Console\ContractCommand;
+use Elyra\Backend\Console\DueCommand;
 use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
 use Elyra\Backend\Console\SendRemindersCommand;
@@ -68,6 +69,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/reminders' => database_path('migrations')], 'elyra-reminders');
         $this->publishes([__DIR__.'/../database/migrations/watchers' => database_path('migrations')], 'elyra-watchers');
         $this->publishes([__DIR__.'/../database/migrations/away' => database_path('migrations')], 'elyra-away');
+        $this->publishes([__DIR__.'/../database/migrations/due' => database_path('migrations')], 'elyra-due');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -112,7 +114,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class, AwayCommand::class]);
+            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class, AwayCommand::class, DueCommand::class]);
             // `php artisan about`: which Elyra release this is (RFC 0057).
             AboutCommand::add('Elyra', fn () => ['Version' => ElyraBackend::VERSION]);
         }

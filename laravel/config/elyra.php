@@ -84,6 +84,14 @@ return [
      * whoever comments on it and whoever a comment mentions watch it from
      * then on; each of these can be turned off.
      */
+    /*
+     * Due by (RFC 0106): when, on the morning before a record is due, the
+     * person assigned is told, in the app's timezone.
+     */
+    'due' => [
+        'morning' => env('ELYRA_DUE_MORNING', '08:00'),
+    ],
+
     'watchers' => [
         'auto' => [
             'created' => (bool) env('ELYRA_WATCH_CREATED', true),

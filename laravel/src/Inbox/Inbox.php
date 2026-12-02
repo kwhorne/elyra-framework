@@ -3,6 +3,7 @@
 namespace Elyra\Backend\Inbox;
 
 use Elyra\Backend\Approvals\Approvals;
+use Elyra\Backend\Due\Due;
 use Elyra\Backend\Reminders\Reminders;
 use Elyra\Backend\Teams\Teams;
 use Illuminate\Database\Eloquent\Model;
@@ -31,28 +32,45 @@ final class Inbox
      * `{ waiting, assigned, reminders, counts }` for `$user` over `$models`
      * (resource => class): each section its first `LIMIT` items, `{ model,
      * record, kind, title, url, since }` (and a reminder's `reminder`).
+     * Due by (RFC 0106): an assigned or team item of a model with a due
+     * field has `due` and `overdue`, and those sections put what's due
+     * first, soonest (so overdue) first; `overdue` is how many of the
+     * user's own are, and `now` the server's clock.
      */
     public static function of($user, array $models): array
     {
         $out = [];
         $counts = [];
-        foreach (self::sections($user, $models) as $section => $items) {
+        $now = time();
+        $overdue = 0;
+        foreach (self::sections($user, $models, $now) as $section => $items) {
             usort($items, fn ($a, $b) => [$b['since'] ?? 0, $b['record']] <=> [$a['since'] ?? 0, $a['record']]);
+            if (in_array($section, ['assigned', 'team'], true)) {
+                // Stable: the newest first stays among the same due, and the undated.
+                $dated = array_values(array_filter($items, fn ($i) => isset($i['due'])));
+                $undated = array_values(array_filter($items, fn ($i) => ! isset($i['due'])));
+                usort($dated, fn ($a, $b) => $a['due'] <=> $b['due']);
+                $items = [...$dated, ...$undated];
+            }
+            if ($section === 'assigned') {
+                $overdue = count(array_filter($items, fn ($i) => $i['overdue'] ?? false));
+            }
             $counts[$section] = count($items);
             $out[$section] = array_slice($items, 0, self::LIMIT);
         }
 
-        return $out + ['counts' => $counts];
+        // Not in `counts`: the navigation's count adds those up.
+        return $out + ['counts' => $counts, 'overdue' => $overdue, 'now' => $now];
     }
 
     /** `{ waiting, assigned, reminders }`: how many of each `$user` has. */
     public static function counts($user, array $models): array
     {
-        return array_map('count', self::sections($user, $models));
+        return array_map('count', self::sections($user, $models, time()));
     }
 
     /** Each section's items, unsorted and whole. */
-    private static function sections($user, array $models): array
+    private static function sections($user, array $models, int $now): array
     {
         $me = (string) $user->getAuthIdentifier();
         $sections = array_fill_keys(self::SECTIONS, []);
@@ -98,7 +116,7 @@ final class Inbox
                 foreach ($query->cursor() as $record) {
                     if ($seen($record)) {
                         $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;
-                        $sections['assigned'][] = self::item($resource, $record, $at ? $at->getTimestamp() : null);
+                        $sections['assigned'][] = self::item($resource, $record, $at ? $at->getTimestamp() : null) + self::due($record, $now);
                     }
                 }
             }
@@ -122,7 +140,7 @@ final class Inbox
                         $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;
                         $team = (string) $record->getAttribute($teamFields[0]);
                         $sections['team'][] = self::item($resource, $record, $at ? $at->getTimestamp() : null)
-                            + ['team' => ['id' => $team, 'name' => $teamNames[$team] ?? '#'.$team]];
+                            + ['team' => ['id' => $team, 'name' => $teamNames[$team] ?? '#'.$team]] + self::due($record, $now);
                     }
                 }
             }
@@ -151,6 +169,14 @@ final class Inbox
         }
 
         return $sections;
+    }
+
+    /** A record's `{ due, overdue }` (RFC 0106), or nothing without a date. */
+    private static function due(Model $record, int $now): array
+    {
+        $due = Due::at($record);
+
+        return $due === null ? [] : ['due' => $due, 'overdue' => $now >= $due];
     }
 
     /** `$class`'s records with these keys. */

@@ -739,6 +739,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_away -- --nocapture
+      # RFC 0106: Bob's customers due by a day: the list's `due` filter, the
+      # inbox's order, and `php artisan elyra:due` telling Bob, once each.
+      - name: Due by over Laravel (ElyraBackend::due)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 ELYRA_LARAVEL_DIR="$RUNNER_TEMP/api" \
+            cargo test -p elyra --features backend --test laravel_due -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)

@@ -80,6 +80,8 @@ pub(crate) enum Filter {
     Flag,
     /// One of these parents, by their keys (RFC 0083).
     Keys,
+    /// `overdue`, `today`, `week` or `none` (RFC 0106), by the server.
+    Due,
 }
 
 /// What a Laravel controller's `updateMany` answers a set of many rows with
@@ -136,6 +138,7 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
                 Filter::Dates => "dates",
                 Filter::Range => "range",
                 Filter::Flag | Filter::Keys => "options",
+                Filter::Due => "due",
             };
             format!("'{}' => '{kind}'", f.column)
         })
@@ -211,6 +214,8 @@ pub(crate) fn filters_parts(m: &ModelInfo, ty: &str, from: &str) -> Option<Filte
                 Filter::Range if f.kind == Kind::Float => "Range<f64>".to_string(),
                 Filter::Range => "Range<i64>".to_string(),
                 Filter::Flag => "Vec<bool>".to_string(),
+                // `overdue`, `today`, `week`, `none` (RFC 0106).
+                Filter::Due => "Vec<String>".to_string(),
                 // The parents' keys, as the field holds one.
                 Filter::Keys => format!(
                     "Vec<{}>",
@@ -254,6 +259,10 @@ impl Field {
     /// The filter the list has on this field: none on a reference or a file,
     /// whose values the list doesn't show as such.
     pub(crate) fn filter(&self) -> Option<Filter> {
+        // Due by (RFC 0106): overdue, today, this week, no date.
+        if self.due {
+            return Some(Filter::Due);
+        }
         match (self.kind, self.format) {
             // A parent with its own resource: picked by searching it (RFC 0083).
             (_, Format::Reference)
@@ -373,6 +382,9 @@ pub(crate) struct Field {
     /// `=value` from the field list, as typed.
     pub(crate) default: Option<String>,
     pub(crate) references: Option<Reference>,
+    /// `due` (RFC 0106): a date the record's work is due by, over the
+    /// backend: its badge, the list's `due` filter, *Overdue*.
+    pub(crate) due: bool,
 }
 
 impl Field {
@@ -389,6 +401,7 @@ impl Field {
             index: false,
             default: None,
             references: None,
+            due: false,
         }
     }
 }
@@ -1291,7 +1304,8 @@ fn render_commands(m: &ModelInfo, n: &Names, abilities: bool) -> String {
                         Filter::Text => "filter_text",
                         Filter::Dates => "filter_dates",
                         Filter::Range => "filter_range",
-                        Filter::Flag | Filter::Keys => "filter_options",
+                        // A due field is over the backend only (RFC 0106).
+                        Filter::Flag | Filter::Keys | Filter::Due => "filter_options",
                     };
                     format!("        .{how}(\"{}\", filters.{})", f.column, f.name)
                 })
@@ -2711,6 +2725,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 .into(),
         );
     }
+    if model.editable.iter().any(|f| f.due) && opts.backend.is_none() {
+        return Err(
+            "a `due` field is a deadline on the Laravel backend (RFC 0106): use it with `--backend /api/<plural>`"
+                .into(),
+        );
+    }
     if model.editable.iter().any(Field::is_team) && opts.backend.is_none() {
         return Err(
             "a `team` field is a team on the Laravel backend (RFC 0102): use it with `--backend /api/<plural>`"
@@ -2975,6 +2995,20 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 ty = model.name,
                 cols = teams.join(", "),
                 list = teams.iter().map(|c| format!("'{c}'")).collect::<Vec<_>>().join(", "),
+            );
+        }
+        if let Some(due) = model.editable.iter().find(|f| f.due) {
+            // A deadline, told to the person assigned (RFC 0106).
+            println!(
+                "\nA due date on each {human} (RFC 0106): a nullable date column {col}, and on the {ty} model:\n\n  \
+                 use ElyraAssignments;\n  \
+                 protected $dueField = '{col}';\n\n\
+                 With a person field, `ElyraBackend::due(['{route}' => {ty}::class])` in a service provider's\n\
+                 `boot` (then `php artisan migrate`; it schedules `elyra:due` every minute) tells them the\n\
+                 morning before and once when it's overdue.",
+                human = n.human,
+                ty = model.name,
+                col = due.column,
             );
         }
         if model.reminders {
@@ -3509,6 +3543,7 @@ pub struct Customer {
                     label: "name".into(),
                 }),
             }),
+            due: false,
         });
         let src = render_commands(&m, &names("Customer"), true);
         for needle in [
@@ -3673,6 +3708,93 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_due_date_over_laravel() {
+        // RFC 0106: `due_on:due`, a date read as a deadline: its badge, the
+        // server's `due` filter, *Overdue*; refused without --backend.
+        let mut m = customer();
+        m.editable.insert(
+            1,
+            Field {
+                name: "due_on".into(),
+                column: "due_on".into(),
+                kind: Kind::Text,
+                nullable: true,
+                ty: "Option<String>".into(),
+                format: Format::Date,
+                unique: false,
+                index: false,
+                default: None,
+                references: None,
+                due: true,
+            },
+        );
+        assert_eq!(m.editable[1].filter(), Some(Filter::Due));
+        let hint = elyra_list_hint(&m);
+        assert!(hint.contains("'due_on' => 'due'"), "{hint}");
+        let parts = filters_parts(&m, "Customer", "elyra::filter").unwrap();
+        assert!(
+            parts.strukt.contains("pub due_on: Option<Vec<String>>,"),
+            "{}",
+            parts.strukt
+        );
+        let n = names("Customer");
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
+        let index = file("Index.svelte");
+        for part in [
+            "DueBadge, Empty, Table } from \"@elyra/ui\"",
+            "{#if col.key === \"name\"}",
+            "<DueBadge due={row.due_on} />",
+            "filter: { options: [[\"overdue\", \"Overdue\"], [\"today\", \"Due today\"], [\"week\", \"Due this week\"], [\"none\", \"No due date\"]] }",
+            "else filters.due_on = [\"overdue\"];",
+            "onclick={toggleOverdue}>Overdue</Button>",
+        ] {
+            assert!(index.contains(part), "{part}: {index}");
+        }
+        let show = file("Show.svelte");
+        assert!(show.contains("<DueBadge due={record.due_on} />"), "{show}");
+        assert!(show.contains("DueBadge, "), "{show}");
+        // Locally, no due date: the deadline is the server's.
+        let (files, _) = crate::resource_views::render(&m, &n, "../../bindings", false, None);
+        let index = files
+            .iter()
+            .find(|(f, _)| f == "Index.svelte")
+            .unwrap()
+            .1
+            .clone();
+        assert!(!index.contains("toggleOverdue"), "{index}");
+        // Past the first five columns, the due date is the last one.
+        let mut wide = m;
+        let due = wide.editable.remove(1);
+        for i in 0..6 {
+            wide.editable.push(Field {
+                name: format!("extra{i}"),
+                column: format!("extra{i}"),
+                kind: Kind::Text,
+                nullable: true,
+                ty: "Option<String>".into(),
+                format: Format::Plain,
+                unique: false,
+                index: false,
+                default: None,
+                references: None,
+                due: false,
+            });
+        }
+        wide.editable.push(due);
+        let (wide, _) = crate::resource_views::render(
+            &wide,
+            &n,
+            "../../bindings",
+            false,
+            Some("/api/customers"),
+        );
+        let wide = &wide.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
+        assert!(wide.contains("<DueBadge due={row.due_on} />"), "{wide}");
+    }
+
+    #[test]
     fn a_team_on_a_record_over_laravel() {
         // RFC 0102: `queue_id:team`, picked from the teams, shown by name,
         // filtered, and taken by one of it; refused without --backend.
@@ -3687,6 +3809,7 @@ pub struct Customer {
             index: false,
             default: None,
             references: None,
+            due: false,
         };
         let mut m = customer();
         m.editable.insert(1, field("queue_id", Format::Team));
@@ -3766,6 +3889,7 @@ pub struct Customer {
                 index: false,
                 default: None,
                 references: None,
+                due: false,
             },
         );
         let n = names("Customer");

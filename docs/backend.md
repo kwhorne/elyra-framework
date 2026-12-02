@@ -759,6 +759,46 @@ Gate::define('elyra.away-for', fn (User $user, User $person) => $user->is_admin)
 `rata make:away --backend /api/elyra/away` writes the commands, the page
 and the banner, and prints this ([Resources](resources.md#away)).
 
+## Due by
+
+A date a record's work is due by, and the person assigned told before
+it's late ([RFC 0106](proposals/0106-due-by.md)):
+
+```php
+class CaseFile extends Model
+{
+    use ElyraAssignments;
+    protected $assignees = ['handler_id'];
+    protected $dueField = 'due_on';            // a day, due by its end
+    // protected $casts = ['due_at' => 'datetime']; with `$dueField = 'due_at'`: a moment
+}
+
+// A service provider's boot: its table, and `elyra:due` every minute.
+ElyraBackend::due(['cases' => CaseFile::class]);
+
+// The controller's list: the `due` filter.
+CaseFile::query()->elyraList($request, ['filters' => ['due_on' => 'due', /* ... */]]);
+```
+
+- **A day or a moment:** a date column is due by the end of that day in
+  the app's timezone (`config('app.timezone')`); a column the model casts
+  to `datetime` at that moment. No working days: the date is read as
+  given.
+- **The list's `due` filter:** `overdue`, `today`, `week` (within seven
+  days) and `none`, any of them, by the server's clock. `overdue()` and
+  `dueBefore($at)` are scopes for the app's own queries.
+- **The inbox:** an assigned or team item has `due` (Unix seconds) and
+  `overdue`; *Assigned to me* and *For my teams* put what's due first,
+  soonest first, then the rest newest first. The answer has `overdue`
+  (how many of the user's own) and `now`; not in `counts`, which the
+  navigation adds up.
+- **Told:** `elyra:due` tells the person assigned *Case 2041 is due
+  tomorrow* (or *today*) on the morning before (`elyra.due.morning`,
+  08:00 by default) and *Case 2041 is overdue* once when it passes; a
+  moved date or another person is told again. Not the team, not a record
+  the model's `scopeInbox` leaves out, not a record nobody has. The
+  notice's `action` is `due`.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept
