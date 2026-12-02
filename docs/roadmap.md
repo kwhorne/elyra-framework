@@ -576,6 +576,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   app's own actions by the notice's kind ([RFC 0103](proposals/0103-act-from-the-notification.md), done in v0.70.0).
   Next: *Done* and *Snooze* in a reminder's notice, locally and over
   Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), done in v0.70.0).
+  Next: away, and someone in my place, a stand-in deciding approvals for
+  the person away, kept on the row ([RFC 0105](proposals/0105-away.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
