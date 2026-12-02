@@ -3,6 +3,7 @@
 namespace Elyra\Backend;
 
 use Elyra\Backend\Approvals\Approvals;
+use Elyra\Backend\Console\AwayCommand;
 use Elyra\Backend\Console\ContractCommand;
 use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
@@ -12,6 +13,7 @@ use Elyra\Backend\Http\Controllers\AbilitiesController;
 use Elyra\Backend\Http\Controllers\ActivityController;
 use Elyra\Backend\Http\Controllers\ApprovalsController;
 use Elyra\Backend\Http\Controllers\AssistantController;
+use Elyra\Backend\Http\Controllers\AwayController;
 use Elyra\Backend\Http\Controllers\BroadcastingController;
 use Elyra\Backend\Http\Controllers\CommentsController;
 use Elyra\Backend\Http\Controllers\HistoryController;
@@ -65,6 +67,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../database/migrations/approvals' => database_path('migrations')], 'elyra-approvals');
         $this->publishes([__DIR__.'/../database/migrations/reminders' => database_path('migrations')], 'elyra-reminders');
         $this->publishes([__DIR__.'/../database/migrations/watchers' => database_path('migrations')], 'elyra-watchers');
+        $this->publishes([__DIR__.'/../database/migrations/away' => database_path('migrations')], 'elyra-away');
 
         $this->app->make(Router::class)->aliasMiddleware('elyra.idempotent', Idempotent::class);
 
@@ -109,7 +112,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class]);
+            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class, AwayCommand::class]);
             // `php artisan about`: which Elyra release this is (RFC 0057).
             AboutCommand::add('Elyra', fn () => ['Version' => ElyraBackend::VERSION]);
         }
@@ -231,6 +234,29 @@ class ElyraBackendServiceProvider extends ServiceProvider
             foreach ($models as $resource => $model) {
                 Route::post('/'.trim($resource, '/').'/{id}/take', fn (Request $request, string $id) => TeamsController::take($request, $model, $id));
             }
+        });
+
+        /*
+         * Away (RFC 0105): `GET /elyra/away` (`{ away, standing_in_for }`),
+         * `PUT` (`{ stand_in, starts_at, ends_at, note }`) and `DELETE` to be
+         * back; and someone else's, `PUT` and `DELETE /elyra/away/{user}`,
+         * when the `elyra.away-for` gate allows it (denied unless the app
+         * defines it). Inside `auth:sanctum`, with `ElyraBackend::away()`:
+         *
+         *     Route::elyraAway();
+         */
+        Route::macro('elyraAway', function () {
+            if (! Gate::has('elyra.away-for')) {
+                Gate::define('elyra.away-for', fn ($user, $person = null) => false);
+            }
+            if (! Gate::has('elyra.people')) {
+                Gate::define('elyra.people', fn ($user, $person = null) => true);
+            }
+            Route::get('/elyra/away', fn (Request $request) => AwayController::show($request));
+            Route::put('/elyra/away', fn (Request $request) => AwayController::update($request));
+            Route::delete('/elyra/away', fn (Request $request) => AwayController::destroy($request));
+            Route::put('/elyra/away/{user}', fn (Request $request, string $user) => AwayController::updateFor($request, $user));
+            Route::delete('/elyra/away/{user}', fn (Request $request, string $user) => AwayController::destroyFor($request, $user));
         });
 
         /*

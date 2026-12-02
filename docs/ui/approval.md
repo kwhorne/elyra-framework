@@ -93,6 +93,14 @@ and *Step 2 of 2*; the badge says *Waiting for Linus (2/2)*. Its form
 asks several in order: pick one, *Then…*, pick the next; `onask(person,
 note, then)` gets the first and the rest.
 
+## Away
+
+When the person asked is away
+([RFC 0105](../proposals/0105-away.md), [Away](away.md)), the state says
+until when and who decides: *Waiting for Linus (away until 14 Dec 2026;
+Bob decides)*. The stand-in may approve or decline it in their place; it
+then reads *Approved by Bob for Linus* (`decided_by`, `decided_for`).
+
 ## Many at once
 
 With rows selected in a list, `<ApproveMany>` in the table's `bulk`

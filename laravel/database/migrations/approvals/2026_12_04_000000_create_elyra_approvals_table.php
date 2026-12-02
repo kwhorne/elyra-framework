@@ -40,6 +40,9 @@ return new class extends Migration
             // Who decided it: the person asked, or one of the team asked (RFC 0102).
             $table->string('decided_by', 100)->nullable();
             $table->string('decided_by_name')->nullable();
+            // For whom: the person away, when their stand-in decided it (RFC 0105).
+            $table->string('decided_for', 100)->nullable();
+            $table->string('decided_for_name')->nullable();
             $table->index(['model', 'record']);
             $table->index(['asked_of', 'state']);
         });

@@ -7,7 +7,10 @@
   the same. `people(search)` gives the picker its people. In steps
   (RFC 0101) it shows the ones approved before and *Step 2 of 2*; its
   form asks several in order (*Then…*): `onask(person, note, then)`, the
-  first and the rest.
+  first and the rest. Away (RFC 0105): a person asked who's away says
+  until when and who decides (*Waiting for Linus (away until 14 Dec;
+  Bob decides)*), and a step their stand-in decided, *Approved by Bob for
+  Linus*.
 -->
 <script>
   import { useAppLocale, useWords } from "./internal/words.js";
@@ -84,6 +87,10 @@
   const approval = $derived(state?.approval?.state === "withdrawn" ? null : (state?.approval ?? null));
   const can = $derived(state?.can ?? {});
   const when = (s) => new Date(s * 1000).toLocaleString(appLocale(), { dateStyle: "medium", timeStyle: "short" });
+  // `until` is when they're back: the day before it is the last away.
+  const lastDay = (s) => new Date((s - 1) * 1000).toLocaleDateString(appLocale(), { dateStyle: "medium" });
+  const away = $derived(approval?.state === "waiting" ? (approval.asked_of.away ?? null) : null);
+  const decider = (a) => (a.decided_for ? a.decided_by?.name : a.asked_of.name);
   /** The picker's person, kept, and the picker cleared for the next. */
   function then() {
     if (!person || chosen.some((p) => p.id === String(person))) return;
@@ -98,9 +105,9 @@
 <section class="elyra-approval {className}" aria-label={words.approval} {...rest}>
   <p class="state" class:approved={approval?.state === "approved"} class:declined={approval?.state === "declined"}>
     {#if !approval}{words.notAsked}
-    {:else if approval.state === "waiting"}{words.waitingFor(approval.asked_of.name)}
-    {:else if approval.state === "approved"}{words.approvedBy(approval.asked_of.name)}
-    {:else if approval.state === "declined"}{words.declinedBy(approval.asked_of.name)}{/if}
+    {:else if approval.state === "waiting"}{words.waitingFor(approval.asked_of.name)}{#if away}{" "}<span class="away">({away.until ? words.awayDecides(lastDay(away.until), away.stand_in.name) : words.awayDecidesUntilBack(away.stand_in.name)})</span>{/if}
+    {:else if approval.state === "approved"}{approval.decided_for ? words.approvedFor(decider(approval), approval.decided_for.name) : words.approvedBy(approval.asked_of.name)}
+    {:else if approval.state === "declined"}{approval.decided_for ? words.declinedFor(decider(approval), approval.decided_for.name) : words.declinedBy(approval.asked_of.name)}{/if}
     {#if approval}<time datetime={new Date((approval.decided_at ?? approval.at) * 1000).toISOString()}>{when(approval.decided_at ?? approval.at)}</time>{/if}
   </p>
   {#if approval?.steps > 1}
@@ -158,6 +165,7 @@
   .elyra-approval .state.declined { color: var(--elyra-danger); }
   .elyra-approval time, .elyra-approval .by { color: var(--elyra-muted); font-size: 0.9em; font-weight: normal; }
   .elyra-approval .reason, .elyra-approval .note { overflow-wrap: anywhere; }
+  .elyra-approval .state .away { color: var(--elyra-muted); font-weight: normal; }
   .elyra-approval .form { display: grid; gap: 6px; }
   .elyra-approval .form label { display: grid; gap: 4px; color: var(--elyra-muted); font-size: 0.9em; }
   .elyra-approval textarea { font: inherit; padding: 4px 8px; border: 1px solid var(--elyra-border); border-radius: 6px; background: var(--elyra-bg); color: var(--elyra-text); resize: vertical; }

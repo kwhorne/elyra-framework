@@ -9,6 +9,27 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+**Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
+migrate` once: the approvals table gains `decided_for`.
+
+### Added
+
+- **Away, and someone in my place** (`@elyra/ui`, `rata make:away`, the
+  Laravel package, RFC 0105). `ElyraBackend::away()` and
+  `Route::elyraAway()`: a user is away from and until (or until they're
+  back), with a stand-in who decides their approvals meanwhile, in their
+  place: the approval stays asked of them, the row keeps who decided and
+  for whom (`decided_for`), and the history and the asker say so. The
+  stand-in has them in the inbox (*for Linus*), in *Waiting for me* and
+  in approving many; is told once when the period starts, with what
+  already waits, and of each approval asked meanwhile. Someone else's
+  period through the `elyra.away-for` gate. An approval's state and the
+  people picker say who's away. `<Away>` (and its `banner`), `<Person>`'s
+  `away`, `<Approval>`'s *Waiting for Linus (away; Bob decides)* and
+  *Approved by Bob for Linus*; `rata make:away --backend /api/elyra/away`
+  writes the commands, an `#/away` page and the banner. Tested against a
+  real Laravel app in CI.
+
 ## [0.70.0] — 2026-12-02
 
 **Work shared out.** An approval goes through steps, one after another,

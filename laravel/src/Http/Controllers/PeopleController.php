@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Http\Controllers;
 
+use Elyra\Backend\Away\Away;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -32,11 +33,16 @@ class PeopleController
                 ->limit(100);
         }
 
-        return $query->get()
+        $people = $query->get()
             ->filter(fn ($person) => Gate::allows('elyra.people', $person))
             ->take($request->has('ids') ? 200 : 20)
             ->map(fn ($u) => ['id' => (string) $u->getAuthIdentifier(), 'name' => (string) ($u->name ?? $u->email)])
-            ->values()
-            ->all();
+            ->values();
+        // Who's away now (RFC 0105), so whoever picks sees it before choosing.
+        $away = Away::ofMany($people->pluck('id')->all());
+
+        return $people->map(fn ($p) => isset($away[$p['id']])
+            ? $p + ['away' => ['until' => $away[$p['id']]['until'], 'stand_in' => $away[$p['id']]['stand_in']]]
+            : $p)->all();
     }
 }

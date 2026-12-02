@@ -2,6 +2,7 @@
 
 namespace Elyra\Backend\Approvals;
 
+use Elyra\Backend\Away\Away;
 use Elyra\Backend\History\History;
 use Elyra\Backend\Notifications\ApprovalAsked;
 use Elyra\Backend\Notifications\ApprovalDecided;
@@ -57,6 +58,11 @@ final class Approvals
                     'at' => (int) $r->decided_at,
                 ])->all()
             : [];
+        // The person asked is away (RFC 0105): until when, and who decides in their place.
+        $of = $approval['asked_of']['id'];
+        if ($approval['state'] === 'waiting' && ! str_starts_with($of, 'team:') && ($away = Away::of($of))) {
+            $approval['asked_of']['away'] = ['until' => $away['until'], 'stand_in' => $away['stand_in']];
+        }
 
         return $approval;
     }
@@ -250,6 +256,7 @@ final class Approvals
             default => null,
         };
         $reason = self::reasonFor($approve, $reason);
+        $for = self::decidedFor($current, $me);
         $next = self::apply($model, $current, $approve, $reason, $user);
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         $asker = $users::find($current['asked_by']['id']);
@@ -257,14 +264,14 @@ final class Approvals
             // A step of several (RFC 0101): approved, and whom it waits for now.
             self::send($asker, $model, new ApprovalDecided(
                 __(':name approved :one :title, now waiting for :next', [
-                    'name' => self::nameOf($user), 'one' => self::word($model), 'title' => self::titleOf($model), 'next' => $next['name'],
+                    'name' => self::byName($user, $for), 'one' => self::word($model), 'title' => self::titleOf($model), 'next' => $next['name'],
                 ]),
                 '',
                 self::urlOf($model),
                 ['model' => self::resourceOf($model), 'record' => (string) $model->getKey(), 'state' => 'waiting'],
             ));
         } elseif ($asker) {
-            self::tellDecided($asker, $user, [$model], $approve, $reason);
+            self::tellDecided($asker, $user, [$model], $approve, $reason, $for);
         }
 
         return self::current($model);
@@ -294,6 +301,7 @@ final class Approvals
         $decided = [];
         $skipped = [];
         $byAsker = [];
+        $forAsker = [];
         foreach ($ids as $id) {
             $record = $records[$id] ?? null;
             $why = match (true) {
@@ -313,11 +321,12 @@ final class Approvals
             DB::transaction(fn () => self::apply($record, $current, $approve, $reason, $user));
             $decided[] = $id;
             $byAsker[$current['asked_by']['id']][] = $record;
+            $forAsker[$current['asked_by']['id']][] = self::decidedFor($current, $me);
         }
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         foreach ($byAsker as $askerId => $theirs) {
             if ($asker = $users::find($askerId)) {
-                self::tellDecided($asker, $user, $theirs, $approve, $reason);
+                self::tellDecided($asker, $user, $theirs, $approve, $reason, count($theirs) === 1 ? $forAsker[$askerId][0] : null);
             }
         }
 
@@ -326,13 +335,14 @@ final class Approvals
 
     /**
      * Why `$me` (`$user`) can't decide the approval `$current` now, or null:
-     * it's asked of them, or of a team they're in (RFC 0102), and they
-     * didn't ask for it.
+     * it's asked of them, of a team they're in (RFC 0102), or of someone
+     * away they stand in for (RFC 0105), and they didn't ask for it.
      */
     private static function whyNot(?array $current, string $me, $user = null): ?string
     {
         $of = $current['asked_of']['id'] ?? '';
-        $asked = $of === $me || (str_starts_with($of, 'team:') && Teams::isMember($user, substr($of, 5)));
+        $asked = $of === $me
+            || (str_starts_with($of, 'team:') ? Teams::isMember($user, substr($of, 5)) : ($of !== '' && Away::standsInFor($me, $of)));
 
         return match (true) {
             ($current['state'] ?? null) !== 'waiting' => 'not-waiting',
@@ -342,13 +352,43 @@ final class Approvals
         };
     }
 
-    /** What an approval asked of `$userId` has as `asked_of`: them, or a team of theirs (`team:3`). */
+    /**
+     * What an approval asked of `$userId` has as `asked_of`: them, a team
+     * of theirs (`team:3`), or someone away they stand in for (RFC 0105).
+     */
     public static function askedOfKeys(string $userId): array
     {
         $users = config('auth.providers.users.model', 'App\\Models\\User');
         $user = $users::find($userId);
 
-        return [$userId, ...array_map(fn ($id) => 'team:'.$id, Teams::idsOf($user))];
+        return [
+            $userId,
+            ...array_map(fn ($id) => 'team:'.$id, Teams::idsOf($user)),
+            ...array_column(Away::standingInFor($userId), 'id'),
+        ];
+    }
+
+    /** How many approvals wait for `$userId` themselves, across the models (RFC 0105). */
+    public static function countWaitingFor(string $userId): int
+    {
+        $latest = DB::table(self::TABLE)->groupBy('model', 'record')->selectRaw('MAX(id)');
+
+        return DB::table(self::TABLE)->whereIn('id', $latest)->where('state', 'waiting')
+            ->where('asked_of', $userId)->where('asked_by', '!=', $userId)->count();
+    }
+
+    /** `{ id, name }` of the person away `$me` decides `$current` for (RFC 0105), or null. */
+    private static function decidedFor(array $current, string $me): ?array
+    {
+        $of = $current['asked_of'];
+
+        return $of['id'] === $me || str_starts_with($of['id'], 'team:') ? null : ['id' => $of['id'], 'name' => $of['name']];
+    }
+
+    /** "Bob", or "Bob (for Linus)" when Bob stood in (RFC 0105). */
+    private static function byName($user, ?array $for): string
+    {
+        return $for === null ? self::nameOf($user) : __(':name (for :for)', ['name' => self::nameOf($user), 'for' => $for['name']]);
     }
 
     /** A decline's reason, required; none for an approval. */
@@ -376,9 +416,18 @@ final class Approvals
             // Who did: the person asked, or one of the team asked (RFC 0102).
             'decided_by' => (string) $user->getAuthIdentifier(),
             'decided_by_name' => self::nameOf($user),
-        ]);
+        ] + (($for = self::decidedFor($current, (string) $user->getAuthIdentifier()))
+            // For whom (RFC 0105): the person away the stand-in decided for.
+            ? ['decided_for' => $for['id'], 'decided_for_name' => $for['name']]
+            : []));
         $steps = $current['steps'] > 1 ? ['step' => [null, $current['step'].'/'.$current['steps']]] : [];
-        History::note($model, $approve ? 'approved' : 'declined', ($approve ? [] : ['reason' => [null, $reason]]) + $steps, []);
+        $forLine = $for ? ['for' => [null, $for['id']]] : [];
+        History::note(
+            $model,
+            $approve ? 'approved' : 'declined',
+            ($approve ? [] : ['reason' => [null, $reason]]) + $steps + $forLine,
+            $for ? [$for['id'] => $for['name']] : [],
+        );
         if (! $approve || $current['step'] >= $current['steps']) {
             return null;
         }
@@ -395,13 +444,16 @@ final class Approvals
         return $next;
     }
 
-    /** Tell `$asker` that `$user` decided `$records`: the one by its title, many by how many. */
-    private static function tellDecided($asker, $user, array $records, bool $approve, string $reason): void
+    /**
+     * Tell `$asker` that `$user` decided `$records`: the one by its title,
+     * many by how many; `$for` the person away they decided the one for.
+     */
+    private static function tellDecided($asker, $user, array $records, bool $approve, string $reason, ?array $for = null): void
     {
         $first = $records[0];
         $state = $approve ? 'approved' : 'declined';
         if (count($records) === 1) {
-            $words = ['name' => self::nameOf($user), 'one' => self::word($first), 'title' => self::titleOf($first)];
+            $words = ['name' => self::byName($user, $for), 'one' => self::word($first), 'title' => self::titleOf($first)];
             self::send($asker, $first, new ApprovalDecided(
                 $approve ? __(':name approved :one :title', $words) : __(':name declined :one :title', $words),
                 $reason,
@@ -478,6 +530,17 @@ final class Approvals
         if (class_exists(\Elyra\Backend\Watchers\Watchers::class) && \Elyra\Backend\Watchers\Watchers::watches($model)) {
             \Elyra\Backend\Watchers\Watchers::watch($model, (string) $person->getAuthIdentifier());
         }
+        // Away (RFC 0105): the stand-in is told too, for them.
+        $id = (string) $person->getAuthIdentifier();
+        $users = config('auth.providers.users.model', 'App\\Models\\User');
+        if (($away = Away::of($id)) && ($standIn = $users::find($away['stand_in']['id'])) && Gate::forUser($standIn)->allows('view', $model)) {
+            self::send($standIn, $model, new ApprovalAsked(
+                __('For :name, who is away: :title', ['name' => self::nameOf($person), 'title' => $title]),
+                $body,
+                self::urlOf($model),
+                ['model' => self::resourceOf($model), 'record' => (string) $model->getKey(), 'state' => 'waiting', 'for' => $id],
+            ));
+        }
     }
 
     private static function send($user, Model $model, $notice): void
@@ -534,6 +597,10 @@ final class Approvals
             // Who decided it (RFC 0102): the person asked, or one of the team.
             'decided_by' => isset($row->decided_by) && $row->decided_by !== null
                 ? ['id' => (string) $row->decided_by, 'name' => (string) $row->decided_by_name]
+                : null,
+            // For whom (RFC 0105): the person away, when their stand-in decided it.
+            'decided_for' => isset($row->decided_for) && $row->decided_for !== null
+                ? ['id' => (string) $row->decided_for, 'name' => (string) $row->decided_for_name]
                 : null,
             // In steps (RFC 0101); a row from before them is a request of one.
             'chain' => (int) ($row->chain ?? $row->id),

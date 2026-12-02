@@ -153,7 +153,10 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   the next person in an `ApprovalDecided` listener. A record given to a
   team (`queue_id:team`, RFC 0102) is `$teamFields` and
   `Route::elyraTeams([...])`; one of it takes it (`POST .../take`); don't
-  write a "claim" endpoint of your own.
+  write a "claim" endpoint of your own. Someone away (RFC 0105) is
+  `ElyraBackend::away()` and `Route::elyraAway()` (`rata make:away`); their
+  stand-in decides in their place; don't re-ask approvals of someone else
+  while they're away.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

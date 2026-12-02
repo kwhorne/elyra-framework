@@ -711,6 +711,54 @@ Route::elyraTeams(['cases' => CaseFile::class]);
   of the team. Upgrading from 0.69: `php artisan migrate` adds the
   column.
 
+## Away
+
+A user away, and who decides their approvals meanwhile
+([RFC 0105](proposals/0105-away.md)):
+
+```php
+// A service provider's boot: its migration, and `elyra:away` every minute.
+ElyraBackend::away();
+
+// routes/api.php, inside auth:sanctum
+Route::elyraAway();
+Route::elyraPeople(); // the stand-in's picker
+
+// Someone else's period, for a lead: denied unless the app defines it.
+Gate::define('elyra.away-for', fn (User $user, User $person) => $user->is_admin);
+```
+
+| Route | Does |
+|---|---|
+| `GET /elyra/away` | `{ away, standing_in_for }`: the user's period (now or to come) and the people they decide for now |
+| `PUT /elyra/away` | `{ stand_in, starts_at, ends_at, note }`: the period, replacing the one before; without `starts_at` it starts now, without `ends_at` until they're back |
+| `DELETE /elyra/away` | back |
+| `PUT`, `DELETE /elyra/away/{user}` | someone else's, when the `elyra.away-for` gate allows it |
+
+- **In their place, not instead:** an approval asked of someone away
+  stays asked of them (*Waiting for Linus*, the chain's step as it
+  was); their stand-in may approve or decline it by the same rules, not
+  what the stand-in asked for. The row keeps who did (`decided_by`) and
+  for whom (`decided_for`); the history's line has `for`; the asker is
+  told *Bob (for Linus) approved invoice 2041*. The person away may still
+  decide it; whoever is first decides.
+- **Where it shows:** `Approvals::askedOfKeys()` holds the people the
+  user stands in for now, so the inbox (each item `for`), *Waiting for
+  me* and approving many follow. The approval's state answers `asked_of`'s
+  `away` (`{ until, stand_in }`), and `/elyra/people` each person's.
+- **Told:** the stand-in once when the period starts, with how many
+  already wait (`elyra:away`, or at once when it starts now), and of each
+  approval asked of the person while away. Nothing when it ends: what's
+  left is theirs again.
+- **Approvals only:** assigned work isn't handed on; one stand-in a
+  period; a stand-in's own stand-in isn't followed, and two people can't
+  stand in for each other at the same time.
+- **Upgrading from 0.70:** `php artisan migrate` adds `decided_for` to
+  the approvals table.
+
+`rata make:away --backend /api/elyra/away` writes the commands, the page
+and the banner, and prints this ([Resources](resources.md#away)).
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

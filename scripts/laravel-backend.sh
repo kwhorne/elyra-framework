@@ -136,6 +136,8 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraPeople();
     // RFC 0102: the teams, and a customer taken from its queue.
     Route::elyraTeams(['customers' => \App\Models\Customer::class]);
+    // RFC 0105: away, and who decides in the user's place.
+    Route::elyraAway();
     // RFC 0099: the user's inbox, across the customers.
     Route::elyraInbox(['customers' => \App\Models\Customer::class]);
     // RFC 0010: what the signed-in user may do, from the package.
@@ -665,7 +667,7 @@ PY
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n        \\Elyra\\Backend\\ElyraBackend::away();\n        // RFC 0105: who may delete customers sets a colleague away.\n        \\Illuminate\\Support\\Facades\\Gate::define('elyra.away-for', fn ($user, $person) => $user->can('customers.delete'));\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }
