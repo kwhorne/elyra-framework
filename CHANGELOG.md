@@ -9,6 +9,19 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.71.0] — 2026-12-02
+
+**Where the work is.** Someone away names who decides in their place
+(RFC 0105). A record's work has a date it's due by, overdue first in
+the inbox and the person assigned told before it's late (RFC 0106). A
+record has a stage, the ways between them kept on every write (RFC
+0107), and a list with stages is a board, a card dragged from one
+column to the next (RFC 0108). Work that waits too long is told to
+someone else: overdue, an approval still waiting (RFC 0109), or stuck in
+a stage (RFC 0111). And each move is kept, so a card says how long it's
+been there and a list says how long each stage takes (RFC 0110).
+`make:resource`, `make:away` and `--board` write it.
+
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
 migrate` once: the approvals table gains `decided_for`. An app turning on
 `ElyraBackend::due()` runs it too: the `elyra_due_told` and
@@ -5934,7 +5947,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/kwhorne/elyra-framework/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...v0.68.0

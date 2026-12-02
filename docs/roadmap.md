@@ -281,6 +281,14 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **Where the work is (v0.71.0)** —
+  [RFC 0105](proposals/0105-away.md): away, and someone in my place;
+  [RFC 0106](proposals/0106-due-by.md): due by;
+  [RFC 0107](proposals/0107-stages.md): a record's stage;
+  [RFC 0108](proposals/0108-the-board.md): the board;
+  [RFC 0109](proposals/0109-escalation.md): escalation;
+  [RFC 0110](proposals/0110-time-in-stage.md): time in stage;
+  [RFC 0111](proposals/0111-stuck.md): stuck.
 - **Work shared out (v0.70.0)** —
   [RFC 0101](proposals/0101-approval-in-steps.md): an approval in steps;
   [RFC 0102](proposals/0102-teams.md): teams;
@@ -577,22 +585,22 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: *Done* and *Snooze* in a reminder's notice, locally and over
   Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), done in v0.70.0).
   Next: away, and someone in my place, a stand-in deciding approvals for
-  the person away, kept on the row ([RFC 0105](proposals/0105-away.md), done for v0.71.0).
+  the person away, kept on the row ([RFC 0105](proposals/0105-away.md), done in v0.71.0).
   Next: due by, a date on a record's work, overdue first in the inbox,
-  the person assigned told before it's late ([RFC 0106](proposals/0106-due-by.md), done for v0.71.0).
+  the person assigned told before it's late ([RFC 0106](proposals/0106-due-by.md), done in v0.71.0).
   Next: a record's stage, the stages and the ways between them, closed
-  ones out of the inbox, a stage that needs an approval ([RFC 0107](proposals/0107-stages.md), done for v0.71.0).
+  ones out of the inbox, a stage that needs an approval ([RFC 0107](proposals/0107-stages.md), done in v0.71.0).
   Next: the board, a list by its stages, a card dragged from one to the
-  next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), done for v0.71.0).
+  next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), done in v0.71.0).
   Next: escalation, someone else told when work waits too long, an
   overdue record or an approval, and *Escalated to me* in the inbox
-  ([RFC 0109](proposals/0109-escalation.md), done for v0.71.0).
+  ([RFC 0109](proposals/0109-escalation.md), done in v0.71.0).
   Next: time in stage, each move kept, since when on the card and the
   badge, a stale stage marked, the times per stage and the cycle time
-  ([RFC 0110](proposals/0110-time-in-stage.md), done for v0.71.0).
+  ([RFC 0110](proposals/0110-time-in-stage.md), done in v0.71.0).
   Next: stuck, someone told when work sits in a stage too long, a
   stage's `'escalate'`, once per stay, in *Escalated to me*
-  ([RFC 0111](proposals/0111-stuck.md), done for v0.71.0).
+  ([RFC 0111](proposals/0111-stuck.md), done in v0.71.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
