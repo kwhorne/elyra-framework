@@ -281,6 +281,12 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **Work shared out (v0.70.0)** —
+  [RFC 0101](proposals/0101-approval-in-steps.md): an approval in steps;
+  [RFC 0102](proposals/0102-teams.md): teams;
+  [RFC 0103](proposals/0103-act-from-the-notification.md): acting from
+  the notification; [RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md):
+  *Done* and *Snooze* in a reminder's notice.
 - **What waits for me (v0.69.0)** —
   [RFC 0098](proposals/0098-waiting-for-me.md): *Waiting for me*, a list
   by its approvals; [RFC 0099](proposals/0099-for-me.md): one inbox
@@ -563,13 +569,13 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: approving from where you are, in the inbox and many at once from
   the list, by the same rules ([RFC 0100](proposals/0100-approve-from-where-you-are.md), done in v0.69.0).
   Next: an approval in steps, one after another and by the model's rule,
-  a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), done for v0.70.0).
+  a decline ending it and a change starting it again ([RFC 0101](proposals/0101-approval-in-steps.md), done in v0.70.0).
   Next: teams, a record given to a group and taken by one of them, the
-  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), done for v0.70.0).
+  inbox's *For my teams*, a team as an approval step ([RFC 0102](proposals/0102-teams.md), done in v0.70.0).
   Next: acting from the notification, *Approve* in the OS's notice, the
-  app's own actions by the notice's kind ([RFC 0103](proposals/0103-act-from-the-notification.md), done for v0.70.0).
+  app's own actions by the notice's kind ([RFC 0103](proposals/0103-act-from-the-notification.md), done in v0.70.0).
   Next: *Done* and *Snooze* in a reminder's notice, locally and over
-  Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), done for v0.70.0).
+  Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), done in v0.70.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

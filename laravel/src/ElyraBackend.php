@@ -11,7 +11,7 @@ namespace Elyra\Backend;
 final class ElyraBackend
 {
     /** The Elyra release this package is from, bumped with the rest at a release. */
-    public const VERSION = '0.69.0';
+    public const VERSION = '0.70.0';
 
     /**
      * Keep a list's saved views on the server (RFC 0076): its table's
