@@ -164,12 +164,19 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.70.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.71.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.70.0** — **work shared out**: an approval goes through
+**v0.71.0** — **where the work is**: a record has a
+[stage](docs/ui/stage.md) and a list with stages is a
+[board](docs/ui/board.md), a record's work is [due by](docs/ui/due-badge.md)
+a date, work that waits too long is [escalated](docs/backend.md#escalation)
+to someone else (overdue, an approval waiting, or stuck in a stage), each
+move is kept for the [times in stage](docs/ui/stage-times.md), and someone
+[away](docs/ui/away.md) names who decides in their place.
+In 0.70.0, **work shared out**: an approval goes through
 [steps](docs/ui/approval.md#in-steps), one after another, a record is
 given to a [team](docs/ui/team.md) and taken by one of it
 ([backend](docs/backend.md#teams)), and the OS's notice does the work:
@@ -588,7 +595,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1591 Rust tests and 1463
+Every milestone is compiled, clippy-clean and tested — 1604 Rust tests and 1513
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.
