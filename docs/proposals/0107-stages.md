@@ -1,6 +1,6 @@
 # RFC 0107 — A record's stage: where its work is, and the ways it moves on
 
-**Status:** proposed · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0094](0094-watching-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md) and [RFC 0106](0106-due-by.md)
+**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0094](0094-watching-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md) and [RFC 0106](0106-due-by.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -172,6 +172,21 @@ notice *:one :title: :from → :to*.
 7. **A board (columns by stage, dragged between them)?**
    *Recommendation:* not in this RFC; the stages, rules and counts first,
    the board on them next.
+
+## Decisions
+
+Accepted 2026-12-02, with the open questions' recommendations:
+
+1. **Declared in the model,** in code; not a table the admins edit.
+2. **A stage without `next` may go anywhere;** with `next`, only there.
+3. **The rule holds on every write,** the move route and the update
+   alike, through the model's `saving` hook; `Stage::force()` for
+   seeders, imports and migrations.
+4. **A closed stage adds to `scopeInbox`,** doesn't replace it.
+5. **A move doesn't undo an approval:** the stage field is bookkeeping.
+6. **The watchers are told,** and the person assigned when someone else
+   moved it; not the team.
+7. **No board in this RFC;** it's the next one, on the stages.
 
 ## Not in this RFC
 
