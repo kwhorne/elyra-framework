@@ -578,6 +578,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Laravel ([RFC 0104](proposals/0104-done-and-snooze-in-the-notice.md), done in v0.70.0).
   Next: away, and someone in my place, a stand-in deciding approvals for
   the person away, kept on the row ([RFC 0105](proposals/0105-away.md), done for v0.71.0).
+  Next: due by, a date on a record's work, overdue first in the inbox,
+  the person assigned told before it's late ([RFC 0106](proposals/0106-due-by.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,
