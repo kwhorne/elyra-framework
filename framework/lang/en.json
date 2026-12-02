@@ -398,7 +398,13 @@
       "team": "For my teams",
       "nothingForTeams": "Nothing waits for your teams",
       "takeIt": "Take it",
-      "forPerson": "for :name"
+      "forPerson": "for :name",
+      "escalated": "Escalated to me",
+      "nothingEscalated": "Nothing is escalated to you",
+      "hasIt": ":name has it",
+      "teamHasIt": "team :name has it",
+      "nobodyHasIt": "nobody has it",
+      "waitingFor": "waiting for :name"
     },
     "approval": {
       "approval": "Approval",
@@ -475,7 +481,9 @@
       "putBackRows": "{0} Nothing was put back.|{1} Put back on 1 row.|[2,*] Put back on :count rows.",
       "notPutBack": "{1} 1 wasn't put back:|[2,*] :count weren't put back:",
       "skippedSince": ":field wasn't put back: :name changed it since, :when.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "escalatedLate": "Escalated to :names: overdue",
+      "escalatedWaiting": "Escalated to :names: the approval waited"
     },
     "microphone": {
       "button": "Dictate",

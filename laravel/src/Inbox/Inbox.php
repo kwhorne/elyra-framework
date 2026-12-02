@@ -4,6 +4,7 @@ namespace Elyra\Backend\Inbox;
 
 use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Due\Due;
+use Elyra\Backend\Escalations\Escalations;
 use Elyra\Backend\Reminders\Reminders;
 use Elyra\Backend\Stages\Stages;
 use Elyra\Backend\Teams\Teams;
@@ -18,8 +19,9 @@ use Illuminate\Support\Str;
  * records waiting for their approval (`ElyraApprovals`), the ones assigned
  * to them (`ElyraAssignments`, narrowed by a model's `scopeInbox`), the
  * ones given to a team of theirs and taken by nobody (RFC 0102), and
- * their reminders that are due and not done; each record through its
- * `view` policy, newest first.
+ * their reminders that are due and not done, and what waited too long and
+ * was escalated to them (RFC 0109); each record through its `view`
+ * policy, newest first.
  */
 final class Inbox
 {
@@ -27,7 +29,7 @@ final class Inbox
     public const LIMIT = 50;
 
     /** The sections, in their order. */
-    public const SECTIONS = ['waiting', 'assigned', 'team', 'reminders'];
+    public const SECTIONS = ['waiting', 'escalated', 'assigned', 'team', 'reminders'];
 
     /**
      * `{ waiting, assigned, reminders, counts }` for `$user` over `$models`
@@ -36,7 +38,10 @@ final class Inbox
      * Due by (RFC 0106): an assigned or team item of a model with a due
      * field has `due` and `overdue`, and those sections put what's due
      * first, soonest (so overdue) first; `overdue` is how many of the
-     * user's own are, and `now` the server's clock.
+     * user's own are, and `now` the server's clock. An escalated item (RFC
+     * 0109) has `why` (`due` or `approval`), `late` (when it was due or
+     * asked) and `holder` (`{ id, name, team }` who has it or decides it,
+     * or null), the longest late first.
      */
     public static function of($user, array $models): array
     {
@@ -52,6 +57,9 @@ final class Inbox
                 $undated = array_values(array_filter($items, fn ($i) => ! isset($i['due'])));
                 usort($dated, fn ($a, $b) => $a['due'] <=> $b['due']);
                 $items = [...$dated, ...$undated];
+            }
+            if ($section === 'escalated') {
+                usort($items, fn ($a, $b) => [$a['late'], $a['record']] <=> [$b['late'], $b['record']]);
             }
             if ($section === 'assigned') {
                 $overdue = count(array_filter($items, fn ($i) => $i['overdue'] ?? false));
@@ -100,6 +108,15 @@ final class Inbox
                         $for = $of !== $me && ! str_starts_with($of, 'team:') ? ['for' => ['id' => $of, 'name' => (string) $row->asked_of_name]] : [];
                         $sections['waiting'][] = self::item($resource, $record, (int) $row->at) + $for;
                     }
+                }
+            }
+
+            // Escalated to me (RFC 0109): what waited too long, while it's still late.
+            foreach (Escalations::of($me, $class, $now) as $late) {
+                if ($seen($late['record'])) {
+                    $sections['escalated'][] = self::item($resource, $late['record'], $late['at'])
+                        + ['why' => $late['why'], 'late' => $late['late'], 'holder' => $late['holder']]
+                        + ($late['why'] === 'due' ? self::due($late['record'], $now) : []);
                 }
             }
 

@@ -1,6 +1,6 @@
 # RFC 0109 — Escalation: when work waits too long
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md), [RFC 0102](0102-teams.md), [RFC 0105](0105-away.md) and [RFC 0106](0106-due-by.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md), [RFC 0102](0102-teams.md), [RFC 0105](0105-away.md) and [RFC 0106](0106-due-by.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -178,6 +178,44 @@ Accepted 2026-12-02, with the open questions' recommendations:
 5. **Approvals escalate only with `elyra.approvals.escalate_after` set.**
 6. **No nudge to the approver first;** the escalation is the nudge.
 7. **No working days;** `$escalateAfter` is read as given.
+
+## As built
+
+As designed, with these differences:
+
+- **Over `due()`'s models:** `elyra:due` escalates the records of the
+  models `ElyraBackend::due([...])` names, the approvals too; a model
+  with approvals and no due date is named there for its approvals to
+  escalate. `$escalateAfter` is `'1 day'`, `'4 hours'` or seconds; a
+  method `escalateAfter(int $due): int` returns the moment instead (for
+  working days).
+- **Who isn't told:** the person who has it (the first person field),
+  and, for an approval, who decides it (the person, or a team's people).
+  Someone away is replaced by their stand-in before that, so a stand-in
+  who has it isn't told either.
+- **The notice's buttons:** the notice is `action: "escalated"` with
+  `why`, `model` and `record`, so an app's `NotificationActions` (RFC
+  0103) put *Assign to me* on it; the framework doesn't, as RFC 0103
+  keeps a notice's buttons the app's.
+- **The inbox's section** is `escalated`, after `waiting`, each item
+  with `why`, `late`, `holder` and, for a due one, `due` and `overdue`;
+  `<Inbox>` shows it only when it has items (it's the exception), and
+  `inboxCount` reads again on an `escalated` notice.
+- **The history's line** is `action: "escalated"`, `changes: { why, to }`
+  (the ids, named in `names`); `<History>` says *Escalated to Ada, Lena:
+  overdue* (or *: the approval waited*).
+- **`elyra:due --now=<unix>`** runs it as at that moment, for a test or a
+  replay.
+- **rata** prints `$escalateAfter` and `escalateTo()` beside the due
+  hint; `make:inbox` needs nothing new.
+- **Tested** against the test app the Laravel CI job builds:
+  `framework/tests/laravel_escalation.rs` is a step of its own (Ada told
+  once of a customer two days late that Bob has, and of one nobody has;
+  not Bob, nor one late since midnight; *Escalated to me* longest late
+  first with who has it; the history's line; out of the inbox when the
+  date moves; Cy told of an approval waiting four days, out when it's
+  approved); the components' tests (`<Inbox>`'s section and holders,
+  `<History>`'s line) and `inboxCount`'s.
 
 ## Not in this RFC
 

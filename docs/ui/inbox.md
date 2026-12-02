@@ -55,6 +55,11 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
   [badge](due-badge.md), by the server's `now`; *Assigned to me* and *For
   my teams* put what's due first, soonest (so overdue) first, and the
   answer's `overdue` says how many of the user's own are late.
+- **Escalated to me** (RFC 0109): what waited too long and was
+  escalated to the user, an overdue record or an approval still waiting,
+  each with who has it (*Grace has it*, *nobody has it*, *waiting for
+  Omar*), the longest late first; shown only when there is some
+  ([Escalation](../backend.md#escalation)).
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.
 - **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next
@@ -63,7 +68,8 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
   after any of them the inbox reads again and calls `onchange`.
 - **The count in the navigation** is `inboxCount(read)` from
   `@elyra/runtime`: the sections' sum, read again when a notice that
-  changes it arrives (asked to approve, assigned, a reminder due), not
+  changes it arrives (asked to approve, assigned, a reminder due,
+  escalated), not
   polled. Pass its `refresh` as `onchange`.
 
 ```svelte

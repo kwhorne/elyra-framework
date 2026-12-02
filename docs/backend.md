@@ -799,6 +799,59 @@ CaseFile::query()->elyraList($request, ['filters' => ['due_on' => 'due', /* ... 
   the model's `scopeInbox` leaves out, not a record nobody has. The
   notice's `action` is `due`.
 
+## Escalation
+
+Someone else told when work waits too long: an overdue record, or an
+approval still waiting ([RFC 0109](proposals/0109-escalation.md)).
+
+```php
+class CaseFile extends Model
+{
+    use ElyraAssignments;
+    protected $dueField = 'due_on';
+    protected $escalateAfter = '1 day';   // past due: '4 hours', '2 days', or seconds
+
+    /** Who is told: a user, users, a team (its people), or null for nobody. */
+    public function escalateTo(string $why): mixed   // `due` or `approval`
+    {
+        return $this->team?->lead;
+    }
+}
+
+// The same `ElyraBackend::due([...])`: `elyra:due` escalates too.
+ElyraBackend::due(['cases' => CaseFile::class]);
+```
+
+```dotenv
+# An approval waiting this long is escalated; unset, never.
+ELYRA_APPROVALS_ESCALATE_AFTER="3 days"
+```
+
+- **When:** a record of `due()`'s models, past its due moment by
+  `$escalateAfter` (a day unless it says; `escalateAfter(int $due): int`,
+  a method returning the moment, for working days), still open (the
+  model's `scopeInbox`, not a closed stage), assigned or not. An approval
+  that has waited `elyra.approvals.escalate_after`, for a model with
+  `escalateTo()`.
+- **Told once** per due date or approval request, kept in
+  `elyra_escalations`: *Case 2041 is 2 days overdue: Grace has it*
+  (*nobody has it*, *team Support has it*), *Invoice 88 has waited 6 days
+  for Omar's approval*. A moved date or a new request is told again.
+  Someone away is told through their stand-in (RFC 0105); not the person
+  who has it, nor who decides the approval, nor anyone who can't `view`
+  it. The notice's `action` is `escalated`, the kind an app's notice
+  buttons ([RFC 0103](proposals/0103-act-from-the-notification.md)) name
+  (*Assign to me* is the app's), with `why`.
+- **Nothing moves:** the work stays where it is.
+- **The history:** a line by the app, *Escalated to Lena: overdue*.
+- **The inbox:** *Escalated to me* (`escalated`), while it's still late
+  by the same date or the same request waits, each item with `why`,
+  `late` (when it was due or asked) and `holder` (`{ id, name, team }`,
+  or null), the longest late first; in `counts`.
+- **For the app:** the event `RecordEscalated` (`$record, $why, $to`)
+  after the people are told, for a webhook or a chat message.
+  `elyra:due --now=<unix>` runs it as at that moment.
+
 ## Stages
 
 Where a record's work is, and the ways it moves on

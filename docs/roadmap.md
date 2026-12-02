@@ -586,7 +586,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), done for v0.71.0).
   Next: escalation, someone else told when work waits too long, an
   overdue record or an approval, and *Escalated to me* in the inbox
-  ([RFC 0109](proposals/0109-escalation.md), accepted).
+  ([RFC 0109](proposals/0109-escalation.md), done for v0.71.0).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the
   way shipped in v0.51.0, [RFC 0045](proposals/0045-bigint-all-the-way.md);
   maps keyed by integers, in results and as arguments, in v0.52.0,

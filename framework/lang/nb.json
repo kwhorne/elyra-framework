@@ -398,7 +398,13 @@
       "team": "For mine team",
       "nothingForTeams": "Ingenting venter på teamene dine",
       "takeIt": "Ta den",
-      "forPerson": "for :name"
+      "forPerson": "for :name",
+      "escalated": "Eskalert til meg",
+      "nothingEscalated": "Ingenting er eskalert til deg",
+      "hasIt": ":name har den",
+      "teamHasIt": "team :name har den",
+      "nobodyHasIt": "ingen har den",
+      "waitingFor": "venter på :name"
     },
     "approval": {
       "approval": "Godkjenning",
@@ -475,7 +481,9 @@
       "putBackRows": "{0} Ingenting ble satt tilbake.|{1} Satt tilbake på 1 rad.|[2,*] Satt tilbake på :count rader.",
       "notPutBack": "{1} 1 ble ikke satt tilbake:|[2,*] :count ble ikke satt tilbake:",
       "skippedSince": ":field ble ikke satt tilbake: :name har endret det siden, :when.",
-      "cancel": "Avbryt"
+      "cancel": "Avbryt",
+      "escalatedLate": "Eskalert til :names: forfalt",
+      "escalatedWaiting": "Eskalert til :names: godkjenningen ble liggende"
     },
     "microphone": {
       "button": "Dikter",

@@ -124,6 +124,14 @@
   const exact = (at) => new Date(at * 1000).toLocaleString(appLocale());
   const who = (line) => line.user?.name ?? words.theApp;
 
+  /** An escalation's line (RFC 0109): *Escalated to Lena: overdue*. */
+  function escalated(line) {
+    const [, why] = line.changes?.why ?? [];
+    const [, to] = line.changes?.to ?? [];
+    const names = (Array.isArray(to) ? to : []).map((id) => line.names?.[id] ?? `#${id}`).join(", ");
+    return why === "approval" ? words.escalatedWaiting(names) : words.escalatedLate(names);
+  }
+
   /**
    * The lines and the comments, newest first. While there are older lines
    * to fetch, a comment older than the oldest one shown waits for them.
@@ -221,6 +229,7 @@
           {:else if line.action === "declined"}{words.declined(who(line))}
           {:else if line.action === "withdrawn"}{words.withdrawn(who(line))}
           {:else if line.action === "reopened"}{words.reopened(who(line))}
+          {:else if line.action === "escalated"}{escalated(line)}
           {:else if line.put_back}{words.putBackLine(who(line))}
           {:else}{words.updated(who(line))}{/if}
           {#if line.batch && line.batch_size > 1}<span class="batch">{words.batch(line.batch_size - 1)}</span>{/if}
@@ -231,7 +240,7 @@
             <Button size="sm" variant="ghost" disabled={putting} onclick={() => putBack(line, changes)}>{words.putBackAll}</Button>
           {/if}
         </p>
-        {#if line.action !== "created" && changes.length}
+        {#if line.action !== "created" && line.action !== "escalated" && changes.length}
           <ul>
             {#each changes as [field, [before, after]] (field)}
               <li title={`${whole(before)} → ${whole(after)}`}>

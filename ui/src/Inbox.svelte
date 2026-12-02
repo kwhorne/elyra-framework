@@ -8,7 +8,8 @@
   *Decline…* (RFC 0100): `onapprove(item)`, `ondecline(item, reason)`.
   An item given to a team of the user's (RFC 0102, *For my teams*) has
   *Take it*: `ontake(item)`. An item asked of someone away the user
-  stands in for (RFC 0105) says *for Linus*. An item with a due date
+  stands in for (RFC 0105) says *for Linus*. *Escalated to me* (RFC 0109),
+  shown when anything is, lists what waited too long and who has it. An item with a due date
   (RFC 0106) has its badge, by the server's `now`. After any of them it reads again and calls
   `onchange()` (the navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
@@ -72,6 +73,7 @@
 
   const SECTIONS = [
     ["waiting", "nothingWaiting"],
+    ["escalated", "nothingEscalated"],
     ["assigned", "nothingAssigned"],
     ["team", "nothingForTeams"],
     ["reminders", "nothingDue"],
@@ -85,7 +87,10 @@
   const countOf = (name) => inbox?.counts?.[name] ?? itemsOf(name).length;
   const empty = $derived(inbox !== null && SECTIONS.every(([name]) => countOf(name) === 0));
   // A section the server answers: an app without teams has no `team`.
-  const shown = $derived(SECTIONS.filter(([name]) => name !== "team" || inbox?.team !== undefined));
+  // Escalated work (RFC 0109) is the exception: its section only when there is some.
+  const shown = $derived(
+    SECTIONS.filter(([name]) => (name === "team" ? inbox?.team !== undefined : name === "escalated" ? countOf(name) > 0 : true)),
+  );
 
   async function act(write) {
     failed = null;
@@ -104,7 +109,16 @@
     const kind = models[item.model]?.one ?? item.kind ?? item.model;
     return kind.charAt(0).toUpperCase() + kind.slice(1);
   };
-  const keyOf = (name, item) => (item.reminder ? `r${item.reminder.id}` : `${name}:${item.model}:${item.record}`);
+  const keyOf = (name, item) => (item.reminder ? `r${item.reminder.id}` : `${name}:${item.model}:${item.record}${item.why ? `:${item.why}` : ""}`);
+  /** Who has an escalated item: *Grace has it*, *team Support has it*, *waiting for Omar*. */
+  const holding = (item) =>
+    item.why === "approval"
+      ? words.waitingFor(item.holder?.name ?? "")
+      : !item.holder
+        ? words.nobodyHasIt
+        : item.holder.team
+          ? words.teamHasIt(item.holder.name)
+          : words.hasIt(item.holder.name);
   const when = (s) => new Date(s * 1000).toLocaleString(appLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 </script>
 
@@ -131,6 +145,7 @@
                     <a href={href(item.url)}>{item.title}</a>
                     {#if item.team}<span class="kind">· {item.team.name}</span>{/if}
                     {#if item.for}<span class="kind">· {words.forPerson(item.for.name)}</span>{/if}
+                    {#if item.why}<span class="kind">· {holding(item)}</span>{/if}
                     {#if item.due}<DueBadge due={item.due} now={inbox?.now} />{/if}
                     {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
                   </p>

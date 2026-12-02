@@ -745,6 +745,13 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 ELYRA_LARAVEL_DIR="$RUNNER_TEMP/api" \
             cargo test -p elyra --features backend --test laravel_due -- --nocapture
+      # RFC 0109: a customer two days late told to Ada once, not to Bob who
+      # has it; *Escalated to me* until the date moves; an approval waiting
+      # four days (`elyra:due --now`) told to Cy, until it's decided.
+      - name: Escalation over Laravel (elyra:due)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 ELYRA_LARAVEL_DIR="$RUNNER_TEMP/api" \
+            cargo test -p elyra --features backend --test laravel_escalation -- --nocapture
       # RFC 0107: a customer's stage: the ways between them on the move and
       # the update, a stage that needs the approval or the policy's `close`,
       # the list's filter and counts, a solved one out of the inbox.

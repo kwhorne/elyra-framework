@@ -61,6 +61,11 @@ describe("inboxCount", () => {
     (await nextPoll()).resolve(new Response(encode([notice({ reminder: 7 })]), { status: 200 }));
     await vi.waitFor(() => expect(last(seen)).toBe(6));
 
+    // Work escalated to the user (RFC 0109).
+    answer = { waiting: 2, assigned: 3, reminders: 1, escalated: 1 } as typeof answer;
+    (await nextPoll()).resolve(new Response(encode([notice({ action: "escalated" })]), { status: 200 }));
+    await vi.waitFor(() => expect(last(seen)).toBe(7));
+
     // The page acted: refresh. A failed read keeps the last count.
     answer = { waiting: 1, assigned: 3, reminders: 1 };
     await count.refresh();
