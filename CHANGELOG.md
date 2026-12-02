@@ -10,7 +10,8 @@ called out under **Changed** with a migration note.
 ## [Unreleased]
 
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
-migrate` once: the approvals table gains `decided_for`.
+migrate` once: the approvals table gains `decided_for`. An app turning on
+`ElyraBackend::due()` runs it too: the `elyra_due_told` table.
 
 ### Added
 
