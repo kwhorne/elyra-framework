@@ -21,6 +21,9 @@ without one, it says *Nobody*.
 - **In the history** a person field's change reads by name, "Handler
   from Ada to Grace": the line keeps the names
   ([History](history.md)).
+- **Away** ([RFC 0105](../proposals/0105-away.md)): someone away shows a
+  muted *away*, until when in its title; `/elyra/people` answers each
+  person's `away`, or pass `away` (`{ until }`) yourself ([Away](away.md)).
 
 ## Accessibility
 
@@ -33,6 +36,7 @@ without one, it says *Nobody*.
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `person` | `{ id, name } \| null` | `null` | Who: a person field's value. |
+| `away` | `{ until } \| null` | — | Whether they're away (RFC 0105): without it, `person.away`; `null` says they aren't. |
 | `size` | `"sm" \| "md" \| "lg"` | `"sm"` | The avatar's size. |
 | `labels` | `object` | `{}` | Its words, translated. |
 | `class` | `string` | `""` | |

@@ -48,6 +48,9 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
 - ***For my teams*** (RFC 0102): what's given to a team of the user's
   and taken by nobody yet, each with its team and *Take it*; shown when
   the server answers it.
+- **For someone away** (RFC 0105): what's asked of someone the user
+  stands in for is in *Waiting for my approval*, marked *for Linus*
+  ([Away](away.md)).
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.
 - **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next

@@ -19,6 +19,7 @@ mod documents;
 mod icon;
 mod make;
 mod make_activity;
+mod make_away;
 mod make_inbox;
 mod make_notifications;
 mod make_reminders;
@@ -87,6 +88,8 @@ COMMANDS:
                               [--backend /api/elyra/activity] [--dry-run] [--force]
     make:inbox              The user's open work across the app, a #/inbox page
                               --backend /api/elyra/inbox [--dry-run] [--force]
+    make:away               Away, and who decides in the user's place, an #/away page
+                              --backend /api/elyra/away [--dry-run] [--force]
     make:ui <Component>     Copy one of @elyra/ui's components into the app, to change
                               [--force] [--list]
     mcp inspect [--json]    The MCP tools the app exposes to AI agents
@@ -133,6 +136,7 @@ fn main() {
         "make:activity" => run(make_activity::make_activity),
         "make:reminders" => run(make_reminders::make_reminders),
         "make:inbox" => run(make_inbox::make_inbox),
+        "make:away" => run(make_away::make_away),
         "make:ui" => run(make_ui::make_ui),
         "mcp" => run(mcp),
         "assistant" => run(assistant),

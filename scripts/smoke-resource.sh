@@ -17,7 +17,8 @@
 #    offline (RFC 0007), main.rs wired to follow its channel and to work
 #    offline, clippy and fmt. Then `make:notifications` (RFC 0008), wired,
 #    and `make:activity` (RFC 0090) over the team's history and comments
-#    (RFC 0093), and `make:inbox` (RFC 0099) over the invoices.
+#    (RFC 0093), `make:inbox` (RFC 0099) over the invoices, and
+#    `make:away` (RFC 0105).
 # 7. `rata codegen`, then the frontend build.
 # 8. The views in headless Chrome against a fake backend (scripts/smoke/harness.js).
 #    Skipped when no Chrome is found, unless SMOKE_REQUIRE_BROWSER=1 (CI).
@@ -277,6 +278,19 @@ grep -q 'export const count = inboxCount(() => api.inbox_counts());' app/src/res
 grep -q 'invoices: { one: "invoice" }' app/src/resources/inbox/Index.svelte || fail "the inbox doesn't name the invoices"
 grep -qF 'invoices: (id) => api.invoices_approve(id),' app/src/resources/inbox/Index.svelte || fail "the inbox can't approve an invoice (RFC 0100)"
 grep -qF 'invoices: (id) => api.invoices_take(id),' app/src/resources/inbox/Index.svelte || fail "the inbox can't take an invoice from its team (RFC 0102)"
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+
+step "away, and who decides in the user's place (RFC 0105)"
+if "$rata" make:away >out.txt 2>&1; then fail "make:away ran without --backend"; fi
+grep -q 'over Laravel' out.txt || fail "no reason for refusing a local away: $(cat out.txt)"
+"$rata" make:away --backend /api/elyra/away | tee out.txt
+grep -q 'Route::elyraAway();' out.txt || fail "no away hint (RFC 0105): $(cat out.txt)"
+grep -q 'import AwayBanner from "./resources/away/Banner.svelte";' out.txt || fail "no word of the banner: $(cat out.txt)"
+grep -q '.put("/api/elyra/away")' src/resources/away/mod.rs || fail "away isn't set at the package's route"
+grep -q '.get("/api/elyra/people")' src/resources/away/mod.rs || fail "the stand-in isn't picked from the package's people"
+grep -q '"./away/index.js"' app/src/resources/index.js || fail "away not in the registry"
+grep -qF '<Away banner of={() => api.away()}' app/src/resources/away/Banner.svelte || fail "no banner"
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 

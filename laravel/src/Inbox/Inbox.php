@@ -62,19 +62,24 @@ final class Inbox
         $teams = Teams::of($user);
         $teamIds = array_column($teams, 'id');
         $teamNames = array_column($teams, 'name', 'id');
-        $askedOf = [$me, ...array_map(fn ($id) => 'team:'.$id, $teamIds)];
+        // And the people away the user stands in for (RFC 0105).
+        $askedOf = Approvals::askedOfKeys($me);
         foreach ($models as $resource => $class) {
             $resource = trim($resource, '/');
             $model = new $class;
 
             // Waiting for my approval (RFC 0097, 0098).
             if (method_exists($model, 'scopeApprovalState')) {
-                $since = Approvals::currentRows($model->getTable())
+                $rows = Approvals::currentRows($model->getTable())
                     ->where('state', 'waiting')->whereIn('asked_of', $askedOf)->where('asked_by', '!=', $me)
-                    ->pluck('at', 'record')->all();
-                foreach (self::records($class, array_keys($since)) as $record) {
+                    ->get(['record', 'at', 'asked_of', 'asked_of_name'])->keyBy(fn ($r) => (string) $r->record);
+                foreach (self::records($class, $rows->keys()->all()) as $record) {
                     if ($seen($record)) {
-                        $sections['waiting'][] = self::item($resource, $record, (int) $since[(string) $record->getKey()]);
+                        $row = $rows[(string) $record->getKey()];
+                        $of = (string) $row->asked_of;
+                        // Asked of someone away the user stands in for (RFC 0105): for whom.
+                        $for = $of !== $me && ! str_starts_with($of, 'team:') ? ['for' => ['id' => $of, 'name' => (string) $row->asked_of_name]] : [];
+                        $sections['waiting'][] = self::item($resource, $record, (int) $row->at) + $for;
                     }
                 }
             }
