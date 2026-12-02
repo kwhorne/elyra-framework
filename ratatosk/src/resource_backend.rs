@@ -342,7 +342,7 @@ pub async fn {p}_destroy_many(ctx: Ctx, ids: Vec<i64>) -> Result<{ty}DestroyMany
     Ok(done)
 }}
 
-{restore_many}{history}{comments}{watch}{reminders}{approval}{people}{teams}/// A write saved while offline reached the server (RFC 0007): dispatch what
+{restore_many}{history}{comments}{watch}{reminders}{approval}{people}{teams}{stage}/// A write saved while offline reached the server (RFC 0007): dispatch what
 /// its command would have, now that it has happened. `mod.rs` hands it on.
 pub(super) async fn outbox_sent(ctx: Ctx, sent: &OutboxSent) -> Result<()> {{
     let path = sent.path.split('?').next().unwrap_or(&sent.path);
@@ -800,6 +800,49 @@ pub async fn {p}_team(ctx: Ctx, id: String) -> Result<elyra::db::history::Actor>
 {take}"#,
                 p = n.plural,
                 human = n.human,
+                can = attr("view", false, None),
+            )
+        } else {
+            String::new()
+        },
+        stage = if m.editable.iter().any(|f| f.is_stage()) {
+            format!(
+                r#"/// The {human}'s stage (RFC 0107): `GET {{PATH}}/{{id}}/stage`, `{{ stage,
+/// label, closed, next }}`, `next` the stages the user may move it to.
+{can}
+pub async fn {p}_stage(ctx: Ctx, id: i64) -> Result<serde_json::Value> {{
+    Ok(ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}/stage"))
+        .json()
+        .await?)
+}}
+
+/// Move the {human} to another stage (RFC 0107): `POST {{PATH}}/{{id}}/stage`,
+/// by the stage's ways, ability and approval; the server's refusal is an
+/// error. Its stage after; the open lists and the record follow.
+{can}
+pub async fn {p}_move(ctx: Ctx, id: i64, to: String) -> Result<serde_json::Value> {{
+    let stage: serde_json::Value = ctx
+        .get::<Backend>()
+        .post(format!("{{PATH}}/{{id}}/stage"))
+        .body(&serde_json::json!({{ "to": to }}))
+        .json()
+        .await?;
+    let {var}: {ty} = ctx
+        .get::<Backend>()
+        .get(format!("{{PATH}}/{{id}}"))
+        .resource()
+        .await?;
+    ctx.dispatch({ty}Updated {{ {var} }}).await?;
+    Ok(stage)
+}}
+
+"#,
+                p = n.plural,
+                human = n.human,
+                ty = n.ty,
+                var = n.module,
                 can = attr("view", false, None),
             )
         } else {

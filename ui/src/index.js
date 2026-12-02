@@ -34,6 +34,8 @@ export { default as Team } from "./Team.svelte";
 export { default as TakeIt } from "./TakeIt.svelte";
 export { default as Away } from "./Away.svelte";
 export { default as DueBadge } from "./DueBadge.svelte";
+export { default as Stage } from "./Stage.svelte";
+export { default as StageBadge } from "./StageBadge.svelte";
 export { default as Inbox } from "./Inbox.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";

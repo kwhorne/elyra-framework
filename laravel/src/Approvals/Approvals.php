@@ -496,7 +496,9 @@ final class Approvals
             return;
         }
         $fields = method_exists($model, 'approvalFields') ? $model->approvalFields() : null;
-        $changed = array_diff(array_keys($model->getChanges()), self::BOOKKEEPING);
+        // RFC 0107: a move from one stage to the next is bookkeeping too.
+        $stage = method_exists($model, 'stageField') ? [$model->stageField()] : [];
+        $changed = array_diff(array_keys($model->getChanges()), self::BOOKKEEPING, $stage);
         if ($fields !== null) {
             $changed = array_intersect($changed, $fields);
         }

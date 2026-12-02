@@ -659,8 +659,8 @@ class CaseFile extends Model
 - **Waiting:** a model with `ElyraApprovals`, its records waiting for
   the user ([approvals](#approvals)), since they were asked.
 - **Assigned:** a model with `ElyraAssignments`, its records with the
-  user in one of `$assignees`, as its `scopeInbox` narrows them, since
-  they were last changed.
+  user in one of `$assignees`, as its `scopeInbox` narrows them and not
+  in a closed [stage](#stages), since they were last changed.
 - **Reminders:** the user's reminders on the models named that are due
   and not done, since they were due; an item has its `reminder` (`id`,
   `at`, `note`), done and snoozed at `/elyra/reminders/{id}`.
@@ -798,6 +798,73 @@ CaseFile::query()->elyraList($request, ['filters' => ['due_on' => 'due', /* ... 
   moved date or another person is told again. Not the team, not a record
   the model's `scopeInbox` leaves out, not a record nobody has. The
   notice's `action` is `due`.
+
+## Stages
+
+Where a record's work is, and the ways it moves on
+([RFC 0107](proposals/0107-stages.md)): declared by the model, kept by
+the server on every write.
+
+```php
+class CaseFile extends Model
+{
+    use ElyraStages;
+    protected $stageField = 'stage';   // `stage` unless it says
+
+    protected function stages(): array
+    {
+        return [
+            'new'     => ['next' => ['open']],
+            'open'    => ['label' => 'In progress', 'next' => ['waiting', 'sent', 'solved']],
+            'waiting' => ['next' => ['open', 'solved']],
+            'sent'    => ['next' => ['solved'], 'approved' => true],
+            'solved'  => ['next' => ['open'], 'closed' => true, 'ability' => 'close'],
+        ];
+    }
+}
+
+// routes/api.php, inside `auth:sanctum`:
+Route::elyraStages(['cases' => CaseFile::class]);
+
+// The controller's list: the `stage` filter.
+CaseFile::query()->elyraList($request, ['filters' => ['stage' => 'stage', /* ... */]]);
+```
+
+- **The stages, in order:** the first is a new record's (an empty stage
+  is set to it; another is refused). `label` is the stage's name, through
+  `__()`, else the key humanized.
+- **The rules:** `next`, the stages it may go to (without, any other);
+  `ability`, the policy ability the user needs to move it there (`update`
+  without); `approved`, only an approved record
+  ([approvals](#approvals)); `closed`, done: out of the inbox, the team's
+  queue and the due notices, without a `scopeInbox`.
+- **On every write:** the move route and the resource's own update alike
+  (the model's `updating` event): a way that isn't there, or an approval
+  that's missing, is a 422 with why (*New can't go to Solved*, *Not
+  approved yet: Sent needs an approval*), an ability the user hasn't a
+  403. `Stages::force(fn () => ...)` writes without the rules: a seeder,
+  an import, a migration.
+- **A move is a change like any other:** a history line, and the
+  watchers told *Ada moved case 2041 to Solved* (*In progress → Solved*);
+  the person assigned too, when someone else moved it and they don't
+  watch it. It doesn't undo an approval: the stage field is bookkeeping.
+  `StageMoved($record, $from, $to, $by)` after each, for what the app
+  does on entering a stage.
+- **Scopes:** `open()` (not closed), `inStage('waiting')`, and
+  `isClosed()`.
+
+| Route | Does |
+|---|---|
+| `GET /elyra/stages/{resource}` | `{ stages: [{ key, label, closed }], counts }`: the model's stages, and how many records are in each (`viewAny`) |
+| `GET /{resource}/{id}/stage` | `{ stage, label, closed, next }`: `next` the stages this user may move it to now (`view`) |
+| `POST /{resource}/{id}/stage` | `{ to }`: moved, by the rules; its stage after |
+
+The list's `stage` filter takes the keys, `_open` (not closed) and
+`_closed`, any of them; a key can't start with `_`, so a stage named
+`open` is its own. `<Stage>` and `<StageBadge>` are the desktop's
+([ui/stage.md](ui/stage.md)); `rata make:resource --backend --generate
+... stage:stage(new,open,solved)` writes them, the commands and the filter,
+and prints the model's `stages()` to edit.
 
 ## Saved views on the server
 

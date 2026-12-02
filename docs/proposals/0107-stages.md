@@ -1,6 +1,6 @@
 # RFC 0107 — A record's stage: where its work is, and the ways it moves on
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0094](0094-watching-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md) and [RFC 0106](0106-due-by.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0089](0089-a-records-history.md), [RFC 0094](0094-watching-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0097](0097-approvals.md), [RFC 0099](0099-for-me.md) and [RFC 0106](0106-due-by.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -187,6 +187,50 @@ Accepted 2026-12-02, with the open questions' recommendations:
 6. **The watchers are told,** and the person assigned when someone else
    moved it; not the team.
 7. **No board in this RFC;** it's the next one, on the stages.
+
+## As built
+
+As designed, with these differences:
+
+- **The routes:** the stages and their counts are `GET
+  /elyra/stages/{resource}` (under the resource, `GET /{resource}/stages`
+  would be its `show`); a record's stage is `GET` and `POST
+  /{resource}/{id}/stage`, as the other per-record routes are. The
+  counts are over all the model's records, not narrowed as the list is:
+  that's the app's controller's filter, not the package's.
+- **The record doesn't carry `stage_next`:** a generated model is typed,
+  so `{p}_stage(id)` reads `{ stage, label, closed, next }` beside it,
+  and `<Stage of>` loads it; `{p}_move(id, to)` answers the same after,
+  and dispatches `{Model}Updated` (the record read again) so the lists
+  follow.
+- **`<Stage>`'s value is `current`** (bindable), not `state`, a name a
+  Svelte component can't take beside `$state`. No colour per stage: the
+  first plain, a closed one done, the rest under way.
+- **`Stages::force(fn () => ...)`** is the way around the rules, a
+  callback rather than a flag, so it can't be left on.
+- **A new record** may only start as the first stage (an empty one is set
+  to it); `force()` for an import that needs another.
+- **Who's told:** a move is the history's change, so the watchers get it
+  as *Ada moved customer Acme to In progress*, *New → In progress*; the
+  person assigned is told the same when they don't watch it and someone
+  else moved it (`action: "stage"`).
+- **rata:** `status:stage(draft,sent,paid)` is a string; it isn't in the
+  form (a new one is the first stage), nor edited in the table, nor set
+  for many at once (`ElyraUpdateMany`'s quiet path would skip the rules).
+  The list keeps it, as a due date, past the first five columns. The
+  inbox shows no stage badge: a closed one isn't there.
+- **The list's filter** takes `_open` and `_closed` beside the keys, not
+  `open` and `closed`: those are common stage keys (the test app's *In
+  progress* is `open`).
+- **Tested** against the test app the Laravel CI job builds (a
+  customer's stages: *New*, *In progress*, *Waiting*, *Signed* after an
+  approval, *Solved* by who may delete customers, closed):
+  `framework/tests/laravel_stages.rs` is a step of its own (the stages
+  and labels, a new one's, the ways refused on the move and on the
+  update, `next` by the user, *Signed* after the approval and the
+  approval kept, the watcher told, the list's filter by a stage, open and
+  closed, the inbox without the solved one, the counts); the components'
+  tests; and a ticket's `status:stage(new,open,solved)` in the smoke.
 
 ## Not in this RFC
 
