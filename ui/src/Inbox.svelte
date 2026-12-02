@@ -7,7 +7,8 @@
   `onsnooze(item, at)`; an item waiting for approval has *Approve* and
   *Decline…* (RFC 0100): `onapprove(item)`, `ondecline(item, reason)`.
   An item given to a team of the user's (RFC 0102, *For my teams*) has
-  *Take it*: `ontake(item)`. After any of them it reads again and calls
+  *Take it*: `ontake(item)`. An item asked of someone away the user
+  stands in for (RFC 0105) says *for Linus*. After any of them it reads again and calls
   `onchange()` (the navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
 -->
@@ -127,6 +128,7 @@
                     <span class="kind">{kindOf(item)}</span>
                     <a href={href(item.url)}>{item.title}</a>
                     {#if item.team}<span class="kind">· {item.team.name}</span>{/if}
+                    {#if item.for}<span class="kind">· {words.forPerson(item.for.name)}</span>{/if}
                     {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
                   </p>
                   {#if item.reminder?.note}<p class="note">{item.reminder.note}</p>{/if}

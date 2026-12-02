@@ -465,6 +465,25 @@ rata make:inbox --backend /api/elyra/inbox
   there's no inbox: [`make:reminders`](#a-reminder-on-a-record) is the page for a local
   app's reminders.
 
+### Away
+
+`rata make:away` lets a user say they're away and who decides their
+approvals meanwhile ([RFC 0105](proposals/0105-away.md)), over Laravel.
+
+```sh
+rata make:away --backend /api/elyra/away
+```
+
+- `src/resources/away/mod.rs`: `away()`, `set_away(stand_in, starts_at,
+  ends_at, note)`, `back()`, and `away_people(search)` for the
+  stand-in's picker, at the package's `/elyra/people`.
+- `#/away`: [`<Away>`](ui/away.md), *Away* in the navigation; and
+  `Banner.svelte`, `<Away banner>` for the app's layout, which rata
+  says where to put.
+- rata prints `ElyraBackend::away()`, `Route::elyraAway()` and
+  `Route::elyraPeople()`. The stand-in sees what waits in the inbox
+  (`make:inbox`), marked *for* whom.
+
 ## On a model you already have
 
 ```bash

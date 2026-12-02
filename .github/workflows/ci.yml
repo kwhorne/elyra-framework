@@ -733,6 +733,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_teams -- --nocapture
+      # RFC 0105: Cy away with Bob in Cy's place: Bob told, in the inbox
+      # for Cy, approving it; the row and history keeping for whom.
+      - name: Away over Laravel (elyraAway)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_away -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)

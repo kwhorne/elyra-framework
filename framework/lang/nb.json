@@ -287,7 +287,28 @@
     "person": {
       "nobody": "Ingen",
       "assignToMe": "Tildel meg",
-      "assignedToMe": "Tildelt meg"
+      "assignedToMe": "Tildelt meg",
+      "away": "borte",
+      "awayUntil": "Borte til :date",
+      "awayUntilBack": "Borte til videre"
+    },
+    "away": {
+      "away": "Borte",
+      "from": "Fra",
+      "until": "Til",
+      "untilBack": "Til jeg er tilbake",
+      "standIn": "Hvem avgjør for meg",
+      "note": "Notat",
+      "setAway": "Jeg er borte…",
+      "save": "Lagre",
+      "cancel": "Avbryt",
+      "imBack": "Jeg er tilbake",
+      "notAway": "Du er ikke borte.",
+      "youAreAway": "Du er borte til :date; :name avgjør for deg.",
+      "youAreAwayUntilBack": "Du er borte; :name avgjør for deg.",
+      "youWillBeAway": "Du er borte fra :from; :name avgjør for deg.",
+      "youWillBeAwayUntil": "Du er borte fra :from til :date; :name avgjør for deg.",
+      "standingInFor": "Du avgjør for :names mens de er borte."
     },
     "reminders": {
       "reminders": "Påminnelser",
@@ -346,7 +367,8 @@
       "loading": "Laster arbeidet ditt",
       "team": "For mine team",
       "nothingForTeams": "Ingenting venter på teamene dine",
-      "takeIt": "Ta den"
+      "takeIt": "Ta den",
+      "forPerson": "for :name"
     },
     "approval": {
       "approval": "Godkjenning",
@@ -382,7 +404,11 @@
       "stepOf": "Steg :step av :steps",
       "waitingForStep": "Venter på :name (:step/:steps)",
       "then": "Deretter …",
-      "removeStep": "Fjern :name"
+      "removeStep": "Fjern :name",
+      "awayDecides": "borte til :date; :name avgjør",
+      "awayDecidesUntilBack": "borte; :name avgjør",
+      "approvedFor": "Godkjent av :name for :for",
+      "declinedFor": "Avvist av :name for :for"
     },
     "history": {
       "history": "Historikk",

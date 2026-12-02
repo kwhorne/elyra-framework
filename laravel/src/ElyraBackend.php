@@ -71,6 +71,22 @@ final class ElyraBackend
     }
 
     /**
+     * Away (RFC 0105): a user's period away and the stand-in who decides
+     * their approvals meanwhile. The `elyra_away` table's migration, for
+     * `php artisan migrate`, and `elyra:away` in the schedule every minute
+     * (it tells a stand-in when a period starts). With
+     * `Route::elyraAway()` in routes/api.php.
+     */
+    public static function away(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/away');
+        \Elyra\Backend\Away\Away::enable();
+        $schedule = fn ($schedule) => $schedule->command('elyra:away')->everyMinute()->withoutOverlapping();
+        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
+        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
+    }
+
+    /**
      * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
      * migration, for `php artisan migrate`, and `elyra:reminders` in the
      * schedule every minute (`php artisan schedule:work`, or the server's

@@ -287,7 +287,28 @@
     "person": {
       "nobody": "Nobody",
       "assignToMe": "Assign to me",
-      "assignedToMe": "Assigned to me"
+      "assignedToMe": "Assigned to me",
+      "away": "away",
+      "awayUntil": "Away until :date",
+      "awayUntilBack": "Away until back"
+    },
+    "away": {
+      "away": "Away",
+      "from": "From",
+      "until": "Until",
+      "untilBack": "Until I'm back",
+      "standIn": "Who decides for me",
+      "note": "Note",
+      "setAway": "I'm away…",
+      "save": "Save",
+      "cancel": "Cancel",
+      "imBack": "I'm back",
+      "notAway": "You're not away.",
+      "youAreAway": "You're away until :date; :name decides for you.",
+      "youAreAwayUntilBack": "You're away; :name decides for you.",
+      "youWillBeAway": "You'll be away from :from; :name decides for you.",
+      "youWillBeAwayUntil": "You'll be away from :from until :date; :name decides for you.",
+      "standingInFor": "You decide for :names while they're away."
     },
     "reminders": {
       "reminders": "Reminders",
@@ -346,7 +367,8 @@
       "loading": "Loading your work",
       "team": "For my teams",
       "nothingForTeams": "Nothing waits for your teams",
-      "takeIt": "Take it"
+      "takeIt": "Take it",
+      "forPerson": "for :name"
     },
     "approval": {
       "approval": "Approval",
@@ -382,7 +404,11 @@
       "stepOf": "Step :step of :steps",
       "waitingForStep": "Waiting for :name (:step/:steps)",
       "then": "Then…",
-      "removeStep": "Remove :name"
+      "removeStep": "Remove :name",
+      "awayDecides": "away until :date; :name decides",
+      "awayDecidesUntilBack": "away; :name decides",
+      "approvedFor": "Approved by :name for :for",
+      "declinedFor": "Declined by :name for :for"
     },
     "history": {
       "history": "History",
