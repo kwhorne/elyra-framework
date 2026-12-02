@@ -1,6 +1,6 @@
 # RFC 0108 — The board: a list by its stages, a card moved from one to the next
 
-**Status:** proposed · **Target:** 0.71.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md), [RFC 0106](0106-due-by.md) and [RFC 0107](0107-stages.md)
+**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md), [RFC 0106](0106-due-by.md) and [RFC 0107](0107-stages.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -123,6 +123,19 @@ stage)`, `cantMoveTo(stage)`, `showClosed(count)`, `moreInColumn(count)`.
    and saved views, so *Assigned to me* is the same on both.
 6. **Swimlanes (rows by person or team)?** *Recommendation:* not in
    this RFC; a later one, on the list's groups (RFC 0074).
+
+## Decisions
+
+Accepted 2026-12-02, with the open questions' recommendations:
+
+1. **One request for the board,** the list's question with `board=1`; a
+   column's next page is its own.
+2. **No hand-kept order:** a column is in the list's sort.
+3. **Closed stages folded:** the count and the latest five, opened on a
+   click.
+4. **Drag, the keyboard and the card's *Move to…*.**
+5. **The list's mode,** `#/{p}/board`, with its filters and saved views.
+6. **No swimlanes** in this RFC.
 
 ## Not in this RFC
 
