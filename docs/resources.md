@@ -404,6 +404,28 @@ rata make:resource Case --backend /api/cases --generate title:string handler_id:
 - Only over Laravel. rata prints `$dueField` and `ElyraBackend::due()`,
   which tells the person assigned the morning before and once when it's
   overdue; the inbox puts what's due first.
+- Past the list's first five columns, it takes the last one.
+
+### A stage
+
+A `stage(...)` field over a backend is where the record's work is, by
+the stages listed in order ([RFC 0107](proposals/0107-stages.md)):
+
+```sh
+rata make:resource Case --backend /api/cases --generate title:string 'stage:stage(new,open,waiting,solved)'
+```
+
+- It isn't typed in the form: a new record starts as the first stage,
+  and the detail view moves it with [`<Stage>`](ui/stage.md) (*Mark as
+  Solved*, *Move to…*), only where the server's rules let this user.
+- The list shows [`<StageBadge>`](ui/stage.md) (past the first five
+  columns, in the last one) and filters by it: a stage, open (`_open`) or closed (`_closed`).
+  It isn't edited in the table or set for many at once.
+- `{plural}_stage(id)` and `{plural}_move(id, to)`; a move dispatches
+  `{Model}Updated`, so the open lists follow.
+- Only over Laravel. rata prints the model's `stages()`, each to the next
+  and the last closed, to edit: the ways, an `ability`, a stage that
+  needs the record `approved`; and `Route::elyraStages()`.
 
 ### Approvals
 

@@ -136,6 +136,7 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraPeople();
     // RFC 0102: the teams, and a customer taken from its queue.
     Route::elyraTeams(['customers' => \App\Models\Customer::class]);
+    Route::elyraStages(['customers' => \App\Models\Customer::class]);
     // RFC 0105: away, and who decides in the user's place.
     Route::elyraAway();
     // RFC 0099: the user's inbox, across the customers.
@@ -228,7 +229,7 @@ python3 - "$migration" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->string('queue_id')->nullable();\n            $table->string('due_on')->nullable();\n            $table->softDeletes();", 1)
+s = s.replace("$table->id();", "$table->id();\n            $table->string('name');\n            $table->string('email')->unique();\n            $table->string('contract')->nullable();\n            $table->string('contract_path')->nullable();\n            $table->integer('credit')->default(0);\n            $table->string('since')->nullable();\n            $table->string('handler_id')->nullable();\n            $table->string('queue_id')->nullable();\n            $table->string('due_on')->nullable();\n            $table->string('stage')->nullable();\n            $table->softDeletes();", 1)
 p.write_text(s)
 PY
 cat >app/Models/Customer.php <<'PHP'
@@ -269,7 +270,7 @@ class Customer extends Model
     // RFC 0094: watched, and its watchers told.
     use \Elyra\Backend\Concerns\ElyraWatchers;
 
-    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id', 'due_on'];
+    protected $fillable = ['name', 'email', 'credit', 'since', 'handler_id', 'queue_id', 'due_on', 'stage'];
     // RFC 0096: who handles it, told when given it.
     use \Elyra\Backend\Concerns\ElyraAssignments;
     protected $assignees = ['handler_id'];
@@ -277,6 +278,21 @@ class Customer extends Model
     protected $teamFields = ['queue_id'];
     // RFC 0106: due by that day, its handler told before and when late.
     protected $dueField = 'due_on';
+
+    // RFC 0107: where its work is, and the ways it moves on. Signed only
+    // once approved; solved (done) only by who may close it.
+    use \Elyra\Backend\Concerns\ElyraStages;
+
+    protected function stages(): array
+    {
+        return [
+            'new' => ['next' => ['open']],
+            'open' => ['label' => 'In progress', 'next' => ['waiting', 'signed', 'solved']],
+            'waiting' => ['next' => ['open', 'solved']],
+            'signed' => ['next' => ['solved'], 'approved' => true],
+            'solved' => ['next' => ['open'], 'closed' => true, 'ability' => 'close'],
+        ];
+    }
 
     /** RFC 0099: a closed customer isn't work in the inbox. */
     public function scopeInbox($query)
@@ -319,7 +335,7 @@ class CustomerController extends Controller
         return Customer::query()->elyraList($request, [
             'search' => ['name', 'email'],
             'sort' => ['name', 'email', 'id', 'credit'],
-            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options', 'approval' => 'approval', 'due_on' => 'due'],
+            'filters' => ['name' => 'text', 'email' => 'text', 'credit' => 'range', 'since' => 'dates', 'id' => 'options', 'approval' => 'approval', 'due_on' => 'due', 'stage' => 'stage'],
             'totals' => ['credit' => 'sum'],
             'groups' => ['since', 'name'],
             'trashed' => true,
@@ -336,6 +352,8 @@ class CustomerController extends Controller
             'due_on' => 'sometimes|nullable|date_format:Y-m-d',
             'handler_id' => 'sometimes|nullable|exists:users,id',
             'queue_id' => 'sometimes|nullable|exists:elyra_teams,id',
+            // RFC 0107: a new one starts as the first stage; another is refused.
+            'stage' => 'sometimes|string|max:100',
         ]));
         $this->contract($request, $customer);
         $customer->save();
@@ -361,6 +379,8 @@ class CustomerController extends Controller
             'email' => ['sometimes', 'required', 'email', Rule::unique('customers')->ignore($customer)],
             // RFC 0106: the date moved.
             'due_on' => 'sometimes|nullable|date_format:Y-m-d',
+            // RFC 0107: a stage written here keeps the same rules as the move.
+            'stage' => 'sometimes|string|max:100',
         ]));
         $this->contract($request, $customer);
         $customer->save();
@@ -574,6 +594,14 @@ use App\Models\User;
 
 class CustomerPolicy
 {
+    /** RFC 0107: a customer is solved (closed) by who may delete customers. */
+    public function close(User $user, Customer $customer): \Illuminate\Auth\Access\Response
+    {
+        return $user->can('customers.delete')
+            ? \Illuminate\Auth\Access\Response::allow()
+            : \Illuminate\Auth\Access\Response::deny('Only who may delete customers closes them.');
+    }
+
     /** RFC 0102: one of its team takes it, who may only see customers otherwise. */
     public function take(User $user, Customer $customer): bool
     {

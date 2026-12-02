@@ -82,6 +82,8 @@ pub(crate) enum Filter {
     Keys,
     /// `overdue`, `today`, `week` or `none` (RFC 0106), by the server.
     Due,
+    /// A stage's key, `open` or `closed` (RFC 0107), by the server.
+    Stage,
 }
 
 /// What a Laravel controller's `updateMany` answers a set of many rows with
@@ -139,6 +141,7 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
                 Filter::Range => "range",
                 Filter::Flag | Filter::Keys => "options",
                 Filter::Due => "due",
+                Filter::Stage => "stage",
             };
             format!("'{}' => '{kind}'", f.column)
         })
@@ -214,8 +217,9 @@ pub(crate) fn filters_parts(m: &ModelInfo, ty: &str, from: &str) -> Option<Filte
                 Filter::Range if f.kind == Kind::Float => "Range<f64>".to_string(),
                 Filter::Range => "Range<i64>".to_string(),
                 Filter::Flag => "Vec<bool>".to_string(),
-                // `overdue`, `today`, `week`, `none` (RFC 0106).
-                Filter::Due => "Vec<String>".to_string(),
+                // `overdue`, `today`, `week`, `none` (RFC 0106); a stage's
+                // key, `open`, `closed` (RFC 0107).
+                Filter::Due | Filter::Stage => "Vec<String>".to_string(),
                 // The parents' keys, as the field holds one.
                 Filter::Keys => format!(
                     "Vec<{}>",
@@ -263,6 +267,10 @@ impl Field {
         if self.due {
             return Some(Filter::Due);
         }
+        // A record's stage (RFC 0107): its stages, `_open` or `_closed`.
+        if self.is_stage() {
+            return Some(Filter::Stage);
+        }
         match (self.kind, self.format) {
             // A parent with its own resource: picked by searching it (RFC 0083).
             (_, Format::Reference)
@@ -296,9 +304,18 @@ impl Field {
         self.format == Format::Team
     }
 
+    /// A `stage(...)` field (RFC 0107): moved by the server's rules, not typed.
+    pub(crate) fn is_stage(&self) -> bool {
+        !self.stages.is_empty()
+    }
+
     /// Its editor in a list edited in place (RFC 0078, `--inline`): not a
     /// file, a parent, long text or JSON.
     pub(crate) fn edit(&self) -> Option<&'static str> {
+        // A stage moves by its button, by the server's rules (RFC 0107).
+        if self.is_stage() {
+            return None;
+        }
         match (self.kind, self.format) {
             (
                 _,
@@ -385,6 +402,9 @@ pub(crate) struct Field {
     /// `due` (RFC 0106): a date the record's work is due by, over the
     /// backend: its badge, the list's `due` filter, *Overdue*.
     pub(crate) due: bool,
+    /// `stage(new,open,solved)` (RFC 0107): the record's stages over the
+    /// backend, in order; empty for any other field.
+    pub(crate) stages: Vec<String>,
 }
 
 impl Field {
@@ -402,6 +422,7 @@ impl Field {
             default: None,
             references: None,
             due: false,
+            stages: Vec::new(),
         }
     }
 }
@@ -1162,7 +1183,7 @@ pub fn commands() -> Vec<Box<dyn elyra::Command>> {{
         {p}_update_many,
         {p}_destroy,
         {p}_destroy_many,
-{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{approval_command}{people_command}{teams_command}{downloads}    ]
+{restore_many_command}{history_command}{comments_command}{watch_command}{reminders_command}{approval_command}{people_command}{teams_command}{stage_command}{downloads}    ]
 }}
 
 pub fn migrations() -> Vec<Box<dyn elyra::db::RustMigration>> {{
@@ -1203,6 +1224,12 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
             } else {
                 String::new()
             },
+        // A record's stage, and moving it (RFC 0107).
+        stage_command = if backend.is_some() && m.editable.iter().any(Field::is_stage) {
+            format!("        {0}_stage,\n        {0}_move,\n", n.plural)
+        } else {
+            String::new()
+        },
         // A team field's teams, and taking a record from one (RFC 0102).
         teams_command = if backend.is_some() && m.editable.iter().any(Field::is_team) {
             let take = if m.editable.iter().any(Field::is_person) {
@@ -1304,8 +1331,10 @@ fn render_commands(m: &ModelInfo, n: &Names, abilities: bool) -> String {
                         Filter::Text => "filter_text",
                         Filter::Dates => "filter_dates",
                         Filter::Range => "filter_range",
-                        // A due field is over the backend only (RFC 0106).
-                        Filter::Flag | Filter::Keys | Filter::Due => "filter_options",
+                        // A due field and a stage are over the backend only (RFC 0106, 0107).
+                        Filter::Flag | Filter::Keys | Filter::Due | Filter::Stage => {
+                            "filter_options"
+                        }
                     };
                     format!("        .{how}(\"{}\", filters.{})", f.column, f.name)
                 })
@@ -1922,7 +1951,9 @@ fn is_copy(f: &Field) -> bool {
 /// Whether a field is set by a patch (RFC 0084): a plain value a column
 /// holds, which an `UPDATE` sets as it is.
 pub(crate) fn patchable(f: &Field) -> bool {
+    // A stage moves one record at a time, by its rules (RFC 0107).
     !f.is_file()
+        && !f.is_stage()
         && f.kind != Kind::Other
         && matches!(
             f.ty.as_str(),
@@ -2731,6 +2762,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 .into(),
         );
     }
+    if model.editable.iter().any(Field::is_stage) && opts.backend.is_none() {
+        return Err(
+            "a `stage(...)` field is a record's stage on the Laravel backend (RFC 0107): use it with `--backend /api/<plural>`"
+                .into(),
+        );
+    }
     if model.editable.iter().any(Field::is_team) && opts.backend.is_none() {
         return Err(
             "a `team` field is a team on the Laravel backend (RFC 0102): use it with `--backend /api/<plural>`"
@@ -3009,6 +3046,38 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                 human = n.human,
                 ty = model.name,
                 col = due.column,
+            );
+        }
+        if let Some(stage) = model.editable.iter().find(|f| f.is_stage()) {
+            // Where the work is, and the ways it moves on (RFC 0107).
+            let last = stage.stages.len() - 1;
+            let lines: String = stage
+                .stages
+                .iter()
+                .enumerate()
+                .map(|(i, key)| {
+                    let rule = if i == last {
+                        format!("'next' => ['{}'], 'closed' => true", stage.stages[i - 1])
+                    } else {
+                        format!("'next' => ['{}']", stage.stages[i + 1])
+                    };
+                    format!("          '{key}' => [{rule}],\n")
+                })
+                .collect();
+            println!(
+                "\nA stage on each {human} (RFC 0107): a nullable string column {col}, and on the {ty} model\n\
+                 (each stage to the next and the last closed: edit the ways, and add `'ability'` or\n\
+                 `'approved' => true` where a stage needs them):\n\n  \
+                 use ElyraStages;\n  \
+                 protected $stageField = '{col}';\n\n  \
+                 protected function stages(): array\n  \
+                 {{\n      \
+                 return [\n{lines}      ];\n  \
+                 }}\n\n\
+                 And `Route::elyraStages(['{route}' => {ty}::class])` inside `auth:sanctum`.",
+                human = n.human,
+                ty = model.name,
+                col = stage.column,
             );
         }
         if model.reminders {
@@ -3544,6 +3613,7 @@ pub struct Customer {
                 }),
             }),
             due: false,
+            stages: Vec::new(),
         });
         let src = render_commands(&m, &names("Customer"), true);
         for needle in [
@@ -3726,6 +3796,7 @@ pub struct Customer {
                 default: None,
                 references: None,
                 due: true,
+                stages: Vec::new(),
             },
         );
         assert_eq!(m.editable[1].filter(), Some(Filter::Due));
@@ -3780,6 +3851,7 @@ pub struct Customer {
                 default: None,
                 references: None,
                 due: false,
+                stages: Vec::new(),
             });
         }
         wide.editable.push(due);
@@ -3792,6 +3864,75 @@ pub struct Customer {
         );
         let wide = &wide.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
         assert!(wide.contains("<DueBadge due={row.due_on} />"), "{wide}");
+    }
+
+    #[test]
+    fn a_stage_over_laravel() {
+        // RFC 0107: `stage:stage(new,open,solved)`, moved by its button, not
+        // typed; the badge, the *Stage* filter, the commands; refused
+        // without --backend.
+        let mut m = customer();
+        m.editable.insert(
+            1,
+            Field {
+                name: "stage".into(),
+                column: "stage".into(),
+                kind: Kind::Text,
+                nullable: false,
+                ty: "String".into(),
+                format: Format::Short,
+                unique: false,
+                index: false,
+                default: None,
+                references: None,
+                due: false,
+                stages: vec!["new".into(), "open".into(), "solved".into()],
+            },
+        );
+        assert_eq!(m.editable[1].filter(), Some(Filter::Stage));
+        assert_eq!(m.editable[1].edit(), None);
+        assert!(!patchable(&m.editable[1]));
+        let hint = elyra_list_hint(&m);
+        assert!(hint.contains("'stage' => 'stage'"), "{hint}");
+        let parts = filters_parts(&m, "Customer", "elyra::filter").unwrap();
+        assert!(
+            parts.strukt.contains("pub stage: Option<Vec<String>>,"),
+            "{}",
+            parts.strukt
+        );
+        let n = names("Customer");
+        let commands = crate::resource_backend::render_commands(&m, &n, false, "/api/customers");
+        for part in [
+            "pub async fn customers_stage(ctx: Ctx, id: i64) -> Result<serde_json::Value> {",
+            "pub async fn customers_move(ctx: Ctx, id: i64, to: String) -> Result<serde_json::Value> {",
+            ".post(format!(\"{PATH}/{id}/stage\"))",
+            "ctx.dispatch(CustomerUpdated { customer }).await?;",
+        ] {
+            assert!(commands.contains(part), "{part}: {commands}");
+        }
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
+        let index = file("Index.svelte");
+        for part in [
+            "Empty, StageBadge, Table } from \"@elyra/ui\"",
+            "<StageBadge stage={row.stage} />",
+            "filter: { options: [[\"_open\", \"Open\"], [\"_closed\", \"Closed\"], [\"new\", \"New\"], [\"open\", \"Open\"], [\"solved\", \"Solved\"]] }",
+        ] {
+            assert!(index.contains(part), "{part}: {index}");
+        }
+        // Not edited in the table.
+        assert!(!index.contains("key: \"stage\", label: \"Stage\", filter: { options: [[\"_open\", \"Open\"], [\"_closed\", \"Closed\"], [\"new\", \"New\"], [\"open\", \"Open\"], [\"solved\", \"Solved\"]] }, groupable: true, edit:"), "{index}");
+        let show = file("Show.svelte");
+        assert!(
+            show.contains("<Stage of={() => api.customers_stage(id)} onmove={(to) => api.customers_move(id, to)} />"),
+            "{show}"
+        );
+        assert!(show.contains("Spinner, Stage"), "{show}");
+        let form = file("Form.svelte");
+        assert!(!form.contains("name=\"stage\""), "{form}");
+        // A new one starts as the first stage.
+        assert!(form.contains("stage: \"new\""), "{form}");
     }
 
     #[test]
@@ -3810,6 +3951,7 @@ pub struct Customer {
             default: None,
             references: None,
             due: false,
+            stages: Vec::new(),
         };
         let mut m = customer();
         m.editable.insert(1, field("queue_id", Format::Team));
@@ -3890,6 +4032,7 @@ pub struct Customer {
                 default: None,
                 references: None,
                 due: false,
+                stages: Vec::new(),
             },
         );
         let n = names("Customer");

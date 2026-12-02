@@ -4,6 +4,7 @@ namespace Elyra\Backend\Lists;
 
 use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Due\Due;
+use Elyra\Backend\Stages\Stages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -30,11 +31,13 @@ use Illuminate\Support\Carbon;
  * `waiting`, `approved`, `declined` and `none`, and answers each row's
  * current approval in `approvals`, by the row's key. One of kind `due`
  * (RFC 0106) takes `overdue`, `today`, `week` and `none`, by the column as
- * a day (or, cast so, a moment) in the app's timezone.
+ * a day (or, cast so, a moment) in the app's timezone. One of kind
+ * `stage` (RFC 0107), on a model with `ElyraStages`, takes its stages'
+ * keys, `_open` (not closed) and `_closed`.
  */
 class ElyraList
 {
-    private const KINDS = ['text', 'options', 'range', 'dates', 'approval', 'due'];
+    private const KINDS = ['text', 'options', 'range', 'dates', 'approval', 'due', 'stage'];
 
     private const TOTALS = ['sum', 'avg', 'min', 'max', 'count'];
 
@@ -78,6 +81,12 @@ class ElyraList
                     if ($approvals) {
                         Approvals::filter($query, is_array($sent[$column]) ? $sent[$column] : [$sent[$column]], $request->user() ? (string) $request->user()->getAuthIdentifier() : null);
                     }
+
+                    continue;
+                }
+                if ($kind === 'stage') {
+                    // A record's stage (RFC 0107): its keys, `_open` or `_closed`.
+                    Stages::filter($query, $column, is_array($sent[$column]) ? $sent[$column] : [$sent[$column]]);
 
                     continue;
                 }

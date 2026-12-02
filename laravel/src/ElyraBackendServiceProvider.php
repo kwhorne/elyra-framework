@@ -22,6 +22,7 @@ use Elyra\Backend\Http\Controllers\InboxController;
 use Elyra\Backend\Http\Controllers\NotificationController;
 use Elyra\Backend\Http\Controllers\PeopleController;
 use Elyra\Backend\Http\Controllers\RemindersController;
+use Elyra\Backend\Http\Controllers\StagesController;
 use Elyra\Backend\Http\Controllers\TeamsController;
 use Elyra\Backend\Http\Controllers\TranscriptionController;
 use Elyra\Backend\Http\Controllers\UpdateController;
@@ -32,6 +33,7 @@ use Elyra\Backend\Lists\ElyraDestroyMany;
 use Elyra\Backend\Lists\ElyraList;
 use Elyra\Backend\Lists\ElyraRestoreMany;
 use Elyra\Backend\Lists\ElyraUpdateMany;
+use Elyra\Backend\Stages\Stages;
 use Elyra\Backend\Watchers\Watchers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Console\AboutCommand;
@@ -235,6 +237,26 @@ class ElyraBackendServiceProvider extends ServiceProvider
             Route::get('/elyra/teams', fn (Request $request) => TeamsController::index($request));
             foreach ($models as $resource => $model) {
                 Route::post('/'.trim($resource, '/').'/{id}/take', fn (Request $request, string $id) => TeamsController::take($request, $model, $id));
+            }
+        });
+
+        /*
+         * A record's stage (RFC 0107), for each model named (with
+         * `ElyraStages`): `GET /elyra/stages/{resource}` (`{ stages, counts }`,
+         * through `viewAny`; not under the resource, where its `show` is), `GET /{resource}/{id}/stage` (`{ stage, label,
+         * closed, next }`, the stages the user may move it to) and `POST` (`{
+         * to }`) to move it, by the stage's ways, ability and approval.
+         * Inside `auth:sanctum`:
+         *
+         *     Route::elyraStages(['cases' => CaseFile::class]);
+         */
+        Route::macro('elyraStages', function (array $models) {
+            foreach ($models as $resource => $model) {
+                Stages::resource($model, $resource);
+                $path = '/'.trim($resource, '/');
+                Route::get('/elyra/stages'.$path, fn (Request $request) => StagesController::index($request, $model));
+                Route::get($path.'/{id}/stage', fn (Request $request, string $id) => StagesController::show($request, $model, $id));
+                Route::post($path.'/{id}/stage', fn (Request $request, string $id) => StagesController::move($request, $model, $id));
             }
         });
 

@@ -202,6 +202,14 @@ export const WORDS = {
     dueThisWeek: "This week",
     noDueDate: "No due date",
   },
+  stage: {
+    stage: "Stage",
+    moveTo: "Move to…",
+    markAs: ["Mark as :stage", "stage"],
+    moving: "Moving…",
+    open: "Open",
+    closed: "Closed",
+  },
   away: {
     away: "Away",
     from: "From",

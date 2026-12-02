@@ -15,6 +15,21 @@ migrate` once: the approvals table gains `decided_for`. An app turning on
 
 ### Added
 
+- **A record's stage** (`@elyra/ui`, `rata make:resource`, the Laravel
+  package, RFC 0107). `ElyraStages` and the model's `stages()`: the
+  stages in order, the ways between them (`next`), a stage that needs
+  the record approved or a policy ability, and closed ones, out of the
+  inbox and the due notices. The rules hold on every write, the move and
+  the update alike (422 with why, or 403); `Stages::force()` for a
+  seeder. `Route::elyraStages([...])`: the stages and their counts, a
+  record's stage with where the user may move it, and the move. A move is
+  a history line, tells the watchers (*Ada moved case 2041 to Solved*),
+  doesn't undo an approval, and fires `StageMoved`. The list's `stage`
+  filter (the keys, `_open`, `_closed`). `<Stage>` (*Mark as Solved*,
+  *Move to…*) and `<StageBadge>`;
+  `stage:stage(new,open,solved)` in `make:resource --backend --generate`.
+  Tested against a real Laravel app in CI.
+
 - **Due by** (`@elyra/ui`, `rata make:resource`, the Laravel package,
   RFC 0106). A model's `$dueField` (with `ElyraAssignments`) is the day
   its work is due by, or, cast to `datetime`, the moment. The list's

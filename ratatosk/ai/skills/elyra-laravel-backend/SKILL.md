@@ -158,7 +158,12 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   stand-in decides in their place; don't re-ask approvals of someone else
   while they're away. A deadline (`due_on:due`, RFC 0106) is `$dueField`,
   the list's `'due_on' => 'due'` filter and `ElyraBackend::due([...])`;
-  don't write an overdue job or a "due soon" notice of your own.
+  don't write an overdue job or a "due soon" notice of your own. A
+  record's stage (`stage:stage(new,open,solved)`, RFC 0107) is
+  `ElyraStages`, the model's `stages()` (`next`, `closed`, `ability`,
+  `approved`), `Route::elyraStages([...])` and the list's `'stage' =>
+  'stage'` filter; moved by `POST .../stage`; don't write the status
+  rules in a controller or a `scopeInbox` for "closed".
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

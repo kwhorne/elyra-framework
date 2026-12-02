@@ -162,6 +162,8 @@ final class Due
             if (method_exists($model, 'scopeInbox')) {
                 $query->inbox();
             }
+            // RFC 0107: a record in a closed stage is done, and isn't told.
+            \Elyra\Backend\Stages\Stages::open($query);
             foreach ($query->cursor() as $record) {
                 $due = self::at($record);
                 if ($due === null) {

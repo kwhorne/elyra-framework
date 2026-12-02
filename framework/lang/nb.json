@@ -302,6 +302,14 @@
       "dueThisWeek": "Denne uka",
       "noDueDate": "Uten frist"
     },
+    "stage": {
+      "stage": "Fase",
+      "moveTo": "Flytt til…",
+      "markAs": "Merk som :stage",
+      "moving": "Flytter…",
+      "open": "Åpen",
+      "closed": "Lukket"
+    },
     "away": {
       "away": "Borte",
       "from": "Fra",
