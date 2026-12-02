@@ -8,7 +8,10 @@
   `onmove(record, to)` writes: a refusal puts it back and says why. A
   closed stage is folded to its count and latest few; `onmore(key, page)`
   answers a column's next page. `card` is the app's snippet for a card,
-  else its `title`, `person` and `due`.
+  else its `title`, `person` and `due`, and, when the server keeps the
+  moves (RFC 0110), how long it's been in its stage (`stage_since`, by
+  the answer's `now` when it has one) and *Stale* (`stale`, its border
+  and the word, not the colour alone).
 -->
 <script>
   import { useWords } from "./internal/words.js";
@@ -16,6 +19,7 @@
   import Dropdown from "./Dropdown.svelte";
   import MenuItem from "./MenuItem.svelte";
   import DueBadge from "./DueBadge.svelte";
+  import { since as elapsed, span } from "./internal/durations.js";
 
   let {
     board = null,
@@ -33,6 +37,7 @@
   } = $props();
 
   const words = useWords("board", () => labels);
+  const stageWords = useWords("stage", () => labels);
 
   /** The columns, kept here so a move shows at once. */
   let columns = $state([]);
@@ -181,6 +186,7 @@
               <li
                 class="card"
                 class:picked={picked && idOf(picked.record) === idOf(record)}
+                class:stale={record.stale}
                 draggable={nextOf(record).length > 0}
                 tabindex="0"
                 aria-roledescription={words.card}
@@ -199,6 +205,11 @@
                     {#if person}{@render person(record)}{/if}
                     {#if due && due(record)}<DueBadge due={due(record)} />{/if}
                   </div>
+                  {#if record.stage_since}
+                    <p class="since">
+                      {stageWords.inStageFor(span(elapsed(record.stage_since, board?.now), stageWords))}{#if record.stale}<span class="stale">{stageWords.stale}</span>{/if}
+                    </p>
+                  {/if}
                 {/if}
                 {#if nextOf(record).length > 0}
                   <Dropdown size="sm" variant="ghost" label={words.moveTo} align="end">
@@ -237,6 +248,9 @@
   .card.picked { border-color: var(--elyra-accent); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
   .card .title { font-weight: 500; }
   .card .meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .card .since { margin: 0; font-size: 0.85em; color: var(--elyra-muted); display: flex; gap: 6px; align-items: baseline; }
+  .card .since .stale { color: var(--elyra-warning); font-weight: 600; }
+  .card.stale { border-color: var(--elyra-warning); border-left-width: 3px; }
   .card :global(.elyra-dropdown) { align-self: flex-end; }
   .link { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
   .link:hover { text-decoration: underline; }

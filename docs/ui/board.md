@@ -40,6 +40,11 @@ list's search and filters ([backend](../backend.md#the-board)).
   record's `title`, `name`, or `title(record)`), `person(record)` and
   the `<DueBadge>` of `due(record)`; `onopen(record)` makes the title
   a link.
+- **Time in its stage** ([RFC 0110](../proposals/0110-time-in-stage.md)):
+  when the server keeps the moves, each card's `stage_since` reads *5
+  days in this stage*, by the answer's `now`; a `stale` one has a warning
+  border and *Stale*. See [StageTimes](stage-times.md) for the times of
+  the whole list.
 
 ## Accessibility
 

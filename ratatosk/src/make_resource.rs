@@ -1245,7 +1245,7 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
         // A record's stage, and moving it (RFC 0107).
         stage_command = if backend.is_some() && m.editable.iter().any(Field::is_stage) {
             let board = if m.board {
-                format!("        {0}_board,\n", n.plural)
+                format!("        {0}_board,\n        {0}_stage_times,\n", n.plural)
             } else {
                 String::new()
             };
@@ -3101,7 +3101,13 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                     } else {
                         format!("'next' => ['{}']", stage.stages[i + 1])
                     };
-                    format!("          '{key}' => [{rule}],\n")
+                    // Time in stage (RFC 0110): how long in one is too long.
+                    let stale = if i == 1 && i != last {
+                        " // 'stale' => '3 days'"
+                    } else {
+                        ""
+                    };
+                    format!("          '{key}' => [{rule}],{stale}\n")
                 })
                 .collect();
             println!(
@@ -3114,7 +3120,9 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  {{\n      \
                  return [\n{lines}      ];\n  \
                  }}\n\n\
-                 And `Route::elyraStages(['{route}' => {ty}::class])` inside `auth:sanctum`.",
+                 And `Route::elyraStages(['{route}' => {ty}::class])` inside `auth:sanctum`; with\n\
+                 `ElyraBackend::stages()` in a service provider's `boot` (then `php artisan migrate`), each\n\
+                 move is kept: since when it's in its stage, a stage's `'stale'`, and the times (RFC 0110).",
                 human = n.human,
                 ty = model.name,
                 col = stage.column,
@@ -4011,6 +4019,15 @@ pub struct Customer {
             commands.contains("#[command(live)]\npub async fn customers_board("),
             "{commands}"
         );
+        // Its times in stage (RFC 0110).
+        assert!(
+            commands.contains("#[command(live)]\npub async fn customers_stage_times(ctx: Ctx, query: CustomerQuery, from: Option<i64>, to: Option<i64>) -> Result<serde_json::Value> {"),
+            "{commands}"
+        );
+        assert!(
+            commands.contains(".query(&Period { times: 1, from, to })"),
+            "{commands}"
+        );
         let (files, _) =
             crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
         let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
@@ -4019,9 +4036,13 @@ pub struct Customer {
             routes.contains("\"/customers/board\": () => import(\"./Index.svelte\"),"),
             "{routes}"
         );
+        assert!(
+            routes.contains("\"/customers/board/times\": () => import(\"./Index.svelte\"),"),
+            "{routes}"
+        );
         let index = file("Index.svelte");
         for part in [
-            "import { Board, Button, Callout, Empty, Input, StageBadge, Table } from \"@elyra/ui\";",
+            "import { Board, Button, Callout, Empty, Input, StageBadge, StageTimes, Table } from \"@elyra/ui\";",
             "const boardMode = $derived(($route.path ?? \"\").endsWith(\"/board\"));",
             "const board = $derived(boardMode ? live.customers_board(query, null, null) : null);",
             "aria-pressed={boardMode} href=\"/customers/board\">Board</Button>",
@@ -4031,6 +4052,12 @@ pub struct Customer {
             "onmove={(r, to) => api.customers_move(r.id, to)}",
             "onmore={(key, page) => api.customers_board(query, key, page)}",
             "  </Table>\n{/if}\n</div>",
+            // RFC 0110: the times, by a period.
+            "const timesMode = $derived(($route.path ?? \"\").endsWith(\"/board/times\"));",
+            "const times = $derived(timesMode ? live.customers_stage_times(query, periodFrom(period), null) : null);",
+            "aria-pressed={timesMode} href=\"/customers/board/times\">Times</Button>",
+            "{:else if timesMode}",
+            "<StageTimes times={$times?.value ?? null} />",
         ] {
             assert!(index.contains(part), "{part}: {index}");
         }

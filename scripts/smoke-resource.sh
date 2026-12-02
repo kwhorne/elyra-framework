@@ -197,6 +197,11 @@ grep -q "'board' => 'stage'," ticket.txt || fail "no board in the list hint (RFC
 grep -q 'pub async fn tickets_board(' src/resources/ticket/commands.rs || fail "no tickets_board command (RFC 0108)"
 grep -qF '"/tickets/board": () => import("./Index.svelte"),' app/src/resources/tickets/index.js || fail "no board route (RFC 0108)"
 grep -qF 'onmove={(r, to) => api.tickets_move(r.id, to)}' app/src/resources/tickets/Index.svelte || fail "the tickets' board doesn't move a card (RFC 0108)"
+# Their times in stage (RFC 0110), at /tickets/board/times.
+grep -q 'pub async fn tickets_stage_times(' src/resources/ticket/commands.rs || fail "no tickets_stage_times command (RFC 0110)"
+grep -qF '"/tickets/board/times": () => import("./Index.svelte"),' app/src/resources/tickets/index.js || fail "no times route (RFC 0110)"
+grep -qF '<StageTimes times={$times?.value ?? null} />' app/src/resources/tickets/Index.svelte || fail "the tickets' times aren't shown (RFC 0110)"
+grep -q 'ElyraBackend::stages()' ticket.txt || fail "no stages() hint (RFC 0110): $(cat ticket.txt)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"

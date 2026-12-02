@@ -288,7 +288,8 @@ class Customer extends Model
         return [
             'new' => ['next' => ['open']],
             'open' => ['label' => 'In progress', 'next' => ['waiting', 'signed', 'solved']],
-            'waiting' => ['next' => ['open', 'solved']],
+            // RFC 0110: three days waiting is too long.
+            'waiting' => ['next' => ['open', 'solved'], 'stale' => '3 days'],
             'signed' => ['next' => ['solved'], 'approved' => true],
             'solved' => ['next' => ['open'], 'closed' => true, 'ability' => 'close'],
         ];
@@ -711,7 +712,7 @@ PY
 python3 - <<'PY'
 p = "app/Providers/AppServiceProvider.php"
 s = open(p).read()
-s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n        \\Elyra\\Backend\\ElyraBackend::away();\n        \\Elyra\\Backend\\ElyraBackend::due(['customers' => \\App\\Models\\Customer::class]);\n        // RFC 0105: who may delete customers sets a colleague away.\n        \\Illuminate\\Support\\Facades\\Gate::define('elyra.away-for', fn ($user, $person) => $user->can('customers.delete'));\n", 1)
+s = s.replace("public function boot(): void\n    {\n", "public function boot(): void\n    {\n        \\Elyra\\Backend\\ElyraBackend::views();\n        \\Elyra\\Backend\\ElyraBackend::history();\n        \\Elyra\\Backend\\ElyraBackend::comments();\n        \\Elyra\\Backend\\ElyraBackend::approvals();\n        \\Elyra\\Backend\\ElyraBackend::watchers();\n        \\Elyra\\Backend\\ElyraBackend::reminders();\n        \\Elyra\\Backend\\ElyraBackend::teams();\n        \\Elyra\\Backend\\ElyraBackend::away();\n        \\Elyra\\Backend\\ElyraBackend::due(['customers' => \\App\\Models\\Customer::class]);\n        // RFC 0110: each move between stages kept, for the times in stage.\n        \\Elyra\\Backend\\ElyraBackend::stages();\n        // RFC 0105: who may delete customers sets a colleague away.\n        \\Illuminate\\Support\\Facades\\Gate::define('elyra.away-for', fn ($user, $person) => $user->can('customers.delete'));\n", 1)
 open(p, "w").write(s)
 PY
 grep -q 'ElyraBackend::views' app/Providers/AppServiceProvider.php || { echo "laravel-backend: views not turned on"; exit 1; }

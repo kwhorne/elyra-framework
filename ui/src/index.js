@@ -37,6 +37,7 @@ export { default as DueBadge } from "./DueBadge.svelte";
 export { default as Stage } from "./Stage.svelte";
 export { default as StageBadge } from "./StageBadge.svelte";
 export { default as Board } from "./Board.svelte";
+export { default as StageTimes } from "./StageTimes.svelte";
 export { default as Inbox } from "./Inbox.svelte";
 export { default as Remind } from "./Remind.svelte";
 export { default as Reminders } from "./Reminders.svelte";

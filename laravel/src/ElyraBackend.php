@@ -45,6 +45,18 @@ final class ElyraBackend
     }
 
     /**
+     * Time in stage (RFC 0110): the `elyra_stage_moves` table's migration,
+     * for `php artisan migrate`. Each move of a model with `ElyraStages` is
+     * kept from then on: since when a record is in its stage, a stage's
+     * `stale`, and the list's times (`times=1`). `php artisan
+     * elyra:stage-moves --from-history` fills in the records from before.
+     */
+    public static function stages(): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/stages');
+    }
+
+    /**
      * Send records to someone to approve (RFC 0097): the `elyra_approvals`
      * table's migration, for `php artisan migrate`. With `use
      * ElyraApprovals;` on the models and `Route::elyraApprovals([...])` in

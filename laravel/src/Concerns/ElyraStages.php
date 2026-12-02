@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
  * A stage without `next` may go to any other; `ability` is the policy's
  * (`update` without); `approved` needs the record approved (RFC 0097);
  * `closed` is done: out of the inbox, the team's queue and the due
- * notices. A write that breaks a rule is refused, 422 with why, or 403;
+ * notices; `stale` (`'3 days'`, RFC 0110) how long in it is too long. A write that breaks a rule is refused, 422 with why, or 403;
  * `Stages::force()` for a seeder or an import.
  */
 trait ElyraStages
@@ -33,6 +33,7 @@ trait ElyraStages
     public static function bootElyraStages(): void
     {
         static::creating(fn ($model) => Stages::creating($model));
+        static::created(fn ($model) => Stages::created($model));
         static::updating(fn ($model) => Stages::updating($model));
         static::updated(fn ($model) => Stages::updated($model));
     }

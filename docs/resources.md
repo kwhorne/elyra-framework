@@ -442,6 +442,12 @@ rata make:resource Case --backend /api/cases --board --generate title:string 'st
 - [`<Board>`](ui/board.md): a column per stage, a card per record (its
   title, and its due badge with a `due` field), moved by dragging, the
   keyboard or its *Move to…*, by the server's rules.
+- `/{plural}/board/times` ([RFC 0110](proposals/0110-time-in-stage.md)),
+  *Times* beside *Board*: how long the records sit in each stage and the
+  cycle time, [`<StageTimes>`](ui/stage-times.md), for 30 days, 90 days
+  or this year, by the same query (`{plural}_stage_times`). With
+  `ElyraBackend::stages()` on the server; each card then says how long
+  it's been in its stage, and a stage's `'stale'` marks it.
 - `{plural}_board(query, stage, page)`, live: a move anywhere re-reads it.
 - rata prints `'board' => 'stage'` for the controller's `elyraList`.
 

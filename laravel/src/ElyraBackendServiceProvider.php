@@ -6,6 +6,7 @@ use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Console\AwayCommand;
 use Elyra\Backend\Console\ContractCommand;
 use Elyra\Backend\Console\DueCommand;
+use Elyra\Backend\Console\StageMovesCommand;
 use Elyra\Backend\Console\PruneHistoryCommand;
 use Elyra\Backend\Console\ReleaseCommand;
 use Elyra\Backend\Console\SendRemindersCommand;
@@ -116,7 +117,7 @@ class ElyraBackendServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class, AwayCommand::class, DueCommand::class]);
+            $this->commands([ContractCommand::class, ReleaseCommand::class, PruneHistoryCommand::class, SendRemindersCommand::class, AwayCommand::class, DueCommand::class, StageMovesCommand::class]);
             // `php artisan about`: which Elyra release this is (RFC 0057).
             AboutCommand::add('Elyra', fn () => ['Version' => ElyraBackend::VERSION]);
         }
