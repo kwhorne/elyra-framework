@@ -9,9 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.70.0] — 2026-12-02
+
+**Work shared out.** An approval goes through steps, one after another,
+asked by the asker and by the model's rule, a decline ending it and a
+change starting it again (RFC 0101). A record is given to a team and
+taken by one of it, the inbox has *For my teams*, and a team can be an
+approval step (RFC 0102). And the OS's notice does the work: *Approve*
+on an approval, by the app's own actions for the notice's kind
+(RFC 0103), and *Done* and *Snooze* on a due reminder, locally and over
+Laravel (RFC 0104). `make:resource`, `make:inbox` and `make:reminders`
+write it.
+
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
 migrate` once: the approvals table gains the columns for steps and who
-decided.
+decided. Code that builds a `RowApproval` with a struct literal adds
+`step: None, steps: None` (or `..Default::default()`); everything else
+is opted into: `approvalSteps()` on a model, `ElyraBackend::teams()` and
+`Route::elyraTeams([...])`, and `App::notification_actions(...)`.
 
 ### Added
 
@@ -5817,7 +5832,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/kwhorne/elyra-framework/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/kwhorne/elyra-framework/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/kwhorne/elyra-framework/compare/v0.66.0...v0.67.0
