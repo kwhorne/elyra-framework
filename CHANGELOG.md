@@ -11,9 +11,24 @@ called out under **Changed** with a migration note.
 
 **Upgrading:** an app with `ElyraBackend::approvals()` runs `php artisan
 migrate` once: the approvals table gains `decided_for`. An app turning on
-`ElyraBackend::due()` runs it too: the `elyra_due_told` table.
+`ElyraBackend::due()` runs it too: the `elyra_due_told` and
+`elyra_escalations` tables.
 
 ### Added
+
+- **Escalation** (the Laravel package, `@elyra/ui`, RFC 0109). Someone
+  else told when work waits too long. The model's `escalateTo($why)`
+  names who (a user, users or a team; `due` or `approval`), and
+  `$escalateAfter` how long past due (a day by default); an approval
+  escalates after `elyra.approvals.escalate_after` (off by default).
+  `elyra:due` tells them once per due date or request (*Case 2041 is 2
+  days overdue: Grace has it*), through a stand-in for someone away,
+  never the person who has it; a history line, and the event
+  `RecordEscalated`. Nothing is moved. The inbox's *Escalated to me*
+  lists it while it's still late, with who has it; `<Inbox>` shows it
+  when there is some, `<History>` its line, and `inboxCount` reads again
+  on its notice. `elyra:due --now` runs it as at a moment. Tested
+  against a real Laravel app in CI.
 
 - **The board** (`@elyra/ui`, `rata make:resource --board`, the Laravel
   package, RFC 0108). A list with stages as a column per stage, its count

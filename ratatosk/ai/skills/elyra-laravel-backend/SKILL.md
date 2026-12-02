@@ -158,7 +158,11 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   stand-in decides in their place; don't re-ask approvals of someone else
   while they're away. A deadline (`due_on:due`, RFC 0106) is `$dueField`,
   the list's `'due_on' => 'due'` filter and `ElyraBackend::due([...])`;
-  don't write an overdue job or a "due soon" notice of your own. A
+  don't write an overdue job or a "due soon" notice of your own. Work
+  that waits too long (RFC 0109) is the model's `escalateTo($why)` (a
+  user, users or a team) and `$escalateAfter`, and
+  `ELYRA_APPROVALS_ESCALATE_AFTER` for approvals; `elyra:due` tells them
+  once; don't write an escalation job, or reassign the work. A
   record's stage (`stage:stage(new,open,solved)`, RFC 0107) is
   `ElyraStages`, the model's `stages()` (`next`, `closed`, `ability`,
   `approved`), `Route::elyraStages([...])` and the list's `'stage' =>

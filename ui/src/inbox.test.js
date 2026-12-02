@@ -99,3 +99,30 @@ describe("Inbox: approving from it (RFC 0100)", () => {
     expect(onchange).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Inbox: escalated to me (RFC 0109)", () => {
+  it("its section only when something is, each with who has it", async () => {
+    render(Inbox, { of: async () => ({ ...inbox(), escalated: [], counts: { ...inbox().counts, escalated: 0 } }) });
+    await settle();
+    expect(document.querySelector(".elyra-inbox").textContent).not.toContain("Escalated to me");
+    document.body.innerHTML = "";
+    const escalated = [
+      item("cases", "88", "Broken delivery", { why: "due", late: now - 2 * 86400, due: now - 2 * 86400, overdue: true, holder: { id: "4", name: "Grace", team: false } }),
+      item("cases", "93", "Lost parcel", { why: "due", late: now - 86400, due: now - 86400, overdue: true, holder: null }),
+      item("cases", "95", "Damaged", { why: "due", late: now - 86400, due: now - 86400, overdue: true, holder: { id: "2", name: "Support", team: true } }),
+      item("invoices", "2041", "2041", { why: "approval", late: now - 6 * 86400, holder: { id: "9", name: "Omar", team: false } }),
+    ];
+    render(Inbox, { of: async () => ({ ...inbox(), escalated, now, counts: { ...inbox().counts, escalated: 4 } }) });
+    await settle();
+    const root = document.querySelector(".elyra-inbox");
+    const headings = [...root.querySelectorAll("h3")].map((h) => h.textContent.replace(/\s+/g, " ").trim());
+    expect(headings).toEqual(["Waiting for my approval 1", "Escalated to me 4", "Assigned to me 60", "Reminders due 1"]);
+    const part = root.querySelectorAll(".part")[1];
+    expect(part.textContent).toContain("Grace has it");
+    expect(part.textContent).toContain("nobody has it");
+    expect(part.textContent).toContain("team Support has it");
+    expect(part.textContent).toContain("waiting for Omar");
+    // An overdue one has its badge.
+    expect(part.textContent).toContain("overdue");
+  });
+});

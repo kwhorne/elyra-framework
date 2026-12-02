@@ -91,7 +91,9 @@ final class ElyraBackend
      * artisan migrate`, and `elyra:due` in the schedule every minute, which
      * tells the person assigned to each of `$models`' records (resource =>
      * class, each with `$dueField`) the morning before it's due and once
-     * when it's overdue.
+     * when it's overdue; and escalates (RFC 0109) what of theirs waited too
+     * long, overdue or an approval, to whoever the model's `escalateTo()`
+     * names (`elyra_escalations`).
      */
     public static function due(array $models): void
     {

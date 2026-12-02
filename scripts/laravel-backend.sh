@@ -294,6 +294,12 @@ class Customer extends Model
         ];
     }
 
+    /** RFC 0109: a day overdue, Ada (who leads) is told; an approval waiting, Cy (finance). */
+    public function escalateTo(string $why)
+    {
+        return \App\Models\User::where('email', $why === 'approval' ? 'cy@example.com' : 'ada@example.com')->first();
+    }
+
     /** RFC 0099: a closed customer isn't work in the inbox. */
     public function scopeInbox($query)
     {
@@ -695,7 +701,9 @@ p.write_text(p.read_text() + "\nANTHROPIC_API_KEY=sk-ant-server-test\n"
              "OPENAI_API_KEY=sk-openai-server-test\n"
              "ELYRA_TRANSCRIPTION_UPSTREAM=http://127.0.0.1:8767\n"
              "ELYRA_TRANSCRIPTION_PER_MINUTE=4\n"
-             "ELYRA_TRANSCRIPTION_MAX_KB=64\n")
+             "ELYRA_TRANSCRIPTION_MAX_KB=64\n"
+             # RFC 0109: an approval waiting three days is escalated.
+             "ELYRA_APPROVALS_ESCALATE_AFTER=\"3 days\"\n")
 PY
 
 # RFC 0076: the saved views' table, and RFC 0089: the history's, turned on

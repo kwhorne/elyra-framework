@@ -3072,7 +3072,17 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
                  protected $dueField = '{col}';\n\n\
                  With a person field, `ElyraBackend::due(['{route}' => {ty}::class])` in a service provider's\n\
                  `boot` (then `php artisan migrate`; it schedules `elyra:due` every minute) tells them the\n\
-                 morning before and once when it's overdue.",
+                 morning before and once when it's overdue.
+
+                 Escalated when it's late (RFC 0109): on the {ty} model, who is told (a user, users or a
+                 team; `$why` is `due` or `approval`) and how long past due:
+
+                   protected $escalateAfter = '1 day';
+
+                   public function escalateTo(string $why): mixed
+                   {{
+                       return null; // the lead: $this->team?->lead
+                   }}",
                 human = n.human,
                 ty = model.name,
                 col = due.column,

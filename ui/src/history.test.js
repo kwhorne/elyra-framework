@@ -137,3 +137,19 @@ describe("History", () => {
     expect(screen.getByRole("alert").textContent).toBe("offline");
   });
 });
+
+describe("History: escalated (RFC 0109)", () => {
+  it("says who it was escalated to and why, by the app", async () => {
+    const of = vi.fn(async () => [
+      line(2, { user: null, action: "escalated", changes: { why: [null, "approval"], to: [null, ["9"]] }, names: { 9: "Cy" } }),
+      line(1, { user: null, action: "escalated", changes: { why: [null, "due"], to: [null, ["7", "8"]] }, names: { 7: "Ada", 8: "Lena" } }),
+    ]);
+    render(History, { of });
+    await settle();
+    const [approval, due] = items();
+    expect(approval).toContain("Escalated to Cy: the approval waited");
+    expect(due).toContain("Escalated to Ada, Lena: overdue");
+    // Not field by field.
+    expect(due).not.toContain("set to");
+  });
+});

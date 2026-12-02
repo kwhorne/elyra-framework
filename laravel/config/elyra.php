@@ -92,6 +92,16 @@ return [
         'morning' => env('ELYRA_DUE_MORNING', '08:00'),
     ],
 
+    /*
+     * Escalation (RFC 0109): how long an approval may wait before whoever
+     * the model's `escalateTo('approval')` names is told (`'3 days'`,
+     * `'12 hours'`); null, by default, never. How long past due a record
+     * escalates is the model's `$escalateAfter`.
+     */
+    'approvals' => [
+        'escalate_after' => env('ELYRA_APPROVALS_ESCALATE_AFTER'),
+    ],
+
     'watchers' => [
         'auto' => [
             'created' => (bool) env('ELYRA_WATCH_CREATED', true),

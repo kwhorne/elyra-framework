@@ -35,6 +35,12 @@ final class Due
         }
     }
 
+    /** The models `elyra:due` tells about (and escalates, RFC 0109), by resource. */
+    public static function models(): array
+    {
+        return self::$models;
+    }
+
     /** The model's due field, or null. */
     public static function field(Model $model): ?string
     {
