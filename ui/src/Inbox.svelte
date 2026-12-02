@@ -8,7 +8,8 @@
   *Decline…* (RFC 0100): `onapprove(item)`, `ondecline(item, reason)`.
   An item given to a team of the user's (RFC 0102, *For my teams*) has
   *Take it*: `ontake(item)`. An item asked of someone away the user
-  stands in for (RFC 0105) says *for Linus*. After any of them it reads again and calls
+  stands in for (RFC 0105) says *for Linus*. An item with a due date
+  (RFC 0106) has its badge, by the server's `now`. After any of them it reads again and calls
   `onchange()` (the navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
 -->
@@ -17,6 +18,7 @@
   import { useAppLocale, useWords } from "./internal/words.js";
   import { anHour, nextMonday, tomorrowMorning } from "./internal/reminders.js";
   import Button from "./Button.svelte";
+  import DueBadge from "./DueBadge.svelte";
   import Dropdown from "./Dropdown.svelte";
   import MenuItem from "./MenuItem.svelte";
   import Spinner from "./Spinner.svelte";
@@ -129,6 +131,7 @@
                     <a href={href(item.url)}>{item.title}</a>
                     {#if item.team}<span class="kind">· {item.team.name}</span>{/if}
                     {#if item.for}<span class="kind">· {words.forPerson(item.for.name)}</span>{/if}
+                    {#if item.due}<DueBadge due={item.due} now={inbox?.now} />{/if}
                     {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
                   </p>
                   {#if item.reminder?.note}<p class="note">{item.reminder.note}</p>{/if}

@@ -156,7 +156,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   write a "claim" endpoint of your own. Someone away (RFC 0105) is
   `ElyraBackend::away()` and `Route::elyraAway()` (`rata make:away`); their
   stand-in decides in their place; don't re-ask approvals of someone else
-  while they're away.
+  while they're away. A deadline (`due_on:due`, RFC 0106) is `$dueField`,
+  the list's `'due_on' => 'due'` filter and `ElyraBackend::due([...])`;
+  don't write an overdue job or a "due soon" notice of your own.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

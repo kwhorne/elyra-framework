@@ -3,6 +3,7 @@
 namespace Elyra\Backend\Lists;
 
 use Elyra\Backend\Approvals\Approvals;
+use Elyra\Backend\Due\Due;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -27,11 +28,13 @@ use Illuminate\Support\Carbon;
  * count and totals over every row that matched. A filter of kind
  * `approval` (RFC 0098), on a model with `ElyraApprovals`, takes `mine`,
  * `waiting`, `approved`, `declined` and `none`, and answers each row's
- * current approval in `approvals`, by the row's key.
+ * current approval in `approvals`, by the row's key. One of kind `due`
+ * (RFC 0106) takes `overdue`, `today`, `week` and `none`, by the column as
+ * a day (or, cast so, a moment) in the app's timezone.
  */
 class ElyraList
 {
-    private const KINDS = ['text', 'options', 'range', 'dates', 'approval'];
+    private const KINDS = ['text', 'options', 'range', 'dates', 'approval', 'due'];
 
     private const TOTALS = ['sum', 'avg', 'min', 'max', 'count'];
 
@@ -75,6 +78,12 @@ class ElyraList
                     if ($approvals) {
                         Approvals::filter($query, is_array($sent[$column]) ? $sent[$column] : [$sent[$column]], $request->user() ? (string) $request->user()->getAuthIdentifier() : null);
                     }
+
+                    continue;
+                }
+                if ($kind === 'due') {
+                    // Due by (RFC 0106): overdue, today, within a week, no date.
+                    Due::filter($query, $column, is_array($sent[$column]) ? $sent[$column] : [$sent[$column]]);
 
                     continue;
                 }

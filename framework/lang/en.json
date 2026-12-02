@@ -292,6 +292,16 @@
       "awayUntil": "Away until :date",
       "awayUntilBack": "Away until back"
     },
+    "due": {
+      "dueToday": "Due today",
+      "dueTomorrow": "Due tomorrow",
+      "dueOn": "Due :date",
+      "overdue": "Overdue",
+      "overdueDays": "{1} 1 day overdue|[2,*] :count days overdue",
+      "due": "Due",
+      "dueThisWeek": "This week",
+      "noDueDate": "No due date"
+    },
     "away": {
       "away": "Away",
       "from": "From",

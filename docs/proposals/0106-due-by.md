@@ -1,6 +1,6 @@
 # RFC 0106 — Due by: a date on a record's work, and told before it's late
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0095](0095-a-reminder-on-a-record.md), [RFC 0096](0096-assigned-to.md), [RFC 0099](0099-for-me.md) and [RFC 0102](0102-teams.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -153,6 +153,43 @@ Accepted 2026-12-02, with the open questions' recommendations:
 4. **A record is done when the model's `scopeInbox` leaves it out.**
 5. **No working days;** the date is read as given.
 6. **Told once** when overdue.
+
+## As built
+
+As designed, with these differences:
+
+- **`ElyraBackend::due(['cases' => CaseFile::class])`** names the models
+  `elyra:due` tells about, by resource (for the notice's link), beside
+  turning on the table and the schedule.
+- **A moment is a column the model casts to `datetime`**
+  (`immutable_datetime`, `timestamp`); any other column is read as a day
+  (its first ten characters), due at the midnight after it.
+- **The list doesn't answer `now`:** that would be a new field on
+  substrate's `Page`. `<DueBadge>` uses the desktop's clock in a list;
+  the inbox answers `now` and its badges use it.
+- **The inbox's `overdue`** is beside `counts`, not in it: the
+  navigation's `inboxCount` adds `counts` up.
+- **Told:** the notice is `RecordDue` (`action: "due"`, `kind` `soon` or
+  `overdue`, `due`). `soon` from the morning before (`elyra.due.morning`,
+  08:00 in the app's timezone): *Customer 2041 is due tomorrow*, or *… is
+  due today* when the day has come before it was told; `overdue` once
+  it's past: *… is overdue*. Each told is a row of `elyra_due_told`
+  (model, record, kind, due, person), so a moved date or another person
+  tells again. Only the first person field is told.
+- **rata:** `due_on:due` is a day (a date column and picker); a moment is
+  the model's cast, by hand. The badge is the list's cell (the last column
+  when the field comes after the first five) and the detail view's;
+  *Overdue* toggles `filters.due_on = ["overdue"]`; `make:inbox`
+  needs nothing, `<Inbox>` shows the badge. A `due` field is refused
+  without `--backend`.
+- **Tested** against the test app the Laravel CI job builds (a
+  customer's `due_on`, Bob's): `framework/tests/laravel_due.rs` is a step
+  of its own (each state of the filter and two at once; Bob's inbox in
+  order, `due`, `overdue` and `now`, `overdue` not in `counts`; with the
+  app's folder, `php artisan elyra:due` telling the late one and today's,
+  tomorrow's only after 08:00, the later one not, once each, and again
+  for a moved date); the components' tests; and `make:resource ...
+  due:due?` in the smoke.
 
 ## Not in this RFC
 
