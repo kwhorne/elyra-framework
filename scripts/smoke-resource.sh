@@ -184,7 +184,7 @@ grep -q "'due' => 'due'" out.txt || fail "no due filter in the list hint (RFC 01
 grep -qF '<DueBadge due={row.due} />' app/src/resources/invoices/Index.svelte || fail "the invoices' rows have no due badge (RFC 0106)"
 grep -q 'onclick={toggleOverdue}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Overdue (RFC 0106)"
 # A record's stage (RFC 0107): a ticket, moved by its button.
-"$rata" make:resource Ticket --backend /api/tickets --generate title:string 'status:stage(new,open,solved)' >ticket.txt 2>&1 \
+"$rata" make:resource Ticket --backend /api/tickets --board --generate title:string 'status:stage(new,open,solved)' >ticket.txt 2>&1 \
   || fail "a ticket with a stage wasn't made: $(cat ticket.txt)"
 grep -q "protected \$stageField = 'status';" ticket.txt || fail "no stage hint (RFC 0107): $(cat ticket.txt)"
 grep -q "Route::elyraStages(\['tickets'" ticket.txt || fail "no stage route hint (RFC 0107): $(cat ticket.txt)"
@@ -192,6 +192,11 @@ grep -q "'status' => 'stage'" ticket.txt || fail "no stage filter in the list hi
 grep -qF '<StageBadge stage={row.status} />' app/src/resources/tickets/Index.svelte || fail "the tickets' rows have no stage badge (RFC 0107)"
 grep -qF '<Stage of={() => api.tickets_stage(id)} onmove={(to) => api.tickets_move(id, to)} />' app/src/resources/tickets/Show.svelte || fail "the ticket can't be moved on (RFC 0107)"
 grep -q 'pub async fn tickets_move(' src/resources/ticket/commands.rs || fail "no tickets_move command (RFC 0107)"
+# The board (RFC 0108): the tickets by their stages, at /tickets/board.
+grep -q "'board' => 'stage'," ticket.txt || fail "no board in the list hint (RFC 0108): $(cat ticket.txt)"
+grep -q 'pub async fn tickets_board(' src/resources/ticket/commands.rs || fail "no tickets_board command (RFC 0108)"
+grep -qF '"/tickets/board": () => import("./Index.svelte"),' app/src/resources/tickets/index.js || fail "no board route (RFC 0108)"
+grep -qF 'onmove={(r, to) => api.tickets_move(r.id, to)}' app/src/resources/tickets/Index.svelte || fail "the tickets' board doesn't move a card (RFC 0108)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"

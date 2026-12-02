@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  *       'totals' => ['amount' => 'sum'],
  *       'groups' => ['customer', 'status'],
  *       'trashed' => true, // a SoftDeletes model's trash (RFC 0088)
+ *       'board' => 'stage', // `board=1`: each stage's page and count (RFC 0108)
  *   ]);
  *
  * A key, a sort or a kind the options don't name is ignored; every value is
@@ -41,9 +42,9 @@ class ElyraList
 
     private const TOTALS = ['sum', 'avg', 'min', 'max', 'count'];
 
-    public static function apply(Builder $query, Request $request, array $options = []): ElyraPaginator
+    public static function apply(Builder $query, Request $request, array $options = []): ElyraPaginator|ElyraBoard
     {
-        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'groups' => [], 'per_page' => 25, 'max_per_page' => 100, 'trashed' => false];
+        $options += ['search' => [], 'sort' => [], 'filters' => [], 'totals' => [], 'groups' => [], 'per_page' => 25, 'max_per_page' => 100, 'trashed' => false, 'board' => null];
 
         // The trash (RFC 0088): with `'trashed' => true`, a list of a model
         // with SoftDeletes answers `trashed=only` (the deleted) and `with`.
@@ -98,6 +99,12 @@ class ElyraList
                 }
                 self::filter($query, $column, $kind, $sent[$column], $wrap);
             }
+        }
+
+        // The board (RFC 0108): each stage's first page and count, by the
+        // same search and filters, when the options allow it and it's asked.
+        if ($options['board'] && $request->boolean('board')) {
+            return ElyraBoard::answer($query, $request, $options);
         }
 
         // The totals: over every row that matched, before the sort and the page.

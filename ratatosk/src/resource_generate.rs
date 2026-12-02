@@ -244,6 +244,7 @@ pub(crate) fn model_from_fields(
         reminders: false,
         watch: false,
         approval: false,
+        board: false,
         editable,
         columns,
         generated: true,

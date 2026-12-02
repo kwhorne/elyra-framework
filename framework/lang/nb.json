@@ -310,6 +310,18 @@
       "open": "Åpen",
       "closed": "Lukket"
     },
+    "board": {
+      "board": "Tavle",
+      "list": "Liste",
+      "card": "kort",
+      "moveTo": "Flytt til…",
+      "pickedUp": "Plukket opp :title. ←/→ for å velge fase, mellomrom for å slippe: :stage",
+      "droppedIn": ":title flyttet til :stage",
+      "putBack": ":title lagt tilbake",
+      "cantMove": ":title kan ikke flyttes herfra",
+      "showClosed": "{1} Vis 1|[2,*] Vis :count",
+      "moreInColumn": "{1} 1 til|[2,*] :count til"
+    },
     "away": {
       "away": "Borte",
       "from": "Fra",

@@ -866,6 +866,44 @@ The list's `stage` filter takes the keys, `_open` (not closed) and
 ... stage:stage(new,open,solved)` writes them, the commands and the filter,
 and prints the model's `stages()` to edit.
 
+## The board
+
+A list with stages as a board ([RFC 0108](proposals/0108-the-board.md)):
+a column per stage, its count and its first page, by the list's search
+and filters, in one answer.
+
+```php
+// The controller's list: `board=1` answers the board.
+return CaseFile::query()->elyraList($request, [
+    'filters' => ['stage' => 'stage', 'handler_id' => 'options', /* ... */],
+    'board' => 'stage',
+]);
+```
+
+`GET /api/cases?board=1&search=acme` answers:
+
+```json
+{ "stages": [
+  { "key": "new", "label": "New", "closed": false, "count": 8, "page": 1,
+    "data": [{ "id": 2041, "title": "…", "stage_next": ["open"] }] }
+] }
+```
+
+- **Each stage** in the model's order, with its `count` over every
+  record that matched, and its first `per_stage` (25): in the list's sort
+  when it asks for an allowed one other than the key, else due first (soonest, the undated
+  after) and then newest.
+- **A closed stage** answers its count and its latest five
+  (`closed_per_stage`), by when they changed.
+- **Each card** has `stage_next`: the stages this user may move it to
+  now ([stages](#stages)), so a drag knows without asking.
+- **One column's next page:** `stage=open&page=2` (and `per_stage`).
+- The move is the stage's `POST /{resource}/{id}/stage`.
+
+`<Board>` is the desktop's ([ui/board.md](ui/board.md)); `rata
+make:resource --backend --board --generate ... status:stage(...)` writes
+the command, the route and the toggle.
+
 ## Saved views on the server
 
 A list's saved views ([RFC 0070](proposals/0070-saved-views.md)) are kept

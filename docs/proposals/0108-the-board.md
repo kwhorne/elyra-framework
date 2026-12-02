@@ -1,6 +1,6 @@
 # RFC 0108 — The board: a list by its stages, a card moved from one to the next
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md), [RFC 0106](0106-due-by.md) and [RFC 0107](0107-stages.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0071](0071-lists-over-laravel.md), [RFC 0096](0096-assigned-to.md), [RFC 0106](0106-due-by.md) and [RFC 0107](0107-stages.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -136,6 +136,44 @@ Accepted 2026-12-02, with the open questions' recommendations:
 4. **Drag, the keyboard and the card's *Move to…*.**
 5. **The list's mode,** `#/{p}/board`, with its filters and saved views.
 6. **No swimlanes** in this RFC.
+
+## As built
+
+As designed, with these differences:
+
+- **The options:** `'board' => 'stage'` turns it on (the stage field is
+  the model's); `per_stage` (25, at most `max_per_page`) and
+  `closed_per_stage` (5) in the options, `per_stage` in the question.
+  Each column answers its `page` too.
+- **The order in a column** is the list's sort when the question names
+  an allowed one other than the key (a list's default sort, which the
+  generated list always sends). Else: due first, soonest first, the
+  undated after, then newest; a closed stage by when its records
+  changed, latest first.
+- **The list's mode, not its Table:** `/{plural}/board` is the same
+  `Index.svelte` with the same `query`, so its search (a search field
+  above the board) and the head's *Assigned to me*, *Overdue* and
+  *Waiting for me* narrow both. The saved views are picked in the list,
+  whose filters the board then shows.
+- **A card** by default is its title (`title(record)`, else `title`,
+  `name`, `#id`), the `<DueBadge>` of `due(record)`, and its *Move to…*;
+  `person` is a snippet the app gives (the generated board leaves it
+  out), `card` replaces the whole.
+- **Dragging** is the browser's drag and drop, so a mouse or a touchpad;
+  the keyboard and *Move to…* are the rest. A refusal puts the card back
+  and says why in a `role="alert"`.
+- **Live:** `{plural}_board` is a live command, and a move dispatches
+  `{Model}Updated`, so the board is read again after a move here or in
+  any other window, and shows the server's order.
+- **Tested** against the test app the Laravel CI job builds:
+  `framework/tests/laravel_board.rs` is a step of its own (the stages in
+  order with their counts, a column's order by due date, a closed stage's
+  latest five, each card's `stage_next` for Ada and for Bob, the list's
+  filter narrowing the board, a column's next page, a move shown); the
+  component's tests (columns, folding, the menu, a refusal, dragging only
+  where it may go, the keyboard, the next page); and a ticket's
+  `--board` in the smoke. A drag in the smoke's browser is left to the
+  component's tests.
 
 ## Not in this RFC
 
