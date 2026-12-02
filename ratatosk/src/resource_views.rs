@@ -215,7 +215,7 @@ fn header(what: &str, n: &Names) -> String {
 fn title_field(m: &ModelInfo) -> Option<&Field> {
     m.editable
         .iter()
-        .find(|f| f.kind == Kind::Text && !f.nullable && !f.is_file())
+        .find(|f| f.kind == Kind::Text && !f.nullable && !f.is_file() && !f.is_stage())
 }
 
 pub(crate) fn render_index_js(m: &ModelInfo, n: &Names, bindings: &str, gate: bool) -> String {
@@ -266,7 +266,7 @@ export const search = {{
 
 {imports}export const routes = {{
   "{route}": () => import("./Index.svelte"),
-  "{route}/new": () => import("./Form.svelte"),
+{board_route}  "{route}/new": () => import("./Form.svelte"),
   "{route}/:id": () => import("./Show.svelte"),
   "{route}/:id/edit": () => import("./Form.svelte"),
 }};
@@ -276,6 +276,12 @@ export const nav = [{{ label: "{title}", path: "{route}" }}];
         human = n.human,
         ty = n.ty,
         title = humanize(&n.plural),
+        // The board (RFC 0108): the list by its stages, its own route.
+        board_route = if m.board && m.editable.iter().any(|f| f.is_stage()) {
+            format!("  \"{route}/board\": () => import(\"./Index.svelte\"),\n")
+        } else {
+            String::new()
+        },
     )
 }
 
@@ -301,6 +307,8 @@ pub(crate) fn render_index(
     let approval = backend.is_some() && m.approval;
     // Due by (RFC 0106): *Overdue*, the list by its due field, over the backend.
     let due = backend.and(m.editable.iter().find(|f| f.due));
+    // The board (RFC 0108): over the backend, by the stage field.
+    let board_on = backend.is_some() && m.board && m.editable.iter().any(|f| f.is_stage());
     let mut shown: Vec<&Field> = m
         .editable
         .iter()
@@ -509,7 +517,7 @@ pub(crate) fn render_index(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
   import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
-  import {{ {approval_import}Button, {offline_ui}{due_import}Empty, {stage_import}Table }} from "@elyra/ui";
+  import {{ {approval_import}{board_import}Button, {offline_ui}{due_import}Empty, {board_input}{stage_import}Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   // What the list asks for: the Table writes the search, the sort and the
@@ -546,15 +554,15 @@ pub(crate) fn render_index(
   }}
 
   const message = (e) => e?.detail ?? e?.message ?? String(e);
-{inline_script}{offline_script}{mine_script}{overdue_script}{waiting_script}</script>
+{inline_script}{offline_script}{mine_script}{overdue_script}{waiting_script}{board_script}</script>
 
 <div class="resource">
   <div class="head">
     <h2>{title}</h2>
-{mine_button}{overdue_button}{waiting_button}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
+{mine_button}{overdue_button}{waiting_button}{board_toggle}    <Button variant="primary" href="/{p}/new"{can_create}>{new_label}</Button>
   </div>
 {offline_markup}
-  <Table
+{board_open}  <Table
     page={{list}}
     bind:query
     every={{(q) => api.{p}_index(q)}}
@@ -580,7 +588,7 @@ pub(crate) fn render_index(
       {row_delete_open}<Button size="sm" variant="danger" confirm={{{confirm_delete}}} confirmLabel={{{delete_js}}} onclick={{() => remove(row)}}>{delete_m}</Button>{row_delete_close}
     {{/snippet}}
   </Table>
-</div>
+{board_close}</div>
 
 <style>
   .resource {{ max-width: 960px; display: grid; gap: 14px; }}
@@ -634,6 +642,51 @@ pub(crate) fn render_index(
             None => String::new(),
         },
         approval_import = if approval { "ApprovalBadge, ApproveMany, " } else { "" },
+        board_import = if board_on { "Board, " } else { "" },
+        board_input = if board_on { "Input, " } else { "" },
+        board_script = if board_on {
+            format!(
+                "\n  // The board (RFC 0108): the list by its stages at `/{p}/board`, by the\n  \
+                 // same search and filters; a card moved by the stage's rules.\n  \
+                 const boardMode = $derived(($route.path ?? \"\").endsWith(\"/board\"));\n  \
+                 const board = $derived(boardMode ? live.{p}_board(query, null, null) : null);\n"
+            )
+        } else {
+            String::new()
+        },
+        board_toggle = if board_on {
+            format!(
+                "    <Button variant={{boardMode ? \"ghost\" : \"default\"}} aria-pressed={{!boardMode}} href=\"/{p}\">{}</Button>\n    \
+                 <Button variant={{boardMode ? \"default\" : \"ghost\"}} aria-pressed={{boardMode}} href=\"/{p}/board\">{}</Button>\n",
+                l.m("list", "List"),
+                l.m("board", "Board")
+            )
+        } else {
+            String::new()
+        },
+        board_open = if board_on {
+            let title = match title_field(m) {
+                Some(f) => format!("(r) => r.{}", f.name),
+                None => format!("(r) => `#${{r.{pk}}}`"),
+            };
+            let due = match m.editable.iter().find(|f| f.due) {
+                Some(f) => format!(" due={{(r) => r.{}}}", f.name),
+                None => String::new(),
+            };
+            format!(
+                "{{#if boardMode}}\n  \
+                 <Input type=\"search\" placeholder={{{search}}} bind:value={{() => query.search ?? \"\", (v) => (query = {{ ...query, search: v || null, page: 1 }})}} />\n  \
+                 <Board\n    board={{$board?.value ?? null}}\n    title={{{title}}}{due}\n    \
+                 onopen={{(r) => navigate(`/{p}/${{r.{pk}}}`)}}\n    \
+                 onmove={{(r, to) => api.{p}_move(r.{pk}, to)}}\n    \
+                 onmore={{(key, page) => api.{p}_board(query, key, page)}}\n  />\n\
+                 {{:else}}\n",
+                search = l.js("search", "Search…"),
+            )
+        } else {
+            String::new()
+        },
+        board_close = if board_on { "{/if}\n" } else { "" },
         due_import = if shown.iter().any(|f| f.due) { "DueBadge, " } else { "" },
         stage_import = if shown.iter().any(|f| f.is_stage()) { "StageBadge, " } else { "" },
         overdue_script = match due {

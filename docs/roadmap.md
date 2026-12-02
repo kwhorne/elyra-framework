@@ -583,7 +583,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: a record's stage, the stages and the ways between them, closed
   ones out of the inbox, a stage that needs an approval ([RFC 0107](proposals/0107-stages.md), done for v0.71.0).
   Next: the board, a list by its stages, a card dragged from one to the
-  next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), accepted).
+  next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), done for v0.71.0).
   Next: escalation, someone else told when work waits too long, an
   overdue record or an approval, and *Escalated to me* in the inbox
   ([RFC 0109](proposals/0109-escalation.md), accepted).

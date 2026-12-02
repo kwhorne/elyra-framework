@@ -210,6 +210,18 @@ export const WORDS = {
     open: "Open",
     closed: "Closed",
   },
+  board: {
+    board: "Board",
+    list: "List",
+    card: "card",
+    moveTo: "Move to…",
+    pickedUp: ["Picked up :title. ←/→ to choose a stage, Space to drop: :stage", "title", "stage"],
+    droppedIn: [":title moved to :stage", "title", "stage"],
+    putBack: [":title put back", "title"],
+    cantMove: [":title can't be moved from here", "title"],
+    showClosed: ["{1} Show 1|[2,*] Show :count", "count"],
+    moreInColumn: ["{1} 1 more|[2,*] :count more", "count"],
+  },
   away: {
     away: "Away",
     from: "From",

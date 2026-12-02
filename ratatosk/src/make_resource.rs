@@ -158,13 +158,19 @@ pub(crate) fn elyra_list_hint(m: &ModelInfo) -> String {
             .map(|(f, _)| f.column.clone())
             .collect(),
     );
+    // The board (RFC 0108): each stage's page and count, on `board=1`.
+    let board = match m.editable.iter().find(|f| f.is_stage()) {
+        Some(_) if m.board => "      'board' => 'stage',\n".to_string(),
+        _ => String::new(),
+    };
     format!(
         "  // {}Controller@index\n  \
          return {}::query()->elyraList($request, [\n      \
          'search' => [{search}],\n      \
          'sort' => [{sort}],\n      \
          'filters' => [{filters}],\n      \
-         'groups' => [{groups}],\n  \
+         'groups' => [{groups}],\n\
+         {board}  \
          ]);\n",
         m.name, m.name
     )
@@ -446,6 +452,8 @@ pub(crate) struct ModelInfo {
     pub(crate) watch: bool,
     /// `--approval` (RFC 0097), over Laravel: a record sent to someone to approve.
     pub(crate) approval: bool,
+    /// `--board` (RFC 0108), over Laravel with a stage: the list as a board.
+    pub(crate) board: bool,
     /// What a form may set: not the key, timestamps or relations.
     pub(crate) editable: Vec<Field>,
     /// Every stored column, for the sort allowlist.
@@ -472,6 +480,8 @@ struct Options {
     watch: bool,
     /// `--approval`: a record sent to someone to approve (RFC 0097).
     approval: bool,
+    /// `--board`: the list by its stages, as a board (RFC 0108).
+    board: bool,
     /// `--inline`: the list's cells are edited where they are (RFC 0078).
     inline: bool,
     /// `--history`: each write kept, and shown on the detail view (RFC 0089).
@@ -483,7 +493,7 @@ struct Options {
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--remind] [--approval] [--force] [--dry-run] [--no-abilities]";
+    let usage = "usage: rata make:resource <Model> [--view | --generate <fields>] [--backend /api/<plural>] [--presence] [--inline] [--history] [--comments] [--watch] [--remind] [--approval] [--board] [--force] [--dry-run] [--no-abilities]";
     let mut model = None;
     let mut opts = Options {
         model: String::new(),
@@ -497,6 +507,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         presence: false,
         watch: false,
         approval: false,
+        board: false,
         inline: false,
         history: false,
         comments: false,
@@ -523,6 +534,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
             "--presence" => opts.presence = true,
             "--watch" => opts.watch = true,
             "--approval" => opts.approval = true,
+            "--board" => opts.board = true,
             "--inline" => opts.inline = true,
             "--history" => opts.history = true,
             "--comments" => opts.comments = true,
@@ -545,6 +557,11 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     if opts.approval && opts.backend.is_none() {
         return Err(format!(
             "--approval is between two people over Laravel: it goes with `--backend`\n{usage}"
+        ));
+    }
+    if opts.board && opts.backend.is_none() {
+        return Err(format!(
+            "--board is a list by its stages over Laravel: it goes with `--backend` and a `stage(...)` field\n{usage}"
         ));
     }
     if opts.watch && opts.backend.is_none() {
@@ -800,6 +817,7 @@ pub(crate) fn model_info(item: &syn::ItemStruct, module: String) -> Result<Model
         reminders,
         watch: false,
         approval: false,
+        board: false,
         editable,
         columns,
         generated: false,
@@ -1226,7 +1244,12 @@ pub fn seeders() -> Vec<Box<dyn elyra::seeder::Seeder>> {{
             },
         // A record's stage, and moving it (RFC 0107).
         stage_command = if backend.is_some() && m.editable.iter().any(Field::is_stage) {
-            format!("        {0}_stage,\n        {0}_move,\n", n.plural)
+            let board = if m.board {
+                format!("        {0}_board,\n", n.plural)
+            } else {
+                String::new()
+            };
+            format!("        {0}_stage,\n        {0}_move,\n{board}", n.plural)
         } else {
             String::new()
         },
@@ -2744,6 +2767,7 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     let model = ModelInfo {
         watch: opts.watch,
         approval: opts.approval,
+        board: opts.board,
         ..model
     };
 
@@ -2765,6 +2789,12 @@ fn run(cfg: &Config, args: &[String]) -> Result<(), String> {
     if model.editable.iter().any(Field::is_stage) && opts.backend.is_none() {
         return Err(
             "a `stage(...)` field is a record's stage on the Laravel backend (RFC 0107): use it with `--backend /api/<plural>`"
+                .into(),
+        );
+    }
+    if model.board && !model.editable.iter().any(Field::is_stage) {
+        return Err(
+            "--board is a list by its stages (RFC 0108): it needs a `stage(...)` field, e.g. `status:stage(new,open,solved)`"
                 .into(),
         );
     }
@@ -3936,6 +3966,73 @@ pub struct Customer {
     }
 
     #[test]
+    fn a_board_over_laravel() {
+        // RFC 0108: `--board` with a stage: the list by its stages at
+        // `/customers/board`, the command, the hint; over the backend only.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let err =
+            parse_args(&args(&["Customer", "--generate", "name:string", "--board"])).unwrap_err();
+        assert!(err.contains("--board is a list by its stages"), "{err}");
+        let mut m = customer();
+        m.board = true;
+        m.editable.push(Field {
+            name: "stage".into(),
+            column: "stage".into(),
+            kind: Kind::Text,
+            nullable: false,
+            ty: "String".into(),
+            format: Format::Short,
+            unique: false,
+            index: false,
+            default: None,
+            references: None,
+            due: false,
+            stages: vec!["new".into(), "solved".into()],
+        });
+        let hint = elyra_list_hint(&m);
+        assert!(hint.contains("      'board' => 'stage',\n  ]);"), "{hint}");
+        let n = names("Customer");
+        let commands = crate::resource_backend::render_commands(&m, &n, false, "/api/customers");
+        assert!(
+            commands.contains("pub async fn customers_board(ctx: Ctx, query: CustomerQuery, stage: Option<String>, page: Option<i64>) -> Result<serde_json::Value> {"),
+            "{commands}"
+        );
+        assert!(
+            commands.contains("#[command(live)]\npub async fn customers_board("),
+            "{commands}"
+        );
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let file = |name: &str| files.iter().find(|(f, _)| f == name).unwrap().1.clone();
+        let routes = file("index.js");
+        assert!(
+            routes.contains("\"/customers/board\": () => import(\"./Index.svelte\"),"),
+            "{routes}"
+        );
+        let index = file("Index.svelte");
+        for part in [
+            "import { Board, Button, Callout, Empty, Input, StageBadge, Table } from \"@elyra/ui\";",
+            "const boardMode = $derived(($route.path ?? \"\").endsWith(\"/board\"));",
+            "const board = $derived(boardMode ? live.customers_board(query, null, null) : null);",
+            "aria-pressed={boardMode} href=\"/customers/board\">Board</Button>",
+            "{#if boardMode}",
+            "board={$board?.value ?? null}",
+            "title={(r) => r.name}",
+            "onmove={(r, to) => api.customers_move(r.id, to)}",
+            "onmore={(key, page) => api.customers_board(query, key, page)}",
+            "  </Table>\n{/if}\n</div>",
+        ] {
+            assert!(index.contains(part), "{part}: {index}");
+        }
+        // Without --board, none of it.
+        m.board = false;
+        let (files, _) =
+            crate::resource_views::render(&m, &n, "../../bindings", false, Some("/api/customers"));
+        let index = &files.iter().find(|(f, _)| f == "Index.svelte").unwrap().1;
+        assert!(!index.contains("boardMode"), "{index}");
+    }
+
+    #[test]
     fn a_team_on_a_record_over_laravel() {
         // RFC 0102: `queue_id:team`, picked from the teams, shown by name,
         // filtered, and taken by one of it; refused without --backend.
@@ -4223,6 +4320,7 @@ pub struct Customer {
         assert!(err.contains("--approval is between two people"), "{err}");
         let m = ModelInfo {
             approval: true,
+            board: false,
             ..customer()
         };
         let n = names("Customer");
@@ -4277,6 +4375,7 @@ pub struct Customer {
         // button, the column and its badge.
         let m = ModelInfo {
             approval: true,
+            board: false,
             ..customer()
         };
         let n = names("Customer");
@@ -4484,6 +4583,7 @@ pub struct Customer {
             reminders: false,
             watch: false,
             approval: false,
+            board: false,
             editable: fields,
             columns: vec![],
             generated: true,

@@ -15,6 +15,18 @@ migrate` once: the approvals table gains `decided_for`. An app turning on
 
 ### Added
 
+- **The board** (`@elyra/ui`, `rata make:resource --board`, the Laravel
+  package, RFC 0108). A list with stages as a column per stage, its count
+  at the top, the records as cards. `elyraList`'s `'board' => 'stage'`
+  answers `board=1` in one request, by the list's search and filters:
+  each stage's count and first page, due first then newest, a closed
+  stage's latest five, `stage_next` on each card; `stage` and `page` for
+  one column's next. `<Board>`: moved by dragging, the keyboard (Space,
+  ←/→, Space) or a card's *Move to…*, at once and put back when the
+  server refuses; a closed stage folded. `--board` writes
+  `/{plural}/board`, the *List*/*Board* toggle and `{plural}_board`.
+  Tested against a real Laravel app in CI.
+
 - **A record's stage** (`@elyra/ui`, `rata make:resource`, the Laravel
   package, RFC 0107). `ElyraStages` and the model's `stages()`: the
   stages in order, the ways between them (`next`), a stage that needs

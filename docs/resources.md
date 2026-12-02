@@ -427,6 +427,24 @@ rata make:resource Case --backend /api/cases --generate title:string 'stage:stag
   and the last closed, to edit: the ways, an `ability`, a stage that
   needs the record `approved`; and `Route::elyraStages()`.
 
+### The board
+
+`--board` (with `--backend` and a `stage(...)` field) puts the list by
+its stages, as a board ([RFC 0108](proposals/0108-the-board.md)):
+
+```sh
+rata make:resource Case --backend /api/cases --board --generate title:string 'stage:stage(new,open,waiting,solved)'
+```
+
+- `/{plural}/board` is the list's other mode, *List* and *Board* beside
+  its buttons: the same query, so the search and *Assigned to me* or
+  *Overdue* narrow both. The saved views are picked in the list.
+- [`<Board>`](ui/board.md): a column per stage, a card per record (its
+  title, and its due badge with a `due` field), moved by dragging, the
+  keyboard or its *Move to…*, by the server's rules.
+- `{plural}_board(query, stage, page)`, live: a move anywhere re-reads it.
+- rata prints `'board' => 'stage'` for the controller's `elyraList`.
+
 ### Approvals
 
 `--approval` (with `--backend`) sends a record to someone to approve

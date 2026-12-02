@@ -838,7 +838,38 @@ pub async fn {p}_move(ctx: Ctx, id: i64, to: String) -> Result<serde_json::Value
     Ok(stage)
 }}
 
+{board}"#,
+                board = if m.board {
+                    format!(
+                        r#"/// The {human_plural} as a board (RFC 0108): `GET {{PATH}}?board=1`, by the
+/// list's search and filters, `{{ stages: [{{ key, label, closed, count, data }}] }}`,
+/// each card with `stage_next`; `stage` and `page` for one column's next page.
+{can}
+pub async fn {p}_board(ctx: Ctx, query: {ty}Query, stage: Option<String>, page: Option<i64>) -> Result<serde_json::Value> {{
+    #[derive(Serialize)]
+    struct Column {{
+        board: u8,
+        stage: Option<String>,
+        page: Option<i64>,
+    }}
+    Ok(ctx
+        .get::<Backend>()
+        .get(PATH)
+        .query(&query)
+        .query(&Column {{ board: 1, stage, page }})
+        .json()
+        .await?)
+}}
+
 "#,
+                        p = n.plural,
+                        human_plural = crate::resource_views::humanize(&n.plural).to_lowercase(),
+                        ty = n.ty,
+                        can = attr("view", true, None),
+                    )
+                } else {
+                    String::new()
+                },
                 p = n.plural,
                 human = n.human,
                 ty = n.ty,

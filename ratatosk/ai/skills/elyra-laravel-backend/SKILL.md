@@ -163,7 +163,9 @@ async fn customers_index(ctx: Ctx, query: CustomerQuery) -> elyra::Result<Page<C
   `ElyraStages`, the model's `stages()` (`next`, `closed`, `ability`,
   `approved`), `Route::elyraStages([...])` and the list's `'stage' =>
   'stage'` filter; moved by `POST .../stage`; don't write the status
-  rules in a controller or a `scopeInbox` for "closed".
+  rules in a controller or a `scopeInbox` for "closed". Its board
+  (`--board`, RFC 0108) is `elyraList`'s `'board' => 'stage'` and
+  `board=1`; don't answer one request per column.
 - Notifications: the `database` and `broadcast` channels, heard on
   `App.Models.User.{id}`, listed from `GET /api/notifications` (paginator +
   `unread`), `POST /api/notifications/{id}/read` and `/read-all`, and a

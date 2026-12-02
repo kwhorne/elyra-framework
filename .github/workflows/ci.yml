@@ -752,6 +752,12 @@ jobs:
         run: |
           ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
             cargo test -p elyra --features backend --test laravel_stages -- --nocapture
+      # RFC 0108: the customers as a board: each stage's count and first
+      # page in one answer, by the list's filters; a column's next page.
+      - name: Board over Laravel (elyraList board)
+        run: |
+          ELYRA_LARAVEL_URL=http://127.0.0.1:8765 \
+            cargo test -p elyra --features backend --test laravel_board -- --nocapture
       # RFC 0094: who watches a customer, told when another user changes
       # it, comments on it or changes many at once.
       - name: Watchers over Laravel (elyraWatchers)

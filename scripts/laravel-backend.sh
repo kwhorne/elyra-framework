@@ -339,6 +339,8 @@ class CustomerController extends Controller
             'totals' => ['credit' => 'sum'],
             'groups' => ['since', 'name'],
             'trashed' => true,
+            // RFC 0108: the customers by their stages, as a board.
+            'board' => 'stage',
         ]);
     }
 
