@@ -152,4 +152,13 @@ describe("History: escalated (RFC 0109)", () => {
     // Not field by field.
     expect(due).not.toContain("set to");
   });
+
+  it("says a stuck one's stage (RFC 0111)", async () => {
+    const of = vi.fn(async () => [line(3, { user: null, action: "escalated", changes: { why: [null, "stale"], to: [null, ["7"]], stage: [null, "Waiting"] }, names: { 7: "Ada" } })]);
+    render(History, { of });
+    await settle();
+    const [stuck] = items();
+    expect(stuck).toContain("Escalated to Ada: in Waiting too long");
+    expect(stuck).not.toContain("Stage set to");
+  });
 });

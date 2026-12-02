@@ -18,6 +18,16 @@ migrate` once: the approvals table gains `decided_for`. An app turning on
 
 ### Added
 
+- **Stuck** (the Laravel package, `@elyra/ui`, RFC 0111). A stage's
+  `'escalate' => '5 days'` (or `true`, at its `stale`) tells whoever the
+  model's `escalateTo('stale')` names of a record that's sat in it that
+  long, once per stay: *Case 2041 has been in Waiting for 9 days: Grace
+  has it*. Run by `elyra:due` over the models `Route::elyraStages()`
+  names; `ElyraBackend::stages()` schedules it. In *Escalated to me*
+  while it's still there (`<Inbox>`: *in Waiting for 9 days*), and a
+  history line (`<History>`: *in Waiting too long*). Tested against a
+  real Laravel app in CI.
+
 - **Time in stage** (the Laravel package, `@elyra/ui`, `rata
   make:resource --board`, RFC 0110). With `ElyraBackend::stages()` each
   move between stages is kept (`elyra_stage_moves`). A record's stage

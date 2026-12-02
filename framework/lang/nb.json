@@ -431,7 +431,8 @@
       "hasIt": ":name har den",
       "teamHasIt": "team :name har den",
       "nobodyHasIt": "ingen har den",
-      "waitingFor": "venter på :name"
+      "waitingFor": "venter på :name",
+      "stuckIn": "i :stage i :time"
     },
     "approval": {
       "approval": "Godkjenning",
@@ -510,7 +511,8 @@
       "skippedSince": ":field ble ikke satt tilbake: :name har endret det siden, :when.",
       "cancel": "Avbryt",
       "escalatedLate": "Eskalert til :names: forfalt",
-      "escalatedWaiting": "Eskalert til :names: godkjenningen ble liggende"
+      "escalatedWaiting": "Eskalert til :names: godkjenningen ble liggende",
+      "escalatedStuck": "Eskalert til :names: for lenge i :stage"
     },
     "microphone": {
       "button": "Dikter",

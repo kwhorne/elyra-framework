@@ -431,7 +431,8 @@
       "hasIt": ":name has it",
       "teamHasIt": "team :name has it",
       "nobodyHasIt": "nobody has it",
-      "waitingFor": "waiting for :name"
+      "waitingFor": "waiting for :name",
+      "stuckIn": "in :stage for :time"
     },
     "approval": {
       "approval": "Approval",
@@ -510,7 +511,8 @@
       "skippedSince": ":field wasn't put back: :name changed it since, :when.",
       "cancel": "Cancel",
       "escalatedLate": "Escalated to :names: overdue",
-      "escalatedWaiting": "Escalated to :names: the approval waited"
+      "escalatedWaiting": "Escalated to :names: the approval waited",
+      "escalatedStuck": "Escalated to :names: in :stage too long"
     },
     "microphone": {
       "button": "Dictate",

@@ -1,6 +1,6 @@
 # RFC 0111 — Stuck: someone told when work sits in a stage too long
 
-**Status:** accepted (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0107](0107-stages.md), [RFC 0109](0109-escalation.md) and [RFC 0110](0110-time-in-stage.md) · see [Decisions](#decisions)
+**Status:** implemented (2026-12-02) · **Target:** 0.71.0 · builds on [RFC 0107](0107-stages.md), [RFC 0109](0109-escalation.md) and [RFC 0110](0110-time-in-stage.md) · see [Decisions](#decisions)
 
 ## Summary
 
@@ -142,6 +142,28 @@ Accepted 2026-12-02, with the open questions' recommendations:
    `ElyraBackend::stages()` schedules `elyra:due`.
 5. **The person who has it isn't told first.**
 6. **No working days.**
+
+## As built
+
+As designed, with these differences:
+
+- **`escalate`** is in `Stages::of()` as seconds: `true` is the stage's
+  `stale` (none without one), `false` or absent none.
+- **Run once a minute, scheduled once:** `ElyraBackend::stages()` and
+  `due()` both schedule `elyra:due`, and it's in the schedule once
+  however many ask. Overdue and approvals stay over `due()`'s models;
+  stuck is over `Route::elyraStages()`'s.
+- **The history's line** has `stage` (the stage's label) beside `why` and
+  `to`: *Escalated to Lena: in Waiting too long*.
+- **The inbox's item** has `stage` (`{ key, label, closed }`) and `late`
+  (when it entered); `<Inbox>` says *in Waiting for 6 days* by the
+  answer's `now`.
+- **Tested** in `framework/tests/laravel_escalation.rs` (its own CI step
+  already): a customer in *Waiting* not told at once, told to Ada once
+  when its move is six days back (`php artisan tinker`), not to Bob who
+  has it; *Escalated to me* with its stage; the history's line; out of
+  the inbox once it moves on. The components' tests for the inbox's and
+  the history's words.
 
 ## Not in this RFC
 

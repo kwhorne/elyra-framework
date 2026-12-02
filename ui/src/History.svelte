@@ -124,11 +124,12 @@
   const exact = (at) => new Date(at * 1000).toLocaleString(appLocale());
   const who = (line) => line.user?.name ?? words.theApp;
 
-  /** An escalation's line (RFC 0109): *Escalated to Lena: overdue*. */
+  /** An escalation's line (RFC 0109): *Escalated to Lena: overdue*; stuck (RFC 0111), *in Waiting too long*. */
   function escalated(line) {
     const [, why] = line.changes?.why ?? [];
     const [, to] = line.changes?.to ?? [];
     const names = (Array.isArray(to) ? to : []).map((id) => line.names?.[id] ?? `#${id}`).join(", ");
+    if (why === "stale") return words.escalatedStuck(names, line.changes?.stage?.[1] ?? "");
     return why === "approval" ? words.escalatedWaiting(names) : words.escalatedLate(names);
   }
 

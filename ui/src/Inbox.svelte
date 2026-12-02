@@ -9,7 +9,8 @@
   An item given to a team of the user's (RFC 0102, *For my teams*) has
   *Take it*: `ontake(item)`. An item asked of someone away the user
   stands in for (RFC 0105) says *for Linus*. *Escalated to me* (RFC 0109),
-  shown when anything is, lists what waited too long and who has it. An item with a due date
+  shown when anything is, lists what waited too long and who has it; one
+  stuck in a stage (RFC 0111) says which and for how long. An item with a due date
   (RFC 0106) has its badge, by the server's `now`. After any of them it reads again and calls
   `onchange()` (the navigation's count's `refresh`). `models` names a model's record
   ("invoice"); `watch` reads again when it changes.
@@ -20,6 +21,7 @@
   import { anHour, nextMonday, tomorrowMorning } from "./internal/reminders.js";
   import Button from "./Button.svelte";
   import DueBadge from "./DueBadge.svelte";
+  import { since as elapsed, span } from "./internal/durations.js";
   import Dropdown from "./Dropdown.svelte";
   import MenuItem from "./MenuItem.svelte";
   import Spinner from "./Spinner.svelte";
@@ -41,6 +43,7 @@
 
   const words = useWords("inbox", () => labels);
   const approvalWords = useWords("approval", () => labels);
+  const stageWords = useWords("stage", () => labels);
   const appLocale = useAppLocale();
 
   let inbox = $state.raw(null);
@@ -146,6 +149,7 @@
                     {#if item.team}<span class="kind">· {item.team.name}</span>{/if}
                     {#if item.for}<span class="kind">· {words.forPerson(item.for.name)}</span>{/if}
                     {#if item.why}<span class="kind">· {holding(item)}</span>{/if}
+                    {#if item.why === "stale" && item.stage}<span class="kind">· {words.stuckIn(item.stage.label, span(elapsed(item.late, inbox?.now), stageWords))}</span>{/if}
                     {#if item.due}<DueBadge due={item.due} now={inbox?.now} />{/if}
                     {#if item.since}<time datetime={new Date(item.since * 1000).toISOString()}>{when(item.since)}</time>{/if}
                   </p>

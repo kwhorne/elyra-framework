@@ -48,6 +48,12 @@ final class Stages
         return array_keys(self::$resources);
     }
 
+    /** The models `Route::elyraStages()` names, by resource. */
+    public static function resources(): array
+    {
+        return array_flip(self::$resources);
+    }
+
     /** Whether `$model` has stages. */
     public static function has(Model|string $model): bool
     {
@@ -67,10 +73,12 @@ final class Stages
 
     /**
      * The model's stages, in order: each `{ label, next, closed, approved,
-     * ability, stale }`, `next` null when it may go anywhere, `stale` the
-     * seconds in it that are too long (RFC 0110), or null.
+     * ability, stale, escalate }`, `next` null when it may go anywhere,
+     * `stale` the seconds in it that are too long (RFC 0110), `escalate`
+     * the seconds after which someone is told (RFC 0111; `true` is its
+     * `stale`), each or null.
      *
-     * @return array<string, array{label: string, next: ?list<string>, closed: bool, approved: bool, ability: ?string, stale: ?int}>
+     * @return array<string, array{label: string, next: ?list<string>, closed: bool, approved: bool, ability: ?string, stale: ?int, escalate: ?int}>
      */
     public static function of(Model $model): array
     {
@@ -87,7 +95,12 @@ final class Stages
                 'closed' => (bool) ($stage['closed'] ?? false),
                 'approved' => (bool) ($stage['approved'] ?? false),
                 'ability' => isset($stage['ability']) ? (string) $stage['ability'] : null,
-                'stale' => isset($stage['stale']) ? Escalations::seconds($stage['stale']) : null,
+                'stale' => $stale = isset($stage['stale']) ? Escalations::seconds($stage['stale']) : null,
+                'escalate' => match (true) {
+                    ! isset($stage['escalate']) || $stage['escalate'] === false => null,
+                    $stage['escalate'] === true => $stale,
+                    default => Escalations::seconds($stage['escalate']),
+                },
             ];
         }
 

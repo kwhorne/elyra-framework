@@ -125,4 +125,15 @@ describe("Inbox: escalated to me (RFC 0109)", () => {
     // An overdue one has its badge.
     expect(part.textContent).toContain("overdue");
   });
+
+  it("one stuck in a stage says which, and for how long (RFC 0111)", async () => {
+    const escalated = [
+      item("cases", "97", "Quiet customer", { why: "stale", late: now - 6 * 86400, stage: { key: "waiting", label: "Waiting" }, holder: { id: "4", name: "Grace", team: false } }),
+    ];
+    render(Inbox, { of: async () => ({ ...inbox(), escalated, now, counts: { ...inbox().counts, escalated: 1 } }) });
+    await settle();
+    const part = document.querySelectorAll(".elyra-inbox .part")[1];
+    expect(part.textContent).toContain("Grace has it");
+    expect(part.textContent).toContain("in Waiting for 6 days");
+  });
 });

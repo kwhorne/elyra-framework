@@ -848,6 +848,16 @@ ELYRA_APPROVALS_ESCALATE_AFTER="3 days"
   by the same date or the same request waits, each item with `why`,
   `late` (when it was due or asked) and `holder` (`{ id, name, team }`,
   or null), the longest late first; in `counts`.
+- **Stuck in a stage** ([RFC 0111](proposals/0111-stuck.md)): a stage's
+  `'escalate' => '5 days'` (or `true`, as soon as it's `stale`) tells
+  `escalateTo('stale')` of a record that's been in it that long, once per
+  stay (keyed by when it entered the stage; moved out and back, it's a
+  new one), over the models `Route::elyraStages()` names, with
+  `ElyraBackend::stages()` keeping the moves (it schedules `elyra:due`
+  too). *Case 2041 has been in Waiting for 9 days: Grace has it*; the
+  history's line names the stage; the inbox's item has `stage` while
+  it's still there. A closed stage never escalates, nor a record whose
+  since isn't known.
 - **For the app:** the event `RecordEscalated` (`$record, $why, $to`)
   after the people are told, for a webhook or a chat message.
   `elyra:due --now=<unix>` runs it as at that moment.
@@ -982,7 +992,8 @@ protected function stages(): array
   `Stages::moves($record)` reads a record's.
 - **Since when:** `GET /{resource}/{id}/stage` gains `since` (Unix
   seconds, null when it isn't known) and `stale`; so does each board card
-  (`stage_since`, `stale`). A stage's `stale` only marks: nobody is told.
+  (`stage_since`, `stale`). A stage's `stale` only marks; its
+  `'escalate'` tells someone ([escalation](#escalation), RFC 0111).
 - **The times:** `elyraList` with `'board' => 'stage'` answers `times=1`
   (`from`, `to`, Unix seconds; the last 30 days unless they say), by the
   list's search and filters:

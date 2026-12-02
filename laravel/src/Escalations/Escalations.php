@@ -24,8 +24,10 @@ use Illuminate\Support\Str;
  * `$escalateAfter` (`'1 day'` unless it says), or an approval that has
  * waited `elyra.approvals.escalate_after`, is told once to whoever the
  * model's `escalateTo($why)` names (a user, users or a team), each for
- * that due date or that request. Nothing moves: the work stays where it
- * is. `elyra:due` runs it.
+ * that due date or that request. And (RFC 0111) a record of the models
+ * `Route::elyraStages()` names that's been in a stage with `escalate`
+ * longer than that, once per stay, to `escalateTo('stale')`. Nothing
+ * moves: the work stays where it is. `elyra:due` runs it.
  */
 final class Escalations
 {
@@ -51,6 +53,12 @@ final class Escalations
             $told += self::tellLate($resource, $class, $now);
             $told += self::tellWaiting($resource, $class, $now);
         }
+        // Stuck in a stage (RFC 0111): the models with stages.
+        foreach (Stages::resources() as $resource => $class) {
+            if (method_exists($class, 'escalateTo')) {
+                $told += self::tellStuck($resource, $class, $now);
+            }
+        }
 
         return $told;
     }
@@ -58,7 +66,8 @@ final class Escalations
     /**
      * What's escalated to `$userId` of `$class`'s records and still late at
      * `$now`: each `{ record, why, late, at, holder }`, `late` the moment it
-     * was due or asked, `holder` who has it (`{ id, name, team }`, or null).
+     * was due, asked or entered its stage, `holder` who has it (`{ id,
+     * name, team }`, or null); a stuck one's `stage` too (`{ key, label }`).
      */
     public static function of(string $userId, string $class, int $now): array
     {
@@ -78,22 +87,32 @@ final class Escalations
             ? Approvals::currentRows($model->getTable())->whereIn('record', $records->keys()->all())->where('state', 'waiting')
                 ->get()->keyBy(fn ($r) => (string) $r->record)
             : collect();
+        // Since when each is in its stage (RFC 0111), for the stuck ones.
+        $since = Stages::has($model)
+            ? Stages::sinceMany($model, $records->keys()->all(), $records->map(fn ($r) => (string) $r->getAttribute($r->stageField()))->all())
+            : [];
         $out = [];
         foreach ($rows as $key => $told) {
             $record = $records[(string) $key] ?? null;
             if (! $record) {
                 continue;
             }
-            // The newest of each: one item for its due, one for its approval.
+            // The newest of each: one item for its due, its approval, its stay.
             foreach ($told->keyBy('why') as $why => $row) {
-                $late = $why === 'due' ? self::stillLate($record, (int) $row->key, $now) : self::stillWaiting($waiting[(string) $key] ?? null, (int) $row->key);
+                $late = match ($why) {
+                    'due' => self::stillLate($record, (int) $row->key, $now),
+                    'approval' => self::stillWaiting($waiting[(string) $key] ?? null, (int) $row->key),
+                    // Still in the stage it was stuck in, since the same moment.
+                    'stale' => ($since[(string) $key] ?? null) === (int) $row->key ? (int) $row->key : null,
+                    default => null,
+                };
                 if ($late === null) {
                     continue;
                 }
                 $out[] = [
                     'record' => $record, 'why' => $why, 'late' => $late, 'at' => (int) $row->at,
-                    'holder' => $why === 'due' ? self::holder($record) : self::approver($waiting[(string) $key]),
-                ];
+                    'holder' => $why === 'approval' ? self::approver($waiting[(string) $key]) : self::holder($record),
+                ] + ($why === 'stale' ? ['stage' => Stages::shape($record, (string) $record->getAttribute($record->stageField()))] : []);
             }
         }
 
@@ -151,6 +170,52 @@ final class Escalations
         return $told;
     }
 
+    /**
+     * The records of `$class` in a stage with `escalate` for longer than
+     * that (RFC 0111), since when its moves say; each stay told once.
+     */
+    private static function tellStuck(string $resource, string $class, int $now): int
+    {
+        $model = new $class;
+        if (! Stages::has($model) || ! Stages::keeps()) {
+            return 0;
+        }
+        $stages = Stages::of($model);
+        $first = array_key_first($stages);
+        $column = $model->qualifyColumn($model->stageField());
+        $told = 0;
+        foreach ($stages as $key => $stage) {
+            if ($stage['escalate'] === null || $stage['closed']) {
+                continue;
+            }
+            $query = $class::query()->where(function ($q) use ($column, $key, $first) {
+                $q->where($column, $key);
+                // A row with no stage yet is the first's.
+                if ($key === $first) {
+                    $q->orWhereNull($column);
+                }
+            });
+            self::open($query);
+            $query->chunkById(500, function ($records) use ($model, $key, $stage, $resource, $now, &$told) {
+                $since = Stages::sinceMany($model, $records->modelKeys(), $records->mapWithKeys(fn ($r) => [(string) $r->getKey() => $key])->all());
+                foreach ($records as $record) {
+                    $at = $since[(string) $record->getKey()] ?? null;
+                    if ($at === null || $now - $at < $stage['escalate']) {
+                        continue;
+                    }
+                    $holder = self::holder($record);
+                    $title = __(':one :title has been in :stage for :late: :holder', [
+                        'one' => ucfirst(self::word($record)), 'title' => self::titleOf($record), 'stage' => $stage['label'],
+                        'late' => self::span($now - $at), 'holder' => self::holding($holder),
+                    ]);
+                    $told += self::escalate($resource, $record, 'stale', $at, $now, $title, $holder && ! $holder['team'] ? [$holder['id']] : [], ['stage' => [null, $stage['label']]]);
+                }
+            });
+        }
+
+        return $told;
+    }
+
     /** The approvals of `$class` that have waited `elyra.approvals.escalate_after`. */
     private static function tellWaiting(string $resource, string $class, int $now): int
     {
@@ -193,7 +258,7 @@ final class Escalations
      * their stand-in (RFC 0105), and nobody who can't `view` it. The
      * history's line names who was told. How many were.
      */
-    private static function escalate(string $resource, Model $record, string $why, int $key, int $now, string $title, array $skip): int
+    private static function escalate(string $resource, Model $record, string $why, int $key, int $now, string $title, array $skip, array $line = []): int
     {
         $people = [];
         foreach (self::people($record->escalateTo($why)) as $user) {
@@ -226,7 +291,7 @@ final class Escalations
         if ($told === []) {
             return 0;
         }
-        History::note($record, 'escalated', ['why' => [null, $why], 'to' => [null, array_keys($told)]], $told);
+        History::note($record, 'escalated', ['why' => [null, $why], 'to' => [null, array_keys($told)]] + $line, $told);
         event(new Escalated($record, $why, array_values(array_intersect_key($people, $told))));
 
         return count($told);
