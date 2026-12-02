@@ -198,6 +198,12 @@ final class Watchers
             'one' => self::nameOf($model, 'watchedName'),
             'title' => self::titleOf($model),
         ];
+        // A move from one stage to the next (RFC 0107): *Ada moved customer Acme to Solved*.
+        if ($action === 'updated' && \Elyra\Backend\Stages\Stages::has($model) && array_keys($changes) === [$model->stageField()]) {
+            $title = \Elyra\Backend\Stages\Stages::said($model, $changes[$model->stageField()][0], (string) $changes[$model->stageField()][1], $actor);
+
+            return [$title[0], $title[1]];
+        }
         $title = match ($action) {
             'deleted' => __(':name deleted :one :title', $words),
             'restored' => __(':name restored :one :title', $words),

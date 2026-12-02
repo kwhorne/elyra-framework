@@ -581,7 +581,7 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   Next: due by, a date on a record's work, overdue first in the inbox,
   the person assigned told before it's late ([RFC 0106](proposals/0106-due-by.md), done for v0.71.0).
   Next: a record's stage, the stages and the ways between them, closed
-  ones out of the inbox, a stage that needs an approval ([RFC 0107](proposals/0107-stages.md), accepted).
+  ones out of the inbox, a stage that needs an approval ([RFC 0107](proposals/0107-stages.md), done for v0.71.0).
   Next: the board, a list by its stages, a card dragged from one to the
   next, closed stages folded ([RFC 0108](proposals/0108-the-board.md), accepted).
 - **Codegen** — `bigint` per field, if apps ask for it. (`bigint` all the

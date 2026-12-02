@@ -148,6 +148,10 @@ fn display(f: &Field, var: &str, l: &mut Labels) -> String {
     if f.due {
         return format!("<DueBadge due={{{v}}} />");
     }
+    // A record's stage (RFC 0107): *New*, *In progress*, *Solved*.
+    if f.is_stage() {
+        return format!("<StageBadge stage={{{v}}} />");
+    }
     if f.is_file() {
         return format!("{{{v} ?? \"—\"}}");
     }
@@ -303,10 +307,14 @@ pub(crate) fn render_index(
         .filter(|f| f.kind != Kind::Other)
         .take(MAX_COLUMNS)
         .collect();
-    // A due date is the list's, past the first columns too: in the last one.
-    if let Some(f) = m.editable.iter().find(|f| f.due) {
+    // A due date and a stage are the list's, past the first columns too:
+    // in the last ones (RFC 0106, 0107).
+    let kept = |f: &Field| f.due || f.is_stage();
+    for f in m.editable.iter().filter(|f| kept(f)) {
         if !shown.iter().any(|s| s.name == f.name) {
-            shown.pop();
+            if let Some(at) = shown.iter().rposition(|s| !kept(s)) {
+                shown.remove(at);
+            }
             shown.push(f);
         }
     }
@@ -371,6 +379,20 @@ pub(crate) fn render_index(
                         l.js("due_week", "Due this week"),
                         l.js("due_none", "No due date")
                     ),
+                    // A record's stage (RFC 0107): open, closed, or one of them.
+                    Some(Filter::Stage) => {
+                        let mut options = vec![
+                            format!("[\"_open\", {}]", l.js("stage_open", "Open")),
+                            format!("[\"_closed\", {}]", l.js("stage_closed", "Closed")),
+                        ];
+                        for key in &f.stages {
+                            options.push(format!(
+                                "[\"{key}\", {}]",
+                                l.js(&format!("stages.{key}"), &humanize(key))
+                            ));
+                        }
+                        format!(", filter: {{ options: [{}] }}", options.join(", "))
+                    }
                     None => String::new(),
                 };
                 // A column the list filters by is one the user may group by (RFC 0074).
@@ -487,7 +509,7 @@ pub(crate) fn render_index(
         r#"{header}<script>
   import {{ untrack }} from "svelte";
   import {{ {mine_import}{can_import}{offline_imports}href, navigate, {offline_outbox}route, toast{t} }} from "@elyra/runtime";
-  import {{ {approval_import}Button, {offline_ui}{due_import}Empty, Table }} from "@elyra/ui";
+  import {{ {approval_import}Button, {offline_ui}{due_import}Empty, {stage_import}Table }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   // What the list asks for: the Table writes the search, the sort and the
@@ -613,6 +635,7 @@ pub(crate) fn render_index(
         },
         approval_import = if approval { "ApprovalBadge, ApproveMany, " } else { "" },
         due_import = if shown.iter().any(|f| f.due) { "DueBadge, " } else { "" },
+        stage_import = if shown.iter().any(|f| f.is_stage()) { "StageBadge, " } else { "" },
         overdue_script = match due {
             Some(f) => format!(
                 "\n  // Overdue (RFC 0106): the list filtered by its {0}, past it.\n  \
@@ -847,6 +870,10 @@ fn offline_index(l: &mut Labels, n: &Names, backend: Option<&str>) -> OfflineInd
 /// The form's starting value for one field.
 /// The field's `=default` when `--generate` gave one.
 fn blank(f: &Field) -> String {
+    // A new record's stage is the first (RFC 0107).
+    if let Some(first) = f.stages.first() {
+        return js_str(first);
+    }
     match (f.kind, &f.default) {
         (Kind::Text, Some(d)) => js_str(d),
         (Kind::Int | Kind::Float | Kind::Bool, Some(d)) => d.clone(),
@@ -996,6 +1023,10 @@ pub(crate) fn render_form(
                 return format!(
                     "    <Field name=\"{name}\" label={{{label_js}}}><FileField bind:file={{files.{name}}} current={{current.{name}}}{drop} /></Field>\n"
                 );
+            }
+            // A stage isn't typed: it moves by its button, on the record (RFC 0107).
+            if f.is_stage() {
+                return String::new();
             }
             let required = if crate::make_resource::is_required(f) { " required" } else { "" };
             if let Some((view, pk)) = parent(f) {
@@ -1298,6 +1329,9 @@ pub(crate) fn render_show(
                     "{{#if record.{0} == null}}—{{:else}}<a href={{href(`/{1}/${{record.{0}}}`)}}>{{names.{0} ?? `#${{record.{0}}}`}}</a>{{/if}}",
                     f.name, view.plural
                 )
+            } else if f.is_stage() {
+                // Its stage, and the ways on the user may take (RFC 0107).
+                format!("<Stage of={{() => api.{p}_stage(id)}} onmove={{(to) => api.{p}_move(id, to)}} />")
             } else if f.is_team() {
                 // A team: its initial and name (RFC 0102).
                 format!(
@@ -1470,7 +1504,7 @@ pub(crate) fn render_show(
     format!(
         r#"{header}<script>
   import {{ {auth_import}{can_import}{show_import}{href_import}navigate, {outbox_import}toast{t} }} from "@elyra/runtime";
-  import {{ {approval_ui}Button, Callout, Card, {comments_import}{due_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{tabs_import}{team_import}{watch_import} }} from "@elyra/ui";
+  import {{ {approval_ui}Button, Callout, Card, {comments_import}{due_import}{history_import}{person_import}{presence_import}{remind_import}Spinner{stage_ui}{tabs_import}{team_import}{watch_import} }} from "@elyra/ui";
   import {{ api, live }} from "{bindings}";
 
   let {{ params }} = $props();
@@ -1528,6 +1562,7 @@ pub(crate) fn render_show(
         comments_import = if m.comments { "Comments, " } else { "" },
         due_import = if m.editable.iter().any(|f| f.due) { "DueBadge, " } else { "" },
         person_import = if m.editable.iter().any(Field::is_person) { "Person, " } else { "" },
+        stage_ui = if m.editable.iter().any(Field::is_stage) { ", Stage" } else { "" },
         // A team field (RFC 0102): its name, and *Take it* when there's a person field too.
         team_import = match (team_field, person_field) {
             (Some(_), Some(_)) => ", TakeIt, Team",
@@ -2242,6 +2277,7 @@ mod tests {
                 }),
             }),
             due: false,
+            stages: Vec::new(),
         });
         m
     }

@@ -73,6 +73,33 @@ fn parse_field(
         .next()
         .ok_or_else(|| bad("missing a type, e.g. `name:string`"))?;
 
+    // A record's stages (RFC 0107): `stage:stage(new,open,solved)`.
+    let mut stages = Vec::new();
+    if let Some(list) = ty.strip_prefix("stage(").and_then(|t| t.strip_suffix(')')) {
+        for key in list.split(',').map(str::trim) {
+            let ok = key.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+            if !ok {
+                return Err(bad(&format!("a stage is snake_case, `{key}` isn't")));
+            }
+            if stages.iter().any(|s| s == key) {
+                return Err(bad(&format!("the stage `{key}` is listed twice")));
+            }
+            stages.push(key.to_string());
+        }
+        if stages.len() < 2 {
+            return Err(bad(
+                "a stage field names two stages at least, in order: `stage:stage(new,open,solved)` (RFC 0107)",
+            ));
+        }
+    } else if ty == "stage" {
+        return Err(bad(
+            "a stage field names its stages, in order: `stage:stage(new,open,solved)` (RFC 0107)",
+        ));
+    }
+    let ty = if stages.is_empty() { ty } else { "stage" };
     let (kind, rust, format) = match ty {
         "string" => (Kind::Text, "String", Format::Short),
         "text" => (Kind::Text, "String", Format::Long),
@@ -88,10 +115,12 @@ fn parse_field(
         "team" => (Kind::Text, "String", Format::Team),
         // A day the work is due by (RFC 0106): a date, read as a deadline.
         "due" => (Kind::Text, "String", Format::Date),
+        // Where the record's work is (RFC 0107): one of its stages, by key.
+        "stage" => (Kind::Text, "String", Format::Short),
         other => {
             return Err(bad(&format!(
                 "unknown type `{other}` — expected string, text, email, integer, bigint, float, \
-                 bool, date, due, json, file, user, team or references:<Model>"
+                 bool, date, due, stage(...), json, file, user, team or references:<Model>"
             )))
         }
     };
@@ -174,6 +203,7 @@ fn parse_field(
         default,
         references,
         due,
+        stages,
     })
 }
 
@@ -546,6 +576,11 @@ mod tests {
         assert_eq!(f.default.as_deref(), Some("draft"));
         let f = field("meta:json?").unwrap();
         assert_eq!((f.kind, f.ty.as_str()), (Kind::Other, "serde_json::Value"));
+        // A record's stages, in order (RFC 0107).
+        let f = field("stage:stage(new, open,solved)").unwrap();
+        assert_eq!(f.stages, ["new", "open", "solved"]);
+        assert!(f.is_stage() && f.ty == "String" && f.format == Format::Short);
+        assert!(!field("name:string").unwrap().is_stage());
     }
 
     #[test]
@@ -566,6 +601,10 @@ mod tests {
             ("queue:team", "`<name>_id`"),
             ("queue_id:team=1", "isn't a default"),
             ("handler_id:user=7", "isn't a default"),
+            ("stage:stage", "names its stages"),
+            ("stage:stage(new)", "two stages at least"),
+            ("stage:stage(new,In progress)", "snake_case"),
+            ("stage:stage(new,open,new)", "listed twice"),
         ] {
             let err = field(spec).unwrap_err();
             assert!(err.contains(why), "{spec}: {err}");

@@ -5,6 +5,7 @@ namespace Elyra\Backend\Inbox;
 use Elyra\Backend\Approvals\Approvals;
 use Elyra\Backend\Due\Due;
 use Elyra\Backend\Reminders\Reminders;
+use Elyra\Backend\Stages\Stages;
 use Elyra\Backend\Teams\Teams;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +114,8 @@ final class Inbox
                 if (method_exists($model, 'scopeInbox')) {
                     $query->inbox();
                 }
+                // RFC 0107: a record in a closed stage is done.
+                Stages::open($query);
                 foreach ($query->cursor() as $record) {
                     if ($seen($record)) {
                         $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;
@@ -135,6 +138,8 @@ final class Inbox
                 if (method_exists($model, 'scopeInbox')) {
                     $query->inbox();
                 }
+                // RFC 0107: a record in a closed stage is done.
+                Stages::open($query);
                 foreach ($query->cursor() as $record) {
                     if ($seen($record)) {
                         $at = $record->usesTimestamps() ? $record->{$record->getUpdatedAtColumn()} : null;

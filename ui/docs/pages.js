@@ -57,6 +57,7 @@ export const GROUPS = [
       { slug: "team", title: "Team and TakeIt", components: ["Team", "TakeIt"] },
       { slug: "away", title: "Away", components: ["Away"] },
       { slug: "due-badge", title: "DueBadge", components: ["DueBadge"] },
+      { slug: "stage", title: "Stage and StageBadge", components: ["Stage", "StageBadge"] },
       { slug: "remind", title: "Remind and Reminders", components: ["Remind", "Reminders"] },
       { slug: "inbox", title: "Inbox", components: ["Inbox"] },
       { slug: "watch", title: "Watch", components: ["Watch"] },
