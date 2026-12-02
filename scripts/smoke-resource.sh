@@ -143,8 +143,12 @@ if "$rata" make:resource Note --generate 'queue_id:team' >out.txt 2>&1; then
   fail "a team field was accepted without --backend (RFC 0102)"
 fi
 grep -q 'a team on the Laravel backend' out.txt || fail "no reason for refusing the team field: $(cat out.txt)"
+if "$rata" make:resource Note --generate 'due_on:due' >out.txt 2>&1; then
+  fail "a due field was accepted without --backend (RFC 0106)"
+fi
+grep -q 'a deadline on the Laravel backend' out.txt || fail "no reason for refusing the due field: $(cat out.txt)"
 "$rata" make:resource Invoice --backend /api/invoices --presence --inline --history --comments --watch --remind --approval --generate number:string handler_id:user? queue_id:team? total:float \
-  'paid:bool=false' 'due:date?' 'pdf:file?' | tee out.txt
+  'paid:bool=false' 'due:due?' 'pdf:file?' | tee out.txt
 grep -q "apiResource('invoices'" out.txt || fail "no Laravel-side hint: $(cat out.txt)"
 grep -q "Route::elyraWatchers(\['invoices'" out.txt || fail "no watchers hint (RFC 0094): $(cat out.txt)"
 grep -q 'pub async fn invoices_watch(' src/resources/invoice/commands.rs || fail "no invoices_watch command (RFC 0094)"
@@ -171,6 +175,10 @@ grep -q '<Person person={record.handler_id' app/src/resources/invoices/Show.svel
 grep -q 'pub async fn invoices_take(' src/resources/invoice/commands.rs || fail "no invoices_take command (RFC 0102)"
 grep -qF '<TakeIt can={record.queue_id != null && !record.handler_id} ontake={() => api.invoices_take(id)} />' app/src/resources/invoices/Show.svelte || fail "the invoice can't be taken from its team (RFC 0102)"
 grep -q "protected \$teamFields = \['queue_id'\];" out.txt || fail "no team hint (RFC 0102): $(cat out.txt)"
+grep -q "protected \$dueField = 'due';" out.txt || fail "no due hint (RFC 0106): $(cat out.txt)"
+grep -q "'due' => 'due'" out.txt || fail "no due filter in the list hint (RFC 0106): $(cat out.txt)"
+grep -qF '<DueBadge due={row.due} />' app/src/resources/invoices/Index.svelte || fail "the invoices' rows have no due badge (RFC 0106)"
+grep -q 'onclick={toggleOverdue}' app/src/resources/invoices/Index.svelte || fail "the invoices have no Overdue (RFC 0106)"
 [ ! -e src/resources/invoice/migration.rs ] || fail "a backend resource got a migration"
 grep -q '.backend(elyra::Backend::new(url))' out.txt || fail "no .backend() wiring hint"
 grep -q "new PrivateChannel('invoices')" out.txt || fail "no broadcasting snippet: $(cat out.txt)"

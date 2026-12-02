@@ -87,6 +87,22 @@ final class ElyraBackend
     }
 
     /**
+     * Due by (RFC 0106): the `elyra_due_told` table's migration, for `php
+     * artisan migrate`, and `elyra:due` in the schedule every minute, which
+     * tells the person assigned to each of `$models`' records (resource =>
+     * class, each with `$dueField`) the morning before it's due and once
+     * when it's overdue.
+     */
+    public static function due(array $models): void
+    {
+        app('migrator')->path(__DIR__.'/../database/migrations/due');
+        \Elyra\Backend\Due\Due::use($models);
+        $schedule = fn ($schedule) => $schedule->command('elyra:due')->everyMinute()->withoutOverlapping();
+        $schedules = \Illuminate\Console\Scheduling\Schedule::class;
+        app()->resolved($schedules) ? $schedule(app($schedules)) : app()->afterResolving($schedules, $schedule);
+    }
+
+    /**
      * Keep reminders on records (RFC 0095): the `elyra_reminders` table's
      * migration, for `php artisan migrate`, and `elyra:reminders` in the
      * schedule every minute (`php artisan schedule:work`, or the server's

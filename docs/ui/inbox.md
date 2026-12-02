@@ -51,6 +51,10 @@ through its `view` policy ([backend](../backend.md#the-inbox)).
 - **For someone away** (RFC 0105): what's asked of someone the user
   stands in for is in *Waiting for my approval*, marked *for Linus*
   ([Away](away.md)).
+- **Due by** (RFC 0106): an item of a model with a due date has its
+  [badge](due-badge.md), by the server's `now`; *Assigned to me* and *For
+  my teams* put what's due first, soonest (so overdue) first, and the
+  answer's `overdue` says how many of the user's own are late.
 - **An item** is its kind ("Invoice"), its title as a link to the record
   in the app, and since when: asked, last changed, or due.
 - **A reminder** has *Done* and *Snooze* (an hour, tomorrow morning, next

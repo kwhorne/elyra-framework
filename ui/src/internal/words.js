@@ -192,6 +192,16 @@ export const WORDS = {
     awayUntil: ["Away until :date", "date"],
     awayUntilBack: "Away until back",
   },
+  due: {
+    dueToday: "Due today",
+    dueTomorrow: "Due tomorrow",
+    dueOn: ["Due :date", "date"],
+    overdue: "Overdue",
+    overdueDays: ["{1} 1 day overdue|[2,*] :count days overdue", "count"],
+    due: "Due",
+    dueThisWeek: "This week",
+    noDueDate: "No due date",
+  },
   away: {
     away: "Away",
     from: "From",

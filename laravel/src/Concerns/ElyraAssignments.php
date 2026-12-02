@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
  *     use ElyraAssignments;
  *     protected $assignees = ['handler_id'];
  *     protected $teamFields = ['queue_id']; // RFC 0102: a team's, taken by one of it
+ *     protected $dueField = 'due_on';       // RFC 0106: due by that day (or moment)
  */
 trait ElyraAssignments
 {
@@ -34,6 +35,28 @@ trait ElyraAssignments
     public function teamFields(): array
     {
         return property_exists($this, 'teamFields') ? (array) $this->teamFields : [];
+    }
+
+    /** The due field (RFC 0106): `$dueField`, a date, or a date and time when cast so. */
+    public function dueField(): ?string
+    {
+        return property_exists($this, 'dueField') && $this->dueField ? (string) $this->dueField : null;
+    }
+
+    /** The records that are overdue (RFC 0106). */
+    public function scopeOverdue($query)
+    {
+        \Elyra\Backend\Due\Due::overdue($query);
+
+        return $query;
+    }
+
+    /** The records due before `$at` (Unix seconds), overdue included (RFC 0106). */
+    public function scopeDueBefore($query, int $at)
+    {
+        \Elyra\Backend\Due\Due::dueBefore($query, $at);
+
+        return $query;
     }
 
     /** What a notice calls one record of the model: "case". */

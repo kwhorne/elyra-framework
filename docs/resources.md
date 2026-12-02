@@ -388,6 +388,23 @@ rata make:resource Case --backend /api/cases --generate title:string queue_id:te
 - It's named `<name>_id`, and only over Laravel. rata prints the server's
   side; `make:inbox` takes from the inbox's *For my teams*.
 
+### A due date
+
+A `due` field over a backend is a day the record's work is due by
+([RFC 0106](proposals/0106-due-by.md)):
+
+```sh
+rata make:resource Case --backend /api/cases --generate title:string handler_id:user? due_on:due?
+```
+
+- It's a date, picked as one; the list and the detail view show
+  [`<DueBadge>`](ui/due-badge.md) (*Due tomorrow*, *2 days overdue*).
+- The list's *Due* filter (overdue, today, this week, no date) is the
+  server's, by its clock and timezone; *Overdue* beside *Assigned to me*.
+- Only over Laravel. rata prints `$dueField` and `ElyraBackend::due()`,
+  which tells the person assigned the morning before and once when it's
+  overdue; the inbox puts what's due first.
+
 ### Approvals
 
 `--approval` (with `--backend`) sends a record to someone to approve

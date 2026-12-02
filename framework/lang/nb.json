@@ -292,6 +292,16 @@
       "awayUntil": "Borte til :date",
       "awayUntilBack": "Borte til videre"
     },
+    "due": {
+      "dueToday": "Forfaller i dag",
+      "dueTomorrow": "Forfaller i morgen",
+      "dueOn": "Forfaller :date",
+      "overdue": "Forfalt",
+      "overdueDays": "{1} 1 dag over fristen|[2,*] :count dager over fristen",
+      "due": "Frist",
+      "dueThisWeek": "Denne uka",
+      "noDueDate": "Uten frist"
+    },
     "away": {
       "away": "Borte",
       "from": "Fra",

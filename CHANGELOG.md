@@ -14,6 +14,19 @@ migrate` once: the approvals table gains `decided_for`.
 
 ### Added
 
+- **Due by** (`@elyra/ui`, `rata make:resource`, the Laravel package,
+  RFC 0106). A model's `$dueField` (with `ElyraAssignments`) is the day
+  its work is due by, or, cast to `datetime`, the moment. The list's
+  `due` filter (`overdue`, `today`, `week`, `none`), the scopes
+  `overdue()` and `dueBefore($at)`; the inbox's `due` and `overdue` on
+  each assigned or team item, what's due first, soonest first, and how
+  many of the user's own are overdue. `ElyraBackend::due([...])` and
+  `elyra:due` tell the person assigned the morning before and once when
+  it's overdue, again for a moved date. `<DueBadge>` (*Due tomorrow*, *2
+  days overdue*), in `<Inbox>`; `due_on:due` in `make:resource --backend
+  --generate` writes the badge, the *Due* filter and *Overdue*. Tested
+  against a real Laravel app in CI.
+
 - **Away, and someone in my place** (`@elyra/ui`, `rata make:away`, the
   Laravel package, RFC 0105). `ElyraBackend::away()` and
   `Route::elyraAway()`: a user is away from and until (or until they're
