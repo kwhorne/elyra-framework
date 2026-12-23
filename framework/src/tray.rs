@@ -396,8 +396,13 @@ impl Live {
     pub(crate) fn apply(&self, tray: &tray_icon::TrayIcon) {
         let os = std::env::consts::OS;
         if let Ok(icon) = native_icon(&self.pixels(os)) {
+            // Drawn as a template only on macOS; elsewhere it's just an icon.
             #[cfg(target_os = "macos")]
-            let _ = tray.set_icon_with_as_template(Some(icon), self.template);
+            let _ = if self.template {
+                tray.set_icon_templated(Some(icon))
+            } else {
+                tray.set_icon(Some(icon))
+            };
             #[cfg(not(target_os = "macos"))]
             let _ = tray.set_icon(Some(icon));
         }
@@ -406,6 +411,7 @@ impl Live {
     }
 
     #[cfg(feature = "tray")]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only macOS has them
     pub(crate) fn template(&self) -> bool {
         self.template
     }
@@ -444,8 +450,11 @@ pub(crate) fn build(config: &TrayConfig, live: &Live) -> Result<tray_icon::TrayI
     let mut builder = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_icon(native_icon(&live.pixels(os))?)
-        .with_icon_as_template(live.template())
         .with_tooltip(live.tooltip());
+    #[cfg(target_os = "macos")]
+    if live.template() {
+        builder = builder.with_icon_templated(native_icon(&live.pixels(os))?);
+    }
     if let Some(title) = live.title(os) {
         builder = builder.with_title(title);
     }

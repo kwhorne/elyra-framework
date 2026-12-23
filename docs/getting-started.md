@@ -10,11 +10,10 @@
   Xvfb, since 0.38), on Windows (WebView2, since 0.38.1) and on macOS
   (WKWebView, since 0.40.1), built and under `rata dev` (since 0.38.2).
 - **Linux build dependencies**: WebKitGTK 2.40 or newer (Ubuntu 22.04 and
-  later, Debian 12), GTK 3, and `libxdo` (the last one for the application
-  menu). On Debian/Ubuntu:
+  later, Debian 12) and GTK 3. On Debian/Ubuntu:
 
   ```bash
-  sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev pkg-config
+  sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev pkg-config
   # plus libayatana-appindicator3-dev for the `tray` feature
   # and libdbus-1-dev for `system` (notifications)
   # and libasound2-dev for `microphone`

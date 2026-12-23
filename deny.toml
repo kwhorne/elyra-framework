@@ -7,9 +7,6 @@ yanked = "warn"
 # Every ignore below is a *transitive* advisory we cannot resolve from here, with
 # the reason it doesn't apply. Anything new still fails the build.
 ignore = [
-    # proc-macro-error is unmaintained; pulled in transitively by a proc-macro
-    # dependency. Build-time only, no runtime surface.
-    { id = "RUSTSEC-2024-0370", reason = "unmaintained, build-time only, transitive" },
     # zbus's helper crates, merged into zbus 6 and so "unmaintained" as separate
     # crates. They come from notify-rust (Linux notifications), whose latest
     # release still needs zbus 5. Not a vulnerability; drop these once
@@ -25,12 +22,6 @@ ignore = [
     # files there can already change its data. Drop this once sqlx allows
     # libsqlite3-sys >= 0.39 and `cargo update -p libsqlite3-sys` takes it.
     { id = "RUSTSEC-2026-0459", reason = "bundled SQLite via sqlx-sqlite 0.9.0; no sqlx release allows the fixed libsqlite3-sys 0.39 yet" },
-    # tao's raw display handle functions dereference a null pointer on Linux when
-    # no X11 display can be opened. Elyra never asks tao for a raw display handle:
-    # its webview is built into the window's GTK box (`build_gtk`) and its dialogs
-    # have no parent window. Fixed in tao 0.37.2; drop this when the shell moves
-    # to it, with the wry that goes with it.
-    { id = "RUSTSEC-2026-0717", reason = "tao's raw display handle on X11, which Elyra never asks for; fixed in tao 0.37.2" },
 ]
 
 [licenses]

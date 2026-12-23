@@ -11,7 +11,7 @@ test, and submit changes.
   runtime, the UI and scaffolded apps.
 - macOS, Linux, or Windows. The GUI shell (tao + wry) needs the platform
   webview; on Linux, install the packages listed in
-  [getting started](docs/getting-started.md) (WebKitGTK, GTK 3, `libxdo`, …).
+  [getting started](docs/getting-started.md) (WebKitGTK, GTK 3, …).
 
 ## Getting started
 

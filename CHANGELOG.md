@@ -9,6 +9,33 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Changed
+
+- **The window's crates are current**: `tao` 0.38, `wry` 0.58, `muda` 0.22,
+  `tray-icon` 0.29, `global-hotkey` 0.11 and `rfd` 0.18, on GTK's bindings
+  0.19 and WebKitGTK's 3. Nothing changes in Elyra's API. An app that names
+  one of these crates itself moves it to the same version. What their
+  releases fix, among others:
+  - On Linux, a request's body to a custom protocol is read whole; a short
+    read could end it. A closed window's web process is freed.
+  - On macOS, dragging text or a URL onto a window can no longer abort the
+    app, and opening and closing windows no longer leaks.
+  - On Windows, an event sent to the shell is no longer left waiting for
+    the next one, and paths of 260 characters or more can be dropped.
+- **Building on Linux no longer needs `libxdo-dev`.**
+
+### Fixed
+
+- **A global shortcut another app has is logged.** The docs said so, and
+  nothing was. On macOS it also registered without ever firing; now it's
+  refused.
+
+### Security
+
+- `tao` 0.38 has the fix for RUSTSEC-2026-0717, and `proc-macro-error`
+  (RUSTSEC-2024-0370, unmaintained) is out of the tree: both ignores in
+  `deny.toml` are gone.
+
 ## [0.71.1] — 2026-12-23
 
 **Security updates.** `serde_json` past three advisories, one of them a

@@ -75,18 +75,18 @@ pub(crate) fn run(
     // platform; the tray is muda on macOS and tray_icon's own menu elsewhere.
     {
         let proxy = event_loop.create_proxy();
-        muda::MenuEvent::set_event_handler(Some(move |event: muda::MenuEvent| {
+        muda::MenuEvent::set_event_handler(Some(Arc::new(move |event: muda::MenuEvent| {
             let _ = proxy.send_event(UserEvent::MenuClick(event.id.0));
-        }));
+        })));
     }
     #[cfg(all(not(target_os = "macos"), feature = "tray"))]
     if tray.is_some() {
         let proxy = event_loop.create_proxy();
-        tray_icon::menu::MenuEvent::set_event_handler(Some(
+        tray_icon::menu::MenuEvent::set_event_handler(Some(Arc::new(
             move |event: tray_icon::menu::MenuEvent| {
                 let _ = proxy.send_event(UserEvent::MenuClick(event.id.0));
             },
-        ));
+        )));
     }
     // The popover's click (RFC 0019): the left button, on release. Linux's
     // icon sends none; its popover opens from the menu.
@@ -357,11 +357,14 @@ pub(crate) fn run(
                         Ok(manager) => {
                             for accel in &shortcuts {
                                 match accel.parse::<global_hotkey::hotkey::HotKey>() {
-                                    Ok(hk) => {
-                                        if manager.register(hk).is_ok() {
+                                    // Another app may have it: macOS says so
+                                    // since global-hotkey 0.10.
+                                    Ok(hk) => match manager.register(hk) {
+                                        Ok(()) => {
                                             shortcut_ids.insert(hk.id(), accel.clone());
                                         }
-                                    }
+                                        Err(e) => crate::warn!(target: "elyra::shortcuts", "couldn't register `{accel}`: {e}"),
+                                    },
                                     Err(e) => crate::warn!(target: "elyra::shortcuts", "invalid accelerator `{accel}`: {e}"),
                                 }
                             }
