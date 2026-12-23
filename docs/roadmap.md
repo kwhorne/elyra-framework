@@ -281,6 +281,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0062](proposals/0062-printing.md): printing the window or a part of
   it on each platform, `@elyra/ui` in its print form, ⌘P, and `pdf()`
   without a dialog; an app's SQLite database in WAL on every connection.
+- **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
+  tray, shortcut and dialog crates that go with them.
 - **Where the work is (v0.71.0)** —
   [RFC 0105](proposals/0105-away.md): away, and someone in my place;
   [RFC 0106](proposals/0106-due-by.md): due by;

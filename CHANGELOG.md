@@ -9,6 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.72.0] — 2026-12-23
+
+**A current window.** The shell moves to `tao` 0.38 and `wry` 0.58, with
+the menu, tray, shortcut and dialog crates that go with them, and the
+fixes they carry on macOS, Linux and Windows. Two ignored advisories go
+with the old ones, and Linux builds no longer need `libxdo`.
+
+**Upgrading:** run `rata upgrade` (or change the tag and run `cargo update
+-p elyra`). Nothing has to change in an app unless one of these applies:
+
+- **An app that names `tao`, `wry`, `muda`, `tray-icon`, `global-hotkey`,
+  `rfd`, `gtk` or `webkit2gtk` in its own `Cargo.toml`** moves them to the
+  versions below. An earlier one can bring GTK's bindings 0.18, and Cargo
+  then stops on every platform with *failed to select a version for
+  `gtk-sys`*: an app can only have one version of them.
+- **A global shortcut another app has** is refused on macOS now, with a
+  line in the log.
+
 ### Changed
 
 - **The window's crates are current**: `tao` 0.38, `wry` 0.58, `muda` 0.22,
@@ -6008,7 +6026,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.71.1...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/kwhorne/elyra-framework/compare/v0.71.1...v0.72.0
 [0.71.1]: https://github.com/kwhorne/elyra-framework/compare/v0.71.0...v0.71.1
 [0.71.0]: https://github.com/kwhorne/elyra-framework/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/kwhorne/elyra-framework/compare/v0.69.0...v0.70.0

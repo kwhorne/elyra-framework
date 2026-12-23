@@ -164,14 +164,16 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.71.1", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.72.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.71.1** — **security updates**: `serde_json` past three advisories, one
-of them a stack overflow on untrusted input (see the
-[changelog](CHANGELOG.md)). In 0.71.0, **where the work is**: a record has a
+**v0.72.0** — **a current window**: the shell on `tao` 0.38 and `wry` 0.58,
+with their fixes on macOS, Linux and Windows, and Linux builds without
+`libxdo` (see the [changelog](CHANGELOG.md)). In 0.71.1, **security
+updates**: `serde_json` past three advisories, one of them a stack overflow
+on untrusted input. In 0.71.0, **where the work is**: a record has a
 [stage](docs/ui/stage.md) and a list with stages is a
 [board](docs/ui/board.md), a record's work is [due by](docs/ui/due-badge.md)
 a date, work that waits too long is [escalated](docs/backend.md#escalation)
