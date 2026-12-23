@@ -252,7 +252,7 @@ fn apply(root: &Path, only_existing: bool) -> Result<Vec<String>, String> {
 
 /// Whether `ai:install` has run here: the block, one of rata's skills, or
 /// the server entry.
-fn installed(root: &Path) -> bool {
+pub(crate) fn installed(root: &Path) -> bool {
     let has = |path: &Path, needle: &str| {
         std::fs::read_to_string(path).is_ok_and(|text| text.contains(needle))
     };
@@ -511,7 +511,8 @@ mod tests {
                 let command = piece
                     .split(|c: char| !(c.is_alphanumeric() || c == ':' || c == '-'))
                     .next()
-                    .unwrap_or("");
+                    .unwrap_or("")
+                    .trim_start_matches("--");
                 // `rata` alone, a flag, or `make:*`.
                 if command.is_empty() || command.ends_with(':') {
                     continue;

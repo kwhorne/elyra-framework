@@ -465,9 +465,35 @@ pub fn upgrading_notes(changelog: &str, from: &Version, to: &Version) -> Vec<(Ve
             .find("\n### ")
             .or_else(|| rest.find("\n## "))
             .unwrap_or(rest.len());
-        notes.push((version, rest[..end].trim().to_owned()));
+        let note = with_links(rest[..end].trim(), &version);
+        notes.push((version, note));
     }
     notes
+}
+
+/// The CHANGELOG's links are relative to the repository: read in an app,
+/// they lead to `version`'s guides on GitHub.
+fn with_links(text: &str, version: &Version) -> String {
+    text.replace("](docs/", &format!("]({REPO_URL}/blob/v{version}/docs/"))
+}
+
+/// How to get `version`'s rata.
+fn install_command(version: &Version) -> String {
+    format!("cargo install --git {REPO_URL} --tag v{version} ratatosk --force")
+}
+
+/// Why not to go from `from` to `to`: a plain `rata upgrade` goes to rata's
+/// own release, and a rata older than the app would take the app back. Going
+/// back is for who names the release.
+fn would_downgrade(from: &Version, to: &Version, named: bool) -> Option<String> {
+    (to < from && !named).then(|| {
+        format!(
+            "the app is on {from}, and this rata is {to}: older than the app, so nothing to \
+             upgrade to.\nInstall a newer rata first; the app's own is\n  {}\n\
+             (`rata upgrade {to}` takes the app back to {to}.)",
+            install_command(from)
+        )
+    })
 }
 
 /// What an upgrade from `from` to `to` meets, oldest release first: each
@@ -494,7 +520,7 @@ pub fn upgrade_guide(changelog: &str, from: &Version, to: &Version) -> Vec<(Vers
             .collect();
         for part in body.split("\n### ").skip(1) {
             if KEPT.contains(&part.lines().next().unwrap_or("").trim()) {
-                parts.push(format!("### {}", part.trim_end()));
+                parts.push(format!("### {}", with_links(part.trim_end(), &version)));
             }
         }
         if !parts.is_empty() {
@@ -643,13 +669,16 @@ pub fn upgrade(cfg: &Config) -> Result<(), String> {
             return Err(format!("there's no release v{to} in {REPO_URL}"));
         }
         if let Some(newest) = known.last().filter(|n| *n > &to) {
-            println!("(v{newest} is the newest release: `rata upgrade {newest}`)");
+            println!(
+                "(v{newest} is the newest release. Its rata moves an app to it:\n  {})\n",
+                install_command(newest)
+            );
         }
     }
     if to > rata {
         return Err(format!(
-            "rata is {rata}; {to}'s codegen and checks come with rata {to}:\n  \
-             cargo install --git {REPO_URL} --tag v{to} ratatosk --force"
+            "rata is {rata}; {to}'s codegen and checks come with rata {to}:\n  {}",
+            install_command(&to)
         ));
     }
 
@@ -660,6 +689,9 @@ pub fn upgrade(cfg: &Config) -> Result<(), String> {
                 .into(),
         );
     };
+    if let Some(why) = would_downgrade(&from, &to, named.is_some()) {
+        return Err(why);
+    }
     print!("{}", plan_text(&survey, &to, &cfg.root));
     if cfg.check_backend.is_none() {
         println!(
@@ -670,6 +702,12 @@ pub fn upgrade(cfg: &Config) -> Result<(), String> {
 
     if from < to {
         match fetch_changelog(&to) {
+            // To read before: all an upgrade meets, oldest first.
+            Some(changelog) if dry => {
+                for (version, guide) in upgrade_guide(&changelog, &from, &to) {
+                    println!("\n# {version}\n\n{guide}");
+                }
+            }
             Some(changelog) => {
                 for (version, note) in upgrading_notes(&changelog, &from, &to) {
                     println!("\nUpgrading ({version}):\n{note}");
@@ -700,7 +738,11 @@ pub fn upgrade(cfg: &Config) -> Result<(), String> {
 /// only when this rata is that release's.
 fn refresh_agent_files(cfg: &Config, same_release: bool) -> Result<(), String> {
     if same_release {
-        for line in crate::ai::refresh(&cfg.root)? {
+        let done = crate::ai::refresh(&cfg.root)?;
+        if done.is_empty() && crate::ai::installed(&cfg.root) {
+            println!("The agents' guidelines and skills are up to date.");
+        }
+        for line in done {
             println!("{line}");
         }
     }
@@ -709,6 +751,34 @@ fn refresh_agent_files(cfg: &Config, same_release: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_older_rata_does_not_take_the_app_back_unasked() {
+        let v = |text| Version::parse(text).unwrap();
+        let why = would_downgrade(&v("0.72.0"), &v("0.63.0"), false).unwrap();
+        assert!(why.contains("--tag v0.72.0 ratatosk"), "{why}");
+        assert!(would_downgrade(&v("0.72.0"), &v("0.63.0"), true).is_none());
+        assert!(would_downgrade(&v("0.63.0"), &v("0.72.0"), false).is_none());
+        assert!(would_downgrade(&v("0.72.0"), &v("0.72.0"), false).is_none());
+    }
+
+    #[test]
+    fn the_notes_link_to_the_releases_guides() {
+        let log = "# C\n\n## [0.2.0] — 1\n\n**Upgrading:** [how](docs/x.md#y).\n\n### Changed\n\n- [a](docs/a.md), [b](https://b.test).\n\n## [0.1.0] — 0\n";
+        let (from, to) = (
+            Version::parse("0.1.0").unwrap(),
+            Version::parse("0.2.0").unwrap(),
+        );
+        let guide = &upgrade_guide(log, &from, &to)[0].1;
+        for link in [
+            "blob/v0.2.0/docs/x.md#y)",
+            "blob/v0.2.0/docs/a.md)",
+            "(https://b.test)",
+        ] {
+            assert!(guide.contains(link), "{guide}");
+        }
+        assert!(!guide.contains("](docs/"));
+    }
+
     use super::*;
 
     fn v(text: &str) -> Version {

@@ -63,7 +63,8 @@ COMMANDS:
     upgrade [<version>]
                   Move the app to a release (default: this rata's): the tag,
                     the tarballs, the Laravel package, the locks, and the
-                    Upgrading notes in between  [--dry-run]
+                    Upgrading notes in between
+                    [--dry-run]  change nothing; what else changed, too
     codegen       specta -> TypeScript types + typed api.* facade
     build         Vite build -> embedded assets -> release binary
     bundle        Package the release binary: .app, .deb/AppImage, installer .exe
@@ -106,16 +107,25 @@ COMMANDS:
     resources:sync          Rebuild the resource registries (after removing one)
 
     help          Show this message
+    version       Which release this rata is (`--version` too)
 
 Configuration is read from `elyra.toml` at the workspace root.
 ";
 
 fn main() {
-    let cmd = std::env::args().nth(1).unwrap_or_else(|| "help".into());
+    let mut cmd = std::env::args().nth(1).unwrap_or_else(|| "help".into());
+    // `rata upgrade --help` asks about it; it doesn't upgrade.
+    if std::env::args().skip(2).any(|a| a == "--help" || a == "-h") {
+        cmd = "help".into();
+    }
 
     let result = match cmd.as_str() {
         "help" | "-h" | "--help" => {
             print!("{HELP}");
+            Ok(())
+        }
+        "version" | "-V" | "--version" => {
+            println!("rata {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "codegen" => run(codegen),
