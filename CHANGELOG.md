@@ -9,6 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Security
+
+- `serde_json` 1.0.151 → 1.0.157, for RUSTSEC-2026-0649, RUSTSEC-2026-0650
+  and RUSTSEC-2026-0659: among them, parsing a `Value` from untrusted input
+  could overflow the stack. An app has its own lock file: run `cargo update
+  -p serde_json` in it.
+- `vite` and `ws` updated in `@elyra/ui`'s lock file, for
+  GHSA-p4f5-76q4-ffq7 (code execution through a dev server exposed to the
+  network) and GHSA-37g9-w4hg-h9qr (memory exhaustion). Development only:
+  neither is in the published package.
+- `cargo deny` ignores RUSTSEC-2026-0717 for now: `tao` before 0.37.2
+  dereferences a null pointer on Linux when it's asked for a raw display
+  handle and no X11 display can be opened. Elyra never asks for one. The
+  ignore goes when the shell moves to a fixed `tao`.
+- The daily **Advisories** workflow checks `@elyra/charts` too, and twelve
+  ignores in `deny.toml` that no longer apply are gone (the GTK 3 ones,
+  withdrawn, and `quick-xml`'s, fixed in the version used).
+
 ## [0.71.0] — 2026-12-02
 
 **Where the work is.** Someone away names who decides in their place

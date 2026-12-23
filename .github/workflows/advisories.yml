@@ -1,9 +1,9 @@
 name: Advisories
 
 # New security advisories against what's already on main: the Rust crates
-# (`cargo deny`, as CI runs it) and the npm packages of the runtime, the UI
-# and the example app (`npm audit`, from their lock files). CI only checks on
-# pushes and pull requests, so an advisory published in between would
+# (`cargo deny`, as CI runs it) and the npm packages of the runtime, the UI,
+# the charts and the example app (`npm audit`, from their lock files). CI only
+# checks on pushes and pull requests, so an advisory published in between would
 # otherwise surface in the next unrelated change, or in a release. A failed
 # run is mailed to whoever last changed this schedule.
 on:
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [runtime, ui, example/app]
+        dir: [runtime, ui, charts, example/app]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
