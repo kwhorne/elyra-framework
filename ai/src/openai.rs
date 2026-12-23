@@ -5,10 +5,12 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     client::Ai,
     error::{Error, Result},
+    provider::Provider,
     request::TextRequest,
     response::{Response, Usage},
+    sse::DataLines,
     stream::StreamChunk,
-    tool::Tool,
+    tool::{parse_arguments, run_call, Tool},
 };
 
 /// The message in an error body: OpenAI's `{"error": {"message"}}`, the
@@ -50,6 +52,16 @@ fn initial_messages(req: &TextRequest) -> Vec<Value> {
     messages
 }
 
+/// What the token limit is called. OpenAI's newer models (the o-series,
+/// GPT-5) refuse `max_tokens`, and all of its models take the new name; the
+/// other providers' endpoints know the old one.
+fn limit_key(provider: Provider) -> &'static str {
+    match provider {
+        Provider::OpenAI => "max_completion_tokens",
+        _ => "max_tokens",
+    }
+}
+
 /// Run a request against the OpenAI Chat Completions API, driving the tool loop.
 pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> Result<Response> {
     if !req.provider_tools.is_empty() {
@@ -80,8 +92,8 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
     let mut usage = Usage::default();
     let mut steps = 0u32;
     loop {
-        let mut body =
-            json!({"model": req.model, "messages": messages, "max_tokens": req.max_tokens});
+        let mut body = json!({"model": req.model, "messages": messages});
+        body[limit_key(req.provider)] = json!(req.max_tokens);
         if let Some(t) = req.temperature {
             body["temperature"] = json!(t);
         }
@@ -110,6 +122,15 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
 
         let msg = val["choices"][0]["message"].clone();
         let tool_calls = msg["tool_calls"].as_array().cloned().unwrap_or_default();
+        if let Some(why) = msg["refusal"].as_str().filter(|w| !w.is_empty()) {
+            return Err(Error::Refused(why.to_string()));
+        }
+        // Stopped at the token limit: a call's arguments may be half made,
+        // so none runs, and half a structured answer isn't one.
+        let cut = val["choices"][0]["finish_reason"] == "length";
+        if cut && (req.force.is_some() || !tool_calls.is_empty()) {
+            return Err(Error::CutOff);
+        }
 
         if let Some(f) = &req.force {
             for tc in &tool_calls {
@@ -124,9 +145,9 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         if tool_calls.is_empty() {
             let text = msg["content"].as_str().unwrap_or_default().to_string();
             if text.is_empty() {
-                return Err(Error::Empty);
+                return Err(if cut { Error::CutOff } else { Error::Empty });
             }
-            return Ok(Response::new(text, usage, steps));
+            return Ok(Response::new(text, usage, steps).cut(cut));
         }
 
         if steps >= req.max_steps {
@@ -139,105 +160,99 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
                 .unwrap_or_default()
                 .to_string();
             let id = tc["id"].as_str().unwrap_or_default().to_string();
-            let args: Value =
-                serde_json::from_str(tc["function"]["arguments"].as_str().unwrap_or("{}"))
-                    .unwrap_or_else(|_| json!({}));
-            let output = match tools.iter().find(|t| t.name() == name) {
-                Some(t) => t.call(args).await.unwrap_or_else(|e| format!("error: {e}")),
-                None => format!("error: unknown tool `{name}`"),
-            };
+            let args = parse_arguments(&tc["function"]["arguments"]);
+            let (output, _) = run_call(tools, &name, args).await;
             messages.push(json!({"role": "tool", "tool_call_id": id, "content": output}));
         }
         steps += 1;
     }
 }
 
-/// Stream a plain-text response (no tools) via SSE.
-pub(crate) async fn stream(ai: &Ai, req: TextRequest, tx: UnboundedSender<Result<StreamChunk>>) {
-    let auth = match ai.auth(req.provider) {
-        Ok(auth) => auth,
-        Err(e) => {
-            let _ = tx.send(Err(e));
-            return;
-        }
-    };
-    let url = match ai.chat_url(req.provider) {
-        Ok(url) => url,
-        Err(e) => {
-            let _ = tx.send(Err(e));
-            return;
-        }
-    };
-    let messages = initial_messages(&req);
+/// Stream a plain-text response (no tools) via SSE: each piece to `tx`, and
+/// in the end what it used and whether it was cut off.
+pub(crate) async fn stream(
+    ai: &Ai,
+    req: TextRequest,
+    tx: &UnboundedSender<Result<StreamChunk>>,
+) -> Result<(Usage, bool)> {
+    let auth = ai.auth(req.provider)?;
+    let url = ai.chat_url(req.provider)?;
 
     let mut body = json!({
         "model": req.model,
-        "messages": messages,
-        "max_tokens": req.max_tokens,
+        "messages": initial_messages(&req),
         "stream": true,
         "stream_options": { "include_usage": true },
     });
+    body[limit_key(req.provider)] = json!(req.max_tokens);
     if let Some(t) = req.temperature {
         body["temperature"] = json!(t);
     }
 
-    let resp = match auth.apply(ai.http.post(&url)).json(&body).send().await {
-        Ok(r) => r,
-        Err(e) => {
-            let _ = tx.send(Err(e.into()));
-            return;
-        }
-    };
+    let resp = ai.send(auth.apply(ai.http.post(&url)).json(&body)).await?;
     let status = resp.status();
     if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        let _ = tx.send(Err(Error::Api {
+        return Err(Error::Api {
             status: status.as_u16(),
-            message: error_message(&body),
-        }));
-        return;
+            message: error_message(&resp.text().await.unwrap_or_default()),
+        });
     }
 
     let mut usage = Usage::default();
-    let mut byte_stream = resp.bytes_stream();
-    let mut buf = String::new();
-    while let Some(chunk) = byte_stream.next().await {
-        let bytes = match chunk {
-            Ok(b) => b,
-            Err(e) => {
-                let _ = tx.send(Err(e.into()));
-                return;
+    let mut finish: Option<String> = None;
+    let mut bytes = resp.bytes_stream();
+    let mut lines = DataLines::default();
+    let mut open = true;
+    while open {
+        match bytes.next().await {
+            Some(chunk) => lines.push(&chunk?),
+            None => {
+                lines.end();
+                open = false;
             }
-        };
-        buf.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(pos) = buf.find('\n') {
-            let line: String = buf.drain(..=pos).collect();
-            let Some(data) = line.trim().strip_prefix("data:") else {
-                continue;
-            };
-            let data = data.trim();
-            if data.is_empty() {
-                continue;
-            }
+        }
+        while let Some(data) = lines.next() {
+            let cut = finish.as_deref() == Some("length");
             if data == "[DONE]" {
-                let _ = tx.send(Ok(StreamChunk::Done(usage)));
-                return;
+                return Ok((usage, cut));
             }
-            let Ok(val) = serde_json::from_str::<Value>(data) else {
+            let Ok(val) = serde_json::from_str::<Value>(&data) else {
                 continue;
             };
-            if let Some(t) = val["choices"][0]["delta"]["content"].as_str() {
+            if !val["error"].is_null() {
+                return Err(Error::Api {
+                    status: val["error"]["code"]
+                        .as_u64()
+                        .and_then(|c| u16::try_from(c).ok())
+                        .unwrap_or(500),
+                    message: error_message(&data),
+                });
+            }
+            let choice = &val["choices"][0];
+            if let Some(t) = choice["delta"]["content"].as_str() {
                 if tx.send(Ok(StreamChunk::Delta(t.to_string()))).is_err() {
-                    return;
+                    // Nobody reads it any more.
+                    return Ok((usage, cut));
                 }
             }
+            if let Some(why) = choice["finish_reason"].as_str() {
+                finish = Some(why.to_owned());
+            }
             if let Some(u) = val.get("usage").filter(|u| !u.is_null()) {
-                usage.input_tokens += u["prompt_tokens"].as_u64().unwrap_or(0) as u32;
-                usage.output_tokens += u["completion_tokens"].as_u64().unwrap_or(0) as u32;
+                // The request's total; an endpoint that sends it with every
+                // chunk sends a running one.
+                usage.input_tokens = u["prompt_tokens"].as_u64().unwrap_or(0) as u32;
+                usage.output_tokens = u["completion_tokens"].as_u64().unwrap_or(0) as u32;
             }
         }
     }
-    let _ = tx.send(Ok(StreamChunk::Done(usage)));
+    // Some endpoints never send `[DONE]`: a finish reason is enough.
+    match finish {
+        Some(why) => Ok((usage, why == "length")),
+        None => Err(Error::Decode(
+            "the stream ended before its message did".into(),
+        )),
+    }
 }
 
 #[cfg(test)]

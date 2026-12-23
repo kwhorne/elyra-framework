@@ -52,12 +52,20 @@ pub enum StreamChunk {
 /// ```
 pub struct TextStream {
     pub(crate) rx: UnboundedReceiver<Result<StreamChunk>>,
+    pub(crate) cut_off: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl TextStream {
     /// The next chunk, or `None` when the stream ends.
     pub async fn next(&mut self) -> Option<Result<StreamChunk>> {
         self.rx.recv().await
+    }
+
+    /// Whether the answer stopped at the token limit, mid-sentence; known
+    /// once [`StreamChunk::Done`] has come. See
+    /// [`Response::cut_off`](crate::Response::cut_off).
+    pub fn cut_off(&self) -> bool {
+        self.cut_off.load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// Consume the stream, concatenating every text delta into the final string.

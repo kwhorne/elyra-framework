@@ -13,7 +13,7 @@ use crate::{
     request::TextRequest,
     response::{Citation, Response, Usage},
     stream::StreamChunk,
-    tool::Tool,
+    tool::{run_call, Tool},
 };
 
 /// A stand-in for the model, answering from a script, for tests.
@@ -59,6 +59,8 @@ enum Reply {
     Text(String, Vec<Citation>),
     /// The text before them (`tool_call_saying`), and the calls.
     ToolCalls(Option<String>, Vec<(String, Value)>),
+    /// The text up to the token limit; empty when it had none yet.
+    CutOff(String),
     Refusal(String),
     Error(u16, String),
 }
@@ -169,6 +171,14 @@ impl AiFake {
     {
         let calls = calls.into_iter().map(|(n, i)| (n.into(), i)).collect();
         self.push(Reply::ToolCalls(None, calls))
+    }
+
+    /// Stop at the token limit after `text`: a response whose
+    /// [`cut_off`](crate::Response::cut_off) is `true`, or
+    /// [`Error::CutOff`] when `text` is empty or a structured answer was
+    /// asked for.
+    pub fn cut_off(self, text: impl Into<String>) -> Self {
+        self.push(Reply::CutOff(text.into()))
     }
 
     /// Decline, as the model's safeguards do: [`Error::Refused`].
@@ -312,6 +322,13 @@ pub(crate) async fn run(
                 tell(fake, &req, steps, &text).await;
                 return Ok(Response::new(text, usage, steps).citing(citations));
             }
+            Reply::CutOff(text) if text.is_empty() || req.force.is_some() => {
+                return Err(Error::CutOff)
+            }
+            Reply::CutOff(text) => {
+                tell(fake, &req, steps, &text).await;
+                return Ok(Response::new(text, usage, steps).cut(true));
+            }
             Reply::Refusal(why) => return Err(Error::Refused(why)),
             Reply::Error(status, message) => return Err(Error::Api { status, message }),
             Reply::ToolCalls(said, calls) => (said, calls),
@@ -329,15 +346,13 @@ pub(crate) async fn run(
         let mut results = Vec::new();
         for (n, (name, input)) in calls.into_iter().enumerate() {
             let id = format!("toolu_fake_{steps}_{n}");
-            let output = match tools.iter().find(|t| t.name() == name) {
-                Some(t) => t
-                    .call(input.clone())
-                    .await
-                    .unwrap_or_else(|e| format!("error: {e}")),
-                None => format!("error: unknown tool `{name}`"),
-            };
+            let (output, failed) = run_call(tools, &name, Ok(input.clone())).await;
             uses.push(json!({ "type": "tool_use", "id": id, "name": name, "input": input }));
-            results.push(json!({ "type": "tool_result", "tool_use_id": id, "content": output }));
+            let mut result = json!({ "type": "tool_result", "tool_use_id": id, "content": output });
+            if failed {
+                result["is_error"] = json!(true);
+            }
+            results.push(result);
             fake.inner.lock().calls.push(FakeCall {
                 name,
                 input,
@@ -369,8 +384,8 @@ async fn tell(fake: &AiFake, req: &TextRequest, step: u32, text: &str) {
 pub(crate) async fn stream(
     fake: &AiFake,
     req: TextRequest,
-    tx: UnboundedSender<Result<StreamChunk>>,
-) {
+    tx: &UnboundedSender<Result<StreamChunk>>,
+) -> Result<(Usage, bool)> {
     let (system, messages) = initial(&req);
     let (reply, usage) = fake.next(FakeRequest {
         model: req.model.clone(),
@@ -380,23 +395,19 @@ pub(crate) async fn stream(
         structured: false,
         max_tokens: req.max_tokens,
     });
-    match reply {
-        Reply::Text(text, _) => {
-            for word in text.split_inclusive(' ') {
-                let _ = tx.send(Ok(StreamChunk::Delta(word.to_owned())));
-            }
-            let _ = tx.send(Ok(StreamChunk::Done(usage)));
-        }
-        Reply::Refusal(why) => {
-            let _ = tx.send(Err(Error::Refused(why)));
-        }
-        Reply::Error(status, message) => {
-            let _ = tx.send(Err(Error::Api { status, message }));
-        }
+    let (text, cut) = match reply {
+        Reply::Text(text, _) => (text, false),
+        Reply::CutOff(text) => (text, true),
+        Reply::Refusal(why) => return Err(Error::Refused(why)),
+        Reply::Error(status, message) => return Err(Error::Api { status, message }),
         Reply::ToolCalls(..) => {
-            let _ = tx.send(Err(Error::Unsupported(
+            return Err(Error::Unsupported(
                 "AiFake: a tool call in a stream (tools aren't used in streaming mode)".into(),
-            )));
+            ))
         }
+    };
+    for word in text.split_inclusive(' ') {
+        let _ = tx.send(Ok(StreamChunk::Delta(word.to_owned())));
     }
+    Ok((usage, cut))
 }

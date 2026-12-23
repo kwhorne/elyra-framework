@@ -200,6 +200,7 @@ impl<'a> Chat<'a> {
         let ai = self.ai.clone();
         let provider = self.provider.unwrap_or_else(|| ai.default_provider());
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Result<StreamChunk>>();
+        let cut_off = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let model = match self
             .model
             .clone()
@@ -209,7 +210,7 @@ impl<'a> Chat<'a> {
             Ok(model) => model,
             Err(e) => {
                 let _ = tx.send(Err(e));
-                return TextStream { rx };
+                return TextStream { rx, cut_off };
             }
         };
         let req = TextRequest {
@@ -227,17 +228,23 @@ impl<'a> Chat<'a> {
         };
         if let Err(e) = ai.check_budget() {
             let _ = tx.send(Err(e));
-            return TextStream { rx };
+            return TextStream { rx, cut_off };
         }
+        let cut = cut_off.clone();
         tokio::spawn(async move {
-            match (ai.faked(), provider) {
-                (Some(fake), _) => fake::stream(fake, req, tx).await,
-                (None, Provider::Anthropic) => anthropic::stream(&ai, req, tx).await,
+            let result = match (ai.faked(), provider) {
+                (Some(fake), _) => fake::stream(fake, req, &tx).await,
+                (None, Provider::Anthropic) => anthropic::stream(&ai, req, &tx).await,
                 // Every other provider speaks OpenAI's shape (RFC 0048).
-                (None, _) => openai::stream(&ai, req, tx).await,
-            }
+                (None, _) => openai::stream(&ai, req, &tx).await,
+            };
+            let _ = tx.send(result.map(|(usage, cut_short)| {
+                ai.add_usage(u64::from(usage.input_tokens) + u64::from(usage.output_tokens));
+                cut.store(cut_short, std::sync::atomic::Ordering::Release);
+                StreamChunk::Done(usage)
+            }));
         });
-        TextStream { rx }
+        TextStream { rx, cut_off }
     }
 
     async fn execute(self, force: Option<StructuredTool>) -> Result<Response> {
@@ -331,7 +338,8 @@ impl<'a> Chat<'a> {
                     let usage = resp.usage();
                     self.ai
                         .add_usage((usage.input_tokens + usage.output_tokens) as u64);
-                    if let Some(k) = key {
+                    // Half an answer isn't one to give again.
+                    if let Some(k) = key.filter(|_| !resp.cut_off()) {
                         self.ai.cache_put(k, resp.text().to_string());
                     }
                     return Ok(resp);

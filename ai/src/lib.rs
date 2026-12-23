@@ -38,6 +38,7 @@ mod provider;
 mod provider_tool;
 mod request;
 mod response;
+mod sse;
 mod stream;
 mod subagent;
 mod tool;

@@ -127,8 +127,26 @@ println!("{:?}", reply.usage());     // token usage
 the SDK doesn't send it there and Claude samples at its defaults; it says so
 once on stderr.
 
-When Claude declines a request for safety reasons, the call fails with
-`Error::Refused`, carrying the model's explanation.
+When the model declines a request for safety reasons, the call fails with
+`Error::Refused`, carrying its explanation.
+
+### Answers cut short
+
+A request may write at most `.max_tokens(n)` (default 4096), and on a model
+that thinks, the thinking counts too. Reaching it isn't an error when there
+is text to give, so **check `cut_off()` where a whole answer matters**:
+
+```rust
+let reply = ai.chat().max_tokens(1000).prompt("Summarize the minutes…").await?;
+if reply.cut_off() {
+    // The text stops mid-sentence: say so, or ask again with more room.
+}
+```
+
+With nothing usable the call fails with `Error::CutOff`: no text yet, half
+a structured answer, or a tool call that may be half made. No tool from
+such a turn runs. A `TextStream` has `cut_off()` too, once `Done` has come,
+and a cut-off answer is never cached.
 
 Override the provider/model per call:
 
@@ -203,6 +221,10 @@ let reply = ai.chat()
     .await?;
 ```
 
+An `Err` from `call` is told to the model (`error: …`, marked as failed on
+Anthropic), which can try again or answer without it. So is a call whose
+arguments aren't valid JSON; the tool doesn't run then.
+
 ## Sub-agents
 
 Delegate to a specialized agent by adding it as a **sub-agent** — an [`Agent`]
@@ -256,9 +278,9 @@ into the answer.
 > `block` is an `Unsupported` error there (OpenAI's search has no blocked
 > domains), and `max` is ignored, said once. Other providers return
 > `Unsupported` for every provider tool, and a streamed chat sends none.
-> These paths are **not live-tested** here. Opus 4.6 and later and Sonnet 4.6 and
-> later get the 2026-02-09 tools, which filter results before they reach the
-> context; Haiku and older models get the basic ones. When a long search pauses
+> These paths are **not live-tested** here. Claude 4.6 and later (Haiku from
+> 5.5) get the 2026-02-09 tools, which filter results before they reach the
+> context; older models get the basic ones. When a long search pauses
 > the turn (`pause_turn`), the SDK sends it back and the server resumes it;
 > each resume counts against `max_steps`.
 
@@ -414,6 +436,11 @@ while let Some(chunk) = chunks.next().await {
 }
 // or: let full = ai.chat().stream("…").collect_text().await?;
 ```
+
+A stream that fails underway or breaks off before the answer is over ends
+with an `Err`, after the text that came. Streams are retried until they
+begin, wait for the rate limit and count against a `token_budget`, as
+prompts do.
 
 ### Streaming to the frontend
 
@@ -621,7 +648,8 @@ assert!(fake.is_spent());
 - `.text(..)` (the JSON, for structured output), `.tool_call(name, input)`,
   `.tool_calls([..])` for several in one turn,
   `.text_citing(text, [Citation::new(url, span)])` for a web-search answer
-  with its sources (each span checked against the text), `.refusal(..)` and
+  with its sources (each span checked against the text), `.cut_off(text)`
+  for an answer that stopped at the token limit, `.refusal(..)` and
   `.error(status, message)`. `.usage(input, output)` sets what the last reply
   reports, which counts against a `token_budget`.
 - A stream gets the text a word at a time, then `Done` with the usage.
@@ -636,7 +664,8 @@ The SDK compiles, is clippy-clean, and has offline tests (provider metadata,
 builder, message helpers, and what the Anthropic driver sends and reads,
 against a local server: `ai/tests/anthropic.rs`; the OpenAI-shaped
 providers' URLs, auth, a tool round trip, a stream and failover:
-`ai/tests/providers.rs`; web search on OpenAI: `ai/tests/openai_responses.rs`;
+`ai/tests/providers.rs`; cut-off answers, broken streams and bad arguments
+on both: `ai/tests/awkward_answers.rs`; web search on OpenAI: `ai/tests/openai_responses.rs`;
 citations on both labs: `ai/tests/citations.rs`; the fake: `ai/tests/fake.rs`). The **live** provider calls are exercised
 only when `ELYRA_AI_LIVE=1` and the relevant key are set (`ai/tests/live.rs`) —
 they make real, paid API calls and are skipped on pushes, pull requests and by

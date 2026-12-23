@@ -11,7 +11,7 @@ use crate::{
     provider_tool::ProviderTool,
     request::TextRequest,
     response::{Citation, Response, Usage},
-    tool::Tool,
+    tool::{parse_arguments, run_call, Tool},
 };
 
 /// The provider tools as Responses API tools: web search, with what OpenAI
@@ -106,6 +106,8 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
             usage.output_tokens += u["output_tokens"].as_u64().unwrap_or(0) as u32;
         }
 
+        // Stopped at the token limit (or by a filter): see `Error::CutOff`.
+        let cut = val["status"] == "incomplete";
         let output = val["output"].as_array().cloned().unwrap_or_default();
         let calls: Vec<&Value> = output
             .iter()
@@ -132,10 +134,18 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
                     }
                 }
             }
+            if cut && (answer.is_empty() || req.force.is_some()) {
+                return Err(Error::CutOff);
+            }
             if answer.is_empty() {
                 return Err(Error::Empty);
             }
-            return Ok(Response::new(answer, usage, steps).citing(citations));
+            return Ok(Response::new(answer, usage, steps)
+                .citing(citations)
+                .cut(cut));
+        }
+        if cut {
+            return Err(Error::CutOff);
         }
 
         if steps >= req.max_steps {
@@ -146,12 +156,7 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         let mut outputs = Vec::with_capacity(calls.len());
         for call in &calls {
             let name = call["name"].as_str().unwrap_or_default();
-            let args: Value = serde_json::from_str(call["arguments"].as_str().unwrap_or("{}"))
-                .unwrap_or_else(|_| json!({}));
-            let result = match tools.iter().find(|t| t.name() == name) {
-                Some(t) => t.call(args).await.unwrap_or_else(|e| format!("error: {e}")),
-                None => format!("error: unknown tool `{name}`"),
-            };
+            let (result, _) = run_call(tools, name, parse_arguments(&call["arguments"])).await;
             outputs.push(json!({
                 "type": "function_call_output",
                 "call_id": call["call_id"],

@@ -1136,6 +1136,9 @@ impl Assistants {
             crate::ai::Error::MaxSteps(n) => {
                 format!("The assistant stopped after {n} steps without an answer.")
             }
+            crate::ai::Error::CutOff => {
+                "The assistant reached the limit for one reply before it had an answer.".into()
+            }
             other => other.to_string(),
         })?;
         let usage = reply.usage();
