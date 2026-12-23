@@ -399,6 +399,7 @@ model is forced to call a synthetic tool.
 use elyra::ai::JsonSchema;
 
 #[derive(serde::Deserialize, JsonSchema)]
+#[schemars(crate = "elyra::ai::schemars")]   // no `schemars` in your Cargo.toml
 struct Sentiment {
     label: String,   // positive | negative | neutral
     score: i32,      // 1–10

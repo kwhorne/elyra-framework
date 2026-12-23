@@ -470,6 +470,50 @@ pub fn upgrading_notes(changelog: &str, from: &Version, to: &Version) -> Vec<(Ve
     notes
 }
 
+/// What an upgrade from `from` to `to` meets, oldest release first: each
+/// release's **Upgrading** note, and what it changed, deprecated and
+/// removed. Releases with none of them are left out.
+pub fn upgrade_guide(changelog: &str, from: &Version, to: &Version) -> Vec<(Version, String)> {
+    const KEPT: [&str; 3] = ["Changed", "Deprecated", "Removed"];
+    let notes = upgrading_notes(changelog, from, to);
+    let mut guide = Vec::new();
+    for section in changelog.split("\n## [").skip(1) {
+        let Some((head, body)) = section.split_once('\n') else {
+            continue;
+        };
+        let Some(version) = head.split(']').next().and_then(Version::parse) else {
+            continue; // [Unreleased]
+        };
+        if &version <= from || &version > to {
+            continue;
+        }
+        let mut parts: Vec<String> = notes
+            .iter()
+            .filter(|(v, _)| *v == version)
+            .map(|(_, note)| note.clone())
+            .collect();
+        for part in body.split("\n### ").skip(1) {
+            if KEPT.contains(&part.lines().next().unwrap_or("").trim()) {
+                parts.push(format!("### {}", part.trim_end()));
+            }
+        }
+        if !parts.is_empty() {
+            guide.push((version, parts.join("\n\n")));
+        }
+    }
+    guide.sort_by(|a, b| a.0.cmp(&b.0));
+    guide
+}
+
+/// The newest release in a CHANGELOG.
+pub fn newest(changelog: &str) -> Option<Version> {
+    changelog
+        .split("\n## [")
+        .skip(1)
+        .filter_map(|s| Version::parse(s.split(']').next()?))
+        .max()
+}
+
 /// The CHANGELOG at `version`'s tag, from the repository.
 fn fetch_changelog(version: &Version) -> Option<String> {
     let raw = REPO_URL.replace("https://github.com/", "https://raw.githubusercontent.com/");
@@ -643,11 +687,23 @@ pub fn upgrade(cfg: &Config) -> Result<(), String> {
     }
     if survey.places.iter().all(|p| p.from() == &to) {
         println!("\nAlready on {to}.");
-        return Ok(());
+        return refresh_agent_files(cfg, to == rata);
     }
     println!();
     apply(cfg, &survey, &to)?;
-    println!("\nOn {to}. `rata check` says whether the app agrees.");
+    refresh_agent_files(cfg, to == rata)?;
+    println!("\nOn {to}. `rata codegen`, then `rata check` says whether the app agrees.");
+    Ok(())
+}
+
+/// What `ai:install` wrote is about one release, so it moves with the app:
+/// only when this rata is that release's.
+fn refresh_agent_files(cfg: &Config, same_release: bool) -> Result<(), String> {
+    if same_release {
+        for line in crate::ai::refresh(&cfg.root)? {
+            println!("{line}");
+        }
+    }
     Ok(())
 }
 

@@ -19,6 +19,8 @@ pub struct NewOptions {
     pub elyra_path: Option<String>,
     /// `--charts`: `@elyra/charts` too (RFC 0058).
     pub charts: bool,
+    /// Not with `--no-agents`: what `rata ai:install` writes.
+    pub agents: bool,
 }
 
 /// Whether a local `runtime/` checkout lacks the `dist/` its package points at.
@@ -105,6 +107,10 @@ pub fn new_project(opts: NewOptions) -> Result<(), String> {
         write(&root, rel, &subst(contents))?;
     }
 
+    if opts.agents {
+        crate::ai::scaffold(&root)?;
+    }
+
     println!("Created {}", root.display());
     println!("\nNext:");
     // A `file:` dependency is a symlink to the checkout, whose package entry
@@ -120,6 +126,12 @@ pub fn new_project(opts: NewOptions) -> Result<(), String> {
     println!("  (cd app && npm install && npm run build)   # build the frontend");
     println!("  rata codegen                                # generate typed bindings");
     println!("  cargo run                                   # launch");
+    if opts.agents {
+        println!(
+            "\nCoding agents find the framework's guidelines in AGENTS.md, its skills and \
+             `rata mcp dev`\n(`--no-agents` leaves them out)."
+        );
+    }
     Ok(())
 }
 

@@ -75,6 +75,7 @@ runtime overhead. The CLI is **Ratatosk** (`rata`).
 ## Tooling
 
 - [Ratatosk CLI](cli.md) — `new`, `dev`, `codegen`, `build`, `bundle`, `migrate`, `make:*`.
+- [Upgrading](upgrading.md) — `rata upgrade`, by hand or with a coding agent, and what to do when Cargo can't select a version.
 - [Coding agents](ai-agents.md) — `rata ai:install` (guidelines, skills) and `rata mcp dev` for agents working on the app, which also sees and drives the running debug build; the Laravel half's Boost package.
 - [Roadmap](roadmap.md) — milestones and what's deferred.
 - [Changelog](../CHANGELOG.md) — released versions and changes.

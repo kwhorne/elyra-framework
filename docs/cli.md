@@ -38,7 +38,7 @@ rata <command>
 ## `rata new`
 
 ```bash
-rata new myapp [--elyra <path-to-framework-crate>] [--dir <parent>]
+rata new myapp [--elyra <path-to-framework-crate>] [--dir <parent>] [--charts] [--no-agents]
 ```
 
 - `--elyra <path>` — depend on a local framework checkout (`elyra = { path = .. }`)
@@ -47,6 +47,8 @@ rata new myapp [--elyra <path-to-framework-crate>] [--dir <parent>]
   work offline. Handy pre-publish / for contributing. Without it, published
   versions are referenced.
 - `--dir <parent>` — where to create the project (default: current directory).
+- `--no-agents` — without what [`rata ai:install`](#rata-aiinstall) writes for
+  coding agents: `AGENTS.md`, `CLAUDE.md`, the skills and `.mcp.json`.
 
 The generated project is its own `[workspace]`, so it builds anywhere.
 
@@ -192,6 +194,8 @@ Upgrading (0.57.0):
 - **A release newer than `rata`**: it says to install that `rata` first,
   with the `cargo install` command, because the codegen and checks come
   with it.
+- **What `ai:install` wrote** is refreshed too, when it's there and `rata` is
+  the release's own. Skills the app doesn't have are named.
 - **A step that fails** stops the ones after it. The edits made so far
   are kept, so running it again finishes the job.
 
@@ -527,21 +531,23 @@ rata ai:update      # after upgrading rata
 ```
 
 - an `<elyra-framework-guidelines>` block in `AGENTS.md`, and in `CLAUDE.md`
-  unless it imports `AGENTS.md`. Only the block is rata's.
-- the skills `elyra-commands`, `elyra-models-and-migrations`,
-  `elyra-resources`, `elyra-live-queries` and `elyra-laravel-backend` in
-  `.agents/skills/` and `.claude/skills/`. A skill without rata's marker is
+  unless it imports `AGENTS.md` (a new `CLAUDE.md` does). Only the block is
+  rata's.
+- [the skills](ai-agents.md) in `.agents/skills/` and `.claude/skills/`, from
+  `elyra-commands` to `elyra-upgrading`. A skill without rata's marker is
   yours and is kept.
 - the `elyra-framework` server (`rata mcp dev`) in `.mcp.json`, next to the
   servers already there.
 
-`ai:update` refreshes only what's there.
+`rata new` does this for a new app. `ai:update` refreshes only what's there,
+and names the skills that aren't.
 
 ## `rata mcp dev`
 
 A stdio MCP server for the agent working on the app: `app_info`,
 `database_schema`, `migration_status`, `last_error`, `read_log_entries`,
-`list_commands`, `search_docs` over these guides, and `app_check`
+`list_commands`, `search_docs` over these guides, `upgrade_notes` (what a
+newer release asks of the app), and `app_check`
 ([`rata check`](#rata-check)), which only read (SQLite is opened
 read-only). While a debug build runs (`rata dev`), `app_windows`,
 `window_snapshot`, `window_screenshot`, `window_act` and `app_calls` look at
