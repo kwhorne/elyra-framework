@@ -357,11 +357,13 @@ updated.
 
 ## Upgrading the package
 
-`elyracode/elyra-backend` and the desktop app are at the same Elyra release:
-`rata upgrade` in the desktop project moves both when its `elyra.toml` has
-`[check] backend` with this app's folder. By hand, update the package to the
-release the desktop is on, never past it. Its migrations are published by
-tag (`elyra-views`, `elyra-comments`, …): when a release's notes name a new
+`elyracode/elyra-backend` and the desktop project are developed at the same
+Elyra release: `rata upgrade` in the desktop project moves both when its
+`elyra.toml` has `[check] backend` with this app's folder. By hand, update
+the package to the release the desktop project is on. **Deploy the server
+before the desktop app is released**: installed desktops update later, each
+in its own time, so the server has to answer both. Its migrations are
+published by tag (`elyra-views`, `elyra-comments`, …): when a release's notes name a new
 one, run `php artisan vendor:publish --tag=<tag>`, then
 `php artisan migrate`. A published `config/elyra.php` keeps its old
 values: compare it with the package's (the assistant's `models`, say, where

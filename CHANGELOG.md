@@ -9,6 +9,32 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.73.0] — 2026-12-23
+
+**Agents that know the framework.** A coding agent can upgrade an app,
+test it, and use its desktop side and the AI SDK from skills that come with
+every new app, and `rata mcp dev` tells it what a newer release asks. The AI
+SDK no longer passes a broken-off answer for a whole one, and its default
+model is Claude Sonnet 5.6.
+
+**Upgrading:** run `rata upgrade` (or change the tag and run `cargo update
+-p elyra`), then `rata ai:install` for the new skills. Nothing has to
+change in an app unless one of these applies:
+
+- **The assistant goes through a Laravel server with a published
+  `config/elyra.php`:** add `'claude-sonnet-5-6'` to `assistant.models`
+  there **before the desktop app is upgraded**, and keep
+  `'claude-sonnet-5-5'` until every desktop is. Without it the server
+  answers 422, *The model `claude-sonnet-5-6` isn't allowed here*. A server
+  that hasn't published the file upgrades its package first.
+- **A `match` on `elyra::ai::Error` without a `_` arm** needs one for
+  `CutOff`.
+- **`OPENAI_BASE_URL` points at another kind of server** that only knows
+  `max_tokens`: use `Provider::Compatible`.
+- **A test that uses `TestApp::invoke` to show who may call a command**
+  shows nothing: `invoke` doesn't check abilities. See
+  [the testing guide](docs/testing.md#who-may-call-a-command).
+
 ### Added
 
 - **Agents that can upgrade an app.** `rata mcp dev` has `upgrade_notes`:
@@ -6093,7 +6119,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/kwhorne/elyra-framework/compare/v0.71.1...v0.72.0
 [0.71.1]: https://github.com/kwhorne/elyra-framework/compare/v0.71.0...v0.71.1
 [0.71.0]: https://github.com/kwhorne/elyra-framework/compare/v0.70.0...v0.71.0

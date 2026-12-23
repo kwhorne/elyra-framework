@@ -283,6 +283,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **Agents that know the framework (v0.73.0)** — skills for upgrading,
+  testing, the desktop side and the AI SDK, `upgrade_notes`, and the agent
+  files in every new app.
 - **Where the work is (v0.71.0)** —
   [RFC 0105](proposals/0105-away.md): away, and someone in my place;
   [RFC 0106](proposals/0106-due-by.md): due by;
