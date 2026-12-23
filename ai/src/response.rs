@@ -19,6 +19,7 @@ pub struct Response {
     pub(crate) usage: Usage,
     pub(crate) steps: u32,
     pub(crate) citations: Vec<Citation>,
+    pub(crate) cut_off: bool,
 }
 
 impl Response {
@@ -28,7 +29,14 @@ impl Response {
             usage,
             steps,
             citations: Vec::new(),
+            cut_off: false,
         }
+    }
+
+    /// Whether the model stopped at its token limit, mid-answer.
+    pub(crate) fn cut(mut self, cut_off: bool) -> Self {
+        self.cut_off = cut_off;
+        self
     }
 
     /// With `citations`, sorted by where they start in the text (RFC 0051).
@@ -53,6 +61,13 @@ impl Response {
     /// How many model round-trips (tool-use steps) were taken.
     pub fn steps(&self) -> u32 {
         self.steps
+    }
+
+    /// Whether the text stops short: the model reached
+    /// [`max_tokens`](crate::Chat::max_tokens), or its context window was
+    /// full. Say so where the answer is shown, or ask again with more room.
+    pub fn cut_off(&self) -> bool {
+        self.cut_off
     }
 
     /// The sources the answer cites, in the order they appear in the text

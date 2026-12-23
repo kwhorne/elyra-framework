@@ -6,11 +6,13 @@ use crate::{
     client::Ai,
     error::{Error, Result},
     message::Role,
+    openai::error_message,
     provider_tool::{ProviderTool, CODE_EXECUTION},
     request::TextRequest,
     response::{Citation, Response, Usage},
+    sse::DataLines,
     stream::{OnText, StreamChunk},
-    tool::Tool,
+    tool::{run_call, Tool},
 };
 
 /// The API version this driver speaks. From 2026-10-21 the Messages API
@@ -161,6 +163,36 @@ fn refusal(val: &Value) -> Option<Error> {
     })
 }
 
+/// Whether a response stopped short: at `max_tokens`, or with the context
+/// window full. A tool call or JSON in it may be half made.
+fn cut_off(val: &Value) -> bool {
+    matches!(
+        val["stop_reason"].as_str(),
+        Some("max_tokens" | "model_context_window_exceeded")
+    )
+}
+
+/// An `error` event in a stream that had begun: the status it would have
+/// been answered with.
+fn stream_error(event: &Value) -> Error {
+    Error::Api {
+        status: match event["error"]["type"].as_str() {
+            Some("overloaded_error") => 529,
+            Some("rate_limit_error") => 429,
+            _ => 500,
+        },
+        message: event["error"]["message"]
+            .as_str()
+            .unwrap_or("the stream failed")
+            .to_string(),
+    }
+}
+
+/// A stream that closed before the message in it was over.
+fn ended_early() -> Error {
+    Error::Decode("the stream ended before its message did".into())
+}
+
 /// Run a request against the Anthropic Messages API, driving the tool loop.
 pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> Result<Response> {
     let url = format!("{}/v1/messages", ai.base_url(req.provider));
@@ -278,6 +310,14 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         if let Some(refused) = refusal(&val) {
             return Err(refused);
         }
+        // Structured output that never matched its schema (Claude 5.6): the
+        // response is to be discarded, its tool calls with it.
+        if val["stop_reason"] == "schema_enforcement_failed" {
+            return Err(Error::Decode(
+                "the model's answer doesn't match the schema; asking again can succeed".into(),
+            ));
+        }
+        let cut = cut_off(&val);
 
         let content = val["content"].as_array().cloned().unwrap_or_default();
         if let Some(id) = val["container"]["id"].as_str() {
@@ -303,10 +343,18 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         let tool_uses: Vec<&Value> = content.iter().filter(|b| b["type"] == "tool_use").collect();
         if tool_uses.is_empty() {
             let (text, citations) = answer(&content);
+            if cut && (text.is_empty() || req.force.is_some()) {
+                return Err(Error::CutOff);
+            }
             if text.is_empty() {
                 return Err(Error::Empty);
             }
-            return Ok(Response::new(text, usage, steps).citing(citations));
+            return Ok(Response::new(text, usage, steps).citing(citations).cut(cut));
+        }
+        // Half a call's input can still be valid JSON (a filter missing), so
+        // none of a cut-off turn's tools run.
+        if cut {
+            return Err(Error::CutOff);
         }
 
         // Calls from code only: the code resumes, the model isn't asked
@@ -327,16 +375,24 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         for tu in tool_uses {
             let name = tu["name"].as_str().unwrap_or_default().to_string();
             let id = tu["id"].as_str().unwrap_or_default().to_string();
-            let args = tu["input"].clone();
-            let output = match tools.iter().find(|t| t.name() == name) {
-                // `allowed_callers` guides the model; it doesn't stop it.
-                Some(t) if called_from_code(tu) && !t.callable_from_code() => format!(
+            // `allowed_callers` guides the model; it doesn't stop it.
+            let refused = called_from_code(tu)
+                && tools
+                    .iter()
+                    .any(|t| t.name() == name && !t.callable_from_code());
+            let (output, failed) = if refused {
+                let why = format!(
                     "error: `{name}` can't be called from code: call it directly, so the user can confirm it"
-                ),
-                Some(t) => t.call(args).await.unwrap_or_else(|e| format!("error: {e}")),
-                None => format!("error: unknown tool `{name}`"),
+                );
+                (why, true)
+            } else {
+                run_call(tools, &name, Ok(tu["input"].clone())).await
             };
-            results.push(json!({"type": "tool_result", "tool_use_id": id, "content": output}));
+            let mut result = json!({"type": "tool_result", "tool_use_id": id, "content": output});
+            if failed {
+                result["is_error"] = json!(true);
+            }
+            results.push(result);
         }
         // Only `tool_result` blocks: what a paused code run takes, and a
         // direct call too.
@@ -442,17 +498,12 @@ where
     let mut blocks: Vec<Value> = Vec::new();
     // Each tool use's input, as its JSON comes in pieces, by block.
     let mut inputs: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
-    let mut buf: Vec<u8> = Vec::new();
+    let mut lines = DataLines::default();
     let mut stopped = false;
     while let Some(chunk) = bytes.next().await {
-        buf.extend_from_slice(chunk.map_err(Into::into)?.as_ref());
-        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = buf.drain(..=pos).collect();
-            let line = String::from_utf8_lossy(&line);
-            let Some(data) = line.trim().strip_prefix("data:") else {
-                continue;
-            };
-            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else {
+        lines.push(chunk.map_err(Into::into)?.as_ref());
+        while let Some(data) = lines.next() {
+            let Ok(event) = serde_json::from_str::<Value>(&data) else {
                 continue;
             };
             let index = event["index"].as_u64().unwrap_or(0) as usize;
@@ -537,125 +588,88 @@ where
                     }
                 }
                 Some("message_stop") => stopped = true,
-                Some("error") => {
-                    return Err(Error::Api {
-                        status: if event["error"]["type"] == "overloaded_error" {
-                            529
-                        } else {
-                            500
-                        },
-                        message: event["error"]["message"]
-                            .as_str()
-                            .unwrap_or("the stream failed")
-                            .to_string(),
-                    });
-                }
+                Some("error") => return Err(stream_error(&event)),
                 _ => {}
             }
         }
     }
     if !stopped {
-        return Err(Error::Decode(
-            "the stream ended before its message did".into(),
-        ));
+        return Err(ended_early());
     }
     blocks.retain(|b| !b.is_null());
     message["content"] = Value::Array(blocks);
     Ok(message)
 }
 
-/// Stream a plain-text response (no tools) via SSE.
-pub(crate) async fn stream(ai: &Ai, req: TextRequest, tx: UnboundedSender<Result<StreamChunk>>) {
-    let auth = match ai.auth(req.provider) {
-        Ok(auth) => auth,
-        Err(e) => {
-            let _ = tx.send(Err(e));
-            return;
-        }
-    };
+/// Stream a plain-text response (no tools) via SSE: each piece to `tx`, and
+/// in the end what it used and whether it was cut off.
+pub(crate) async fn stream(
+    ai: &Ai,
+    req: TextRequest,
+    tx: &UnboundedSender<Result<StreamChunk>>,
+) -> Result<(Usage, bool)> {
+    let auth = ai.auth(req.provider)?;
     let url = format!("{}/v1/messages", ai.base_url(req.provider));
     let (system, messages) = initial_messages(&req);
 
     let mut body = base_body(&req, &system, &messages);
     body["stream"] = json!(true);
 
-    let resp = match auth
+    let request = auth
         .apply(ai.http.post(&url))
+        .header("accept", "application/json")
         .header("anthropic-version", VERSION)
-        .json(&body)
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            let _ = tx.send(Err(e.into()));
-            return;
-        }
-    };
+        .json(&body);
+    let resp = ai.send(request).await?;
     let status = resp.status();
     if !status.is_success() {
-        let message = resp.text().await.unwrap_or_default();
-        let _ = tx.send(Err(Error::Api {
+        return Err(Error::Api {
             status: status.as_u16(),
-            message,
-        }));
-        return;
+            message: error_message(&resp.text().await.unwrap_or_default()),
+        });
     }
 
     let mut usage = Usage::default();
-    let mut byte_stream = resp.bytes_stream();
-    let mut buf = String::new();
-    while let Some(chunk) = byte_stream.next().await {
-        let bytes = match chunk {
-            Ok(b) => b,
-            Err(e) => {
-                let _ = tx.send(Err(e.into()));
-                return;
-            }
-        };
-        buf.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(pos) = buf.find('\n') {
-            let line: String = buf.drain(..=pos).collect();
-            let Some(data) = line.trim().strip_prefix("data:") else {
+    let mut cut = false;
+    let mut bytes = resp.bytes_stream();
+    let mut lines = DataLines::default();
+    while let Some(chunk) = bytes.next().await {
+        lines.push(&chunk?);
+        while let Some(data) = lines.next() {
+            let Ok(event) = serde_json::from_str::<Value>(&data) else {
                 continue;
             };
-            let data = data.trim();
-            if data.is_empty() {
-                continue;
-            }
-            let Ok(val) = serde_json::from_str::<Value>(data) else {
-                continue;
-            };
-            match val["type"].as_str() {
+            match event["type"].as_str() {
                 Some("content_block_delta") => {
-                    if let Some(t) = val["delta"]["text"].as_str() {
+                    if let Some(t) = event["delta"]["text"].as_str() {
                         if tx.send(Ok(StreamChunk::Delta(t.to_string()))).is_err() {
-                            return;
+                            // Nobody reads it any more.
+                            return Ok((usage, cut));
                         }
                     }
                 }
                 Some("message_start") => {
-                    usage.input_tokens += val["message"]["usage"]["input_tokens"]
+                    usage.input_tokens = event["message"]["usage"]["input_tokens"]
                         .as_u64()
                         .unwrap_or(0) as u32;
                 }
                 Some("message_delta") => {
-                    usage.output_tokens +=
-                        val["usage"]["output_tokens"].as_u64().unwrap_or(0) as u32;
-                    if let Some(refused) = refusal(&val["delta"]) {
-                        let _ = tx.send(Err(refused));
-                        return;
+                    // A running total, not an increment.
+                    if let Some(out) = event["usage"]["output_tokens"].as_u64() {
+                        usage.output_tokens = out as u32;
                     }
+                    if let Some(refused) = refusal(&event["delta"]) {
+                        return Err(refused);
+                    }
+                    cut |= cut_off(&event["delta"]);
                 }
-                Some("message_stop") => {
-                    let _ = tx.send(Ok(StreamChunk::Done(usage)));
-                    return;
-                }
+                Some("message_stop") => return Ok((usage, cut)),
+                Some("error") => return Err(stream_error(&event)),
                 _ => {}
             }
         }
     }
-    let _ = tx.send(Ok(StreamChunk::Done(usage)));
+    Err(ended_early())
 }
 
 #[cfg(test)]

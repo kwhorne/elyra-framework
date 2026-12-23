@@ -129,7 +129,8 @@ pub(crate) enum ProviderTool {
 pub(crate) const CODE_EXECUTION: &str = "code_execution_20260120";
 
 /// Whether `model` takes the 2026-02-09 web tools, which filter results with
-/// code before they reach the context. Other models keep the basic ones.
+/// code before they reach the context: Claude 4.6 and later. Other models
+/// keep the basic ones.
 fn filters_results(model: &str) -> bool {
     [
         "claude-opus-4-6",
@@ -138,6 +139,9 @@ fn filters_results(model: &str) -> bool {
         "claude-opus-5",
         "claude-sonnet-4-6",
         "claude-sonnet-5",
+        "claude-haiku-5",
+        "claude-fable-",
+        "claude-mythos-",
     ]
     .iter()
     .any(|family| model.starts_with(family))
@@ -270,13 +274,19 @@ mod tests {
     fn the_newer_tools_go_to_the_models_that_take_them() {
         let fetch = ProviderTool::WebFetch(WebFetch::new().max(2));
         let search = ProviderTool::WebSearch(WebSearch::new());
-        for model in ["claude-opus-5-5", "claude-sonnet-4-6", "claude-opus-4-8"] {
+        for model in [
+            "claude-opus-5-5",
+            "claude-sonnet-4-6",
+            "claude-opus-4-8",
+            "claude-haiku-5-5",
+            "claude-fable-5-2",
+        ] {
             assert_eq!(fetch.anthropic_spec(model)["type"], "web_fetch_20260209");
             assert_eq!(search.anthropic_spec(model)["type"], "web_search_20260209");
             assert_eq!(fetch.anthropic_beta(model), None, "{model}");
         }
-        // Haiku and older models keep the basic tools, and fetch its beta.
-        for model in ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-4-5"] {
+        // Older models keep the basic tools, and fetch its beta.
+        for model in ["claude-haiku-4-5", "claude-sonnet-4-5"] {
             assert_eq!(fetch.anthropic_spec(model)["type"], "web_fetch_20250910");
             assert_eq!(search.anthropic_spec(model)["type"], "web_search_20250305");
             assert_eq!(fetch.anthropic_beta(model), Some("web-fetch-2025-09-10"));

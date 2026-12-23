@@ -9,6 +9,44 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **`Response::cut_off()`** and `TextStream::cut_off()`: whether the answer
+  stopped at the token limit, mid-sentence. `AiFake::cut_off(text)` scripts
+  one.
+
+### Changed
+
+- **`elyra::ai::Error` has a `CutOff` variant**: the model reached its token
+  limit with nothing usable to show (no text, half a structured answer, a
+  tool call that may be half made). An exhaustive `match` on `Error` needs
+  an arm for it.
+- A stream that breaks off before the answer is over is an error; it used
+  to end as if it were whole. Streams are now retried until they begin,
+  wait for the rate limit and count against a `token_budget`.
+- `Provider::OpenAI` is sent `max_completion_tokens`, which its newer models
+  require in place of `max_tokens`. An OpenAI-shaped endpoint of another
+  kind behind `OPENAI_BASE_URL` that only knows the old name is
+  `Provider::Compatible`.
+- Claude Haiku 5.5, Fable and Mythos get the web tools that filter results
+  before they reach the context, as Opus and Sonnet did.
+
+### Fixed
+
+- **Letters no longer break in streamed text.** `Chat::stream` read each
+  network packet as text on its own, so an `å` split between two came out
+  as `��`. Every provider was affected; `on_text`, which the assistant
+  uses, wasn't.
+- **A tool no longer runs on half a call.** When the model stopped at its
+  token limit, a tool call in the answer ran with whatever arguments had
+  been written, and from the OpenAI-shaped providers arguments that weren't
+  valid JSON became none at all. A filter could be missing from a delete.
+- An `error` event in a Claude stream was ignored, and the text so far
+  passed for the whole answer.
+- A failed tool call is marked `is_error` for Claude, and a response that
+  never matched its schema (`schema_enforcement_failed`, Claude 5.6) is
+  discarded.
+
 ## [0.72.0] — 2026-12-23
 
 **A current window.** The shell moves to `tao` 0.38 and `wry` 0.58, with

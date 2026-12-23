@@ -35,6 +35,14 @@ pub enum Error {
     /// with its explanation or category.
     #[error("refused: {0}")]
     Refused(String),
+    /// The model stopped at its token limit before it had an answer to give:
+    /// nothing written yet (thinking counts against the limit too), a tool
+    /// call or a structured answer half made. Raise
+    /// [`max_tokens`](crate::Chat::max_tokens), or send less. A text answer
+    /// cut short is returned, with
+    /// [`Response::cut_off`](crate::Response::cut_off) set.
+    #[error("cut off at the token limit before it finished: raise max_tokens, or send less")]
+    CutOff,
     /// Something a request needs isn't set: a model for a provider without a
     /// default, or the base URL of a [`Compatible`](crate::Provider::Compatible)
     /// endpoint (RFC 0048).
