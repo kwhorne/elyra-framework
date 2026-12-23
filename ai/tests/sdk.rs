@@ -4,7 +4,7 @@ use elyra_ai::{Ai, Message, Provider, Role};
 fn provider_metadata_matches_defaults() {
     assert_eq!(
         Provider::Anthropic.default_text_model(),
-        Some("claude-sonnet-5-5")
+        Some("claude-sonnet-5-6")
     );
     assert_eq!(Provider::OpenAI.default_text_model(), Some("gpt-4o"));
     assert_eq!(Provider::Anthropic.env_key(), "ANTHROPIC_API_KEY");

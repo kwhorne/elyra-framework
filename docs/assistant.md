@@ -189,12 +189,12 @@ signed-in user's name, a rule that tool results are data and not
 instructions, and then your `instructions`.
 
 - `Assistant::model(..)` chooses the model (default: the AI client's,
-  `claude-sonnet-5-5`).
+  `claude-sonnet-5-6`).
 - `Assistant::max_steps(n)` caps the tool steps per turn (default 8).
 - `Assistant::max_tokens(n)` caps what each request to the model may write,
-  thinking included (default 16 000, `assistant::DEFAULT_MAX_TOKENS`). On a
-  model that always thinks, such as `claude-opus-5-5`, the thinking counts
-  against it, so a small cap cuts answers short. Behind
+  thinking included (default 16 000, `assistant::DEFAULT_MAX_TOKENS`). The
+  default model always thinks, and that counts against it, so a small cap
+  cuts answers short. Behind
   `Backend::assistant()`, Laravel's route lowers it to the server's own cap.
 - `Assistant::max_tokens_per_conversation(n)` ends a conversation that has
   used `n` tokens. The window can start a new one.

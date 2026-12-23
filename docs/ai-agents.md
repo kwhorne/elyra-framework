@@ -16,6 +16,9 @@ rata ai:install     # AGENTS.md block, skills, and `rata mcp dev` in .mcp.json
 rata ai:update      # refresh them after upgrading rata
 ```
 
+An app from `rata new` has them from the start (`--no-agents` leaves them
+out), and [`rata upgrade`](upgrading.md) refreshes them.
+
 ## What `ai:install` writes
 
 - **Guidelines** in `AGENTS.md`, between `<elyra-framework-guidelines>` and
@@ -23,8 +26,8 @@ rata ai:update      # refresh them after upgrading rata
   container, models and migrations, live queries, `rata codegen` after a type
   changes, which `rata` generator to use, and the checks. Only the block is
   rata's. What you write around it stays, and `ai:update` replaces only the
-  block. A `CLAUDE.md` gets the same block, unless it imports `AGENTS.md`
-  (`@AGENTS.md`).
+  block. Without a `CLAUDE.md`, one that imports `AGENTS.md` (`@AGENTS.md`)
+  is made; one that's there and doesn't import it gets the same block.
 - **Skills** in `.agents/skills/` and `.claude/skills/`, in the
   [Agent Skills](https://agentskills.io) format, loaded only when they apply:
 
@@ -36,6 +39,10 @@ rata ai:update      # refresh them after upgrading rata
   | `elyra-live-queries` | `#[command(live)]`, `live.*`, `depends_on` / `invalidate`, testing |
   | `elyra-laravel-backend` | `Backend`, `Auth`, Laravel's answers, broadcasting, the outbox, notifications |
   | `elyra-ui` | screens from `@elyra/ui`: its components on the `--elyra-*` tokens, that know the live queries, Laravel's validation errors and the user's abilities |
+  | `elyra-desktop` | windows, menus, tray, shortcuts, files, notifications, printing, settings, secrets, background jobs, shipping |
+  | `elyra-ai-sdk` | `elyra::ai`: prompts, tools, structured output, streaming, keys, `AiFake`; and when the assistant or MCP fits better |
+  | `elyra-testing` | `TestApp`, `TestShell`, the fakes, a signed-in backend, live queries |
+  | `elyra-upgrading` | moving the app to a newer Elyra: the notes, `rata upgrade`, version conflicts, the checks |
 
   A skill file ends with rata's marker. One without it is yours: rata says
   so and leaves it, so delete it to get the framework's back.
@@ -44,7 +51,9 @@ rata ai:update      # refresh them after upgrading rata
   and Elyra Workspace gives its servers to every agent once you allow it.
 
 `ai:update` refreshes only what's there: a removed skill or server stays
-removed. Run it after upgrading rata, so the guidelines match the framework.
+removed. It names the skills that aren't there, since a new release may have
+new ones; `ai:install` adds them. `rata upgrade` does the same, so the
+guidelines match the framework.
 
 ## `rata mcp dev`
 
@@ -61,7 +70,8 @@ debug build that's open, and one of them acts in it.
 | `last_error` | the newest `ERROR` in the app's log, with the entries before it |
 | `read_log_entries` | the last entries (`count`, at most 200), from a `level` up |
 | `list_commands` | rata's own commands and flags |
-| `search_docs` | these guides, for this version, embedded in rata: the best sections with their file and heading |
+| `search_docs` | these guides and each `@elyra/ui` component's page, for this version, embedded in rata: the best sections with their file and heading |
+| `upgrade_notes` | what a newer release asks of the app: each release's Upgrading note and what it changed, deprecated and removed, oldest first (`from` and `to`; the app's release to rata's own) |
 | `app_check` | [`rata check`](cli.md#rata-check): what's wrong between the commands, the grants, the assistant, MCP and the bindings, each with how to fix it |
 
 - **The code** is read with `syn`, as `make:resource` reads a model, so
@@ -153,4 +163,4 @@ A project with both halves then gives an agent both servers: Boost's
 ## Related
 
 - [AI agents (MCP)](mcp.md) — the app's own commands as tools
-- [Ratatosk CLI](cli.md) · [A Laravel backend](backend.md)
+- [Upgrading](upgrading.md) · [Ratatosk CLI](cli.md) · [A Laravel backend](backend.md)

@@ -284,7 +284,7 @@ async fn the_system_prompt_has_the_date_the_rule_and_the_apps_words() {
     let fake = AiFake::new().text("Hello.");
     let (app, _) = app(&fake);
     app.assistant().prompt("Hi").await;
-    assert_eq!(fake.requests()[0].model, "claude-sonnet-5-5");
+    assert_eq!(fake.requests()[0].model, "claude-sonnet-5-6");
     let system = &fake.requests()[0].system;
     assert!(system.starts_with("Today is 20"), "{system}");
     assert!(

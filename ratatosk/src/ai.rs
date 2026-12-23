@@ -2,8 +2,9 @@
 //! about an Elyra app, Laravel Boost's counterpart for the Rust side:
 //!
 //! - the framework's guidelines, as an `<elyra-framework-guidelines>` block in
-//!   `AGENTS.md` (and in `CLAUDE.md` when it doesn't import `AGENTS.md`).
-//!   Only the block is rata's; everything around it is kept.
+//!   `AGENTS.md`, and a `CLAUDE.md` that imports it (one that's there and
+//!   doesn't import it gets the block). Only the block is rata's; everything
+//!   around it is kept.
 //! - the framework's skills, in `.agents/skills/` and `.claude/skills/`.
 //! - the `elyra-framework` server (`rata mcp dev`) in `.mcp.json`, next to
 //!   whatever servers are there.
@@ -40,6 +41,22 @@ pub(crate) const SKILLS: &[(&str, &str)] = &[
         include_str!("../ai/skills/elyra-laravel-backend/SKILL.md"),
     ),
     ("elyra-ui", include_str!("../ai/skills/elyra-ui/SKILL.md")),
+    (
+        "elyra-desktop",
+        include_str!("../ai/skills/elyra-desktop/SKILL.md"),
+    ),
+    (
+        "elyra-ai-sdk",
+        include_str!("../ai/skills/elyra-ai-sdk/SKILL.md"),
+    ),
+    (
+        "elyra-testing",
+        include_str!("../ai/skills/elyra-testing/SKILL.md"),
+    ),
+    (
+        "elyra-upgrading",
+        include_str!("../ai/skills/elyra-upgrading/SKILL.md"),
+    ),
 ];
 
 const OPEN: &str = "<elyra-framework-guidelines>";
@@ -63,14 +80,49 @@ pub fn install(cfg: &Config) -> Result<(), String> {
     println!(
         "\nAgents now find the framework's guidelines in AGENTS.md, its skills, and \
          `rata mcp dev` (search_docs, app_info, database_schema, …). `rata ai:update` \
-         refreshes them after upgrading rata."
+         refreshes them after upgrading rata, as `rata upgrade` does."
     );
     Ok(())
 }
 
+/// What `rata new` gives an app: the same as `ai:install`.
+pub(crate) fn scaffold(root: &Path) -> Result<(), String> {
+    apply(root, false).map(|_| ())
+}
+
+/// Refresh what's there, and name the skills that aren't: new in this
+/// release, or removed by the developer, which rata can't tell apart.
+/// Nothing for an app without any of it.
+pub(crate) fn refresh(root: &Path) -> Result<Vec<String>, String> {
+    if !installed(root) {
+        return Ok(Vec::new());
+    }
+    let mut done = apply(root, true)?;
+    let missing: Vec<&str> = SKILLS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| {
+            !SKILL_HOMES.iter().any(|home| {
+                root.join(home)
+                    .join("skills")
+                    .join(name)
+                    .join("SKILL.md")
+                    .exists()
+            })
+        })
+        .collect();
+    if !missing.is_empty() {
+        done.push(format!(
+            "not installed: {} (`rata ai:install` adds them)",
+            missing.join(", ")
+        ));
+    }
+    Ok(done)
+}
+
 /// `rata ai:update`.
 pub fn update(cfg: &Config) -> Result<(), String> {
-    let done = apply(&cfg.root, true)?;
+    let done = refresh(&cfg.root)?;
     if done.is_empty() {
         println!(
             "{}",
@@ -110,16 +162,22 @@ fn apply(root: &Path, only_existing: bool) -> Result<Vec<String>, String> {
         }
     }
 
-    // CLAUDE.md gets the block only when it doesn't pull in AGENTS.md itself.
+    // Claude Code reads CLAUDE.md. A new one imports AGENTS.md; one that's
+    // there gets the block when it doesn't.
     let claude = root.join("CLAUDE.md");
-    if let Some(text) = read(&claude)? {
-        if !imports_agents(&text) && (!only_existing || text.contains(OPEN)) {
+    match read(&claude)? {
+        Some(text) if !imports_agents(&text) && (!only_existing || text.contains(OPEN)) => {
             let next = with_block(&text, &block);
             if next != text {
                 write(&claude, &next)?;
                 done.push("updated CLAUDE.md".into());
             }
         }
+        None if !only_existing => {
+            write(&claude, "@AGENTS.md\n")?;
+            done.push("created CLAUDE.md (it imports AGENTS.md)".into());
+        }
+        _ => {}
     }
 
     for home in SKILL_HOMES {
@@ -415,7 +473,61 @@ mod tests {
         std::fs::remove_dir_all(root.join(".agents")).unwrap();
         apply(&root, true).unwrap();
         assert!(!root.join(".agents").exists());
+        // It says which skills are nowhere: new ones, after an upgrade.
+        std::fs::remove_dir_all(root.join(".claude/skills/elyra-upgrading")).unwrap();
+        let told = refresh(&root).unwrap();
+        assert!(
+            told.contains(
+                &"not installed: elyra-upgrading (`rata ai:install` adds them)".to_owned()
+            ),
+            "{told:?}"
+        );
+        assert!(!root.join(".claude/skills/elyra-upgrading").exists());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_new_claude_md_imports_the_guidelines_and_an_app_without_them_is_left_alone() {
+        let root = temp("claude");
+        assert!(refresh(&root).unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        apply(&root, false).unwrap();
+        let claude = root.join("CLAUDE.md");
+        assert_eq!(std::fs::read_to_string(&claude).unwrap(), "@AGENTS.md\n");
+        // Removed, it stays removed.
+        std::fs::remove_file(&claude).unwrap();
+        assert!(refresh(&root).unwrap().is_empty());
+        assert!(!claude.exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The guidance names what there is: rata's commands, the server's
+    /// tools, and every skill in the guidelines.
+    #[test]
+    fn the_guidance_names_what_exists() {
+        let texts = std::iter::once(("guidelines", GUIDELINES)).chain(SKILLS.iter().copied());
+        for (name, text) in texts {
+            for piece in text.split("`rata ").skip(1) {
+                let command = piece
+                    .split(|c: char| !(c.is_alphanumeric() || c == ':' || c == '-'))
+                    .next()
+                    .unwrap_or("");
+                // `rata` alone, a flag, or `make:*`.
+                if command.is_empty() || command.ends_with(':') {
+                    continue;
+                }
+                assert!(
+                    crate::HELP.contains(&format!("    {command}")),
+                    "{name}: `rata {command}` isn't in rata's help"
+                );
+            }
+        }
+        for (skill, _) in SKILLS {
+            assert!(
+                GUIDELINES.contains(&format!("`{skill}`")),
+                "the guidelines don't name the skill {skill}"
+            );
+        }
     }
 
     #[test]

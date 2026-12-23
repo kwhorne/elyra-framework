@@ -11,12 +11,37 @@ called out under **Changed** with a migration note.
 
 ### Added
 
+- **Agents that can upgrade an app.** `rata mcp dev` has `upgrade_notes`:
+  for each release between the app's and rata's, oldest first, the
+  Upgrading note and what was changed, deprecated and removed, from the
+  CHANGELOG embedded in rata. The new `elyra-upgrading` skill goes through
+  it: "Upgrade Elyra to the newest release" is enough to ask. For people,
+  there's [a guide](docs/upgrading.md).
+- **Three more skills**: `elyra-testing`, `elyra-desktop` (windows, menus,
+  tray, files, printing, background jobs, shipping) and `elyra-ai-sdk`.
+- **A new app has them.** `rata new` writes what `rata ai:install` does;
+  `--no-agents` leaves it out.
 - **`Response::cut_off()`** and `TextStream::cut_off()`: whether the answer
   stopped at the token limit, mid-sentence. `AiFake::cut_off(text)` scripts
   one.
 
 ### Changed
 
+- **The default Claude model is Sonnet 5.6** (`claude-sonnet-5-6`), for
+  `elyra::ai` and the assistant; it was Sonnet 5.5, at the same price. It
+  thinks at a medium effort by default, where 5.5's default was high.
+  **A Laravel server with a published `config/elyra.php` refuses it** until
+  `'claude-sonnet-5-6'` is in `assistant.models` there: add it before the
+  desktop app is upgraded, and keep `'claude-sonnet-5-5'` for those that
+  aren't. Or keep the old one in the app, with
+  `Assistant::model("claude-sonnet-5-5")`.
+- **`search_docs` finds the guide.** It ranks by how telling each word is,
+  finds "upgrading" for "upgrade", has every `@elyra/ui` component's page,
+  and no longer puts the roadmap first for most questions.
+- `rata upgrade` refreshes the guidelines and skills with the app, and it
+  and `ai:update` name the skills the app doesn't have.
+- `rata ai:install` makes a `CLAUDE.md` that imports `AGENTS.md` when there
+  is none.
 - **`elyra::ai::Error` has a `CutOff` variant**: the model reached its token
   limit with nothing usable to show (no text, half a structured answer, a
   tool call that may be half made). An exhaustive `match` on `Error` needs
@@ -41,6 +66,10 @@ called out under **Changed** with a migration note.
   token limit, a tool call in the answer ran with whatever arguments had
   been written, and from the OpenAI-shaped providers arguments that weren't
   valid JSON became none at all. A filter could be missing from a delete.
+- The testing guide said `TestApp::invoke` checks a command's ability. It
+  doesn't, and a test that relied on it proved nothing; the guide now shows
+  how, through `TestShell`. The structured output example in the AI guide
+  compiles in an app without `schemars`.
 - An `error` event in a Claude stream was ignored, and the text so far
   passed for the whole answer.
 - A failed tool call is marked `is_error` for Claude, and a response that

@@ -55,6 +55,7 @@ COMMANDS:
                     [--elyra <path>]  path dep on the framework (pre-publish)
                     [--dir <parent>]  parent directory (default: cwd)
                     [--charts]        @elyra/charts too
+                    [--no-agents]     without AGENTS.md, the skills and .mcp.json
     dev           Vite dev server + app pointed at it (HMR)
                     [--matrix]  the screen in several states at once
     check         The app checked as a whole: grants, writes, the assistant,
@@ -163,30 +164,36 @@ fn run(step: fn(&Config) -> Result<(), String>) -> Result<(), String> {
     step(&cfg)
 }
 
-/// `rata new <name> [--elyra <path>] [--dir <parent>] [--charts]` (no config required).
+/// `rata new <name> [--elyra <path>] [--dir <parent>] [--charts] [--no-agents]`
+/// (no config required).
 fn new_command() -> Result<(), String> {
     let mut args = std::env::args().skip(2);
     let mut name = None;
     let mut elyra_path = None;
     let mut charts = false;
+    let mut agents = true;
     let mut parent_dir = std::env::current_dir().map_err(|e| e.to_string())?;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--elyra" => elyra_path = args.next(),
             "--charts" => charts = true,
+            "--no-agents" => agents = false,
             "--dir" => parent_dir = PathBuf::from(args.next().ok_or("--dir needs a value")?),
             other if !other.starts_with('-') => name = Some(other.to_string()),
             other => return Err(format!("unknown flag `{other}`")),
         }
     }
 
-    let name = name.ok_or("usage: rata new <name> [--elyra <path>] [--dir <parent>]")?;
+    let name = name.ok_or(
+        "usage: rata new <name> [--elyra <path>] [--dir <parent>] [--charts] [--no-agents]",
+    )?;
     scaffold::new_project(NewOptions {
         name,
         parent_dir,
         elyra_path,
         charts,
+        agents,
     })
 }
 

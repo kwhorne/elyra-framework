@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::config::Config;
+use crate::scaffold::REPO_URL;
+use crate::upgrade::Version;
 
 include!(concat!(env!("OUT_DIR"), "/docs.rs"));
 
@@ -74,7 +76,7 @@ fn handle_line(cfg: &Config, line: &str) -> Option<String> {
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": server_info(),
-                    "instructions": "Tools for developing this Elyra Framework app. Use search_docs before writing framework code you aren't sure of, app_info for its commands and models, database_schema before a migration, last_error when something fails.",
+                    "instructions": "Tools for developing this Elyra Framework app. Use search_docs before writing framework code you aren't sure of, app_info for its commands and models, database_schema before a migration, last_error when something fails, upgrade_notes before moving the app to a newer Elyra.",
                 }),
                 false,
             )
@@ -193,12 +195,21 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "search_docs",
-            "Search the Elyra Framework guides for this version (commands, models, migrations, live queries, resources, the Laravel backend, MCP, testing, …), embedded in rata: the best-matching sections with their file and heading. Use it before writing framework code you aren't sure of; the API isn't Tauri's or Laravel's.",
+            "Search the Elyra Framework guides for this version (commands, models, migrations, live queries, resources, each @elyra/ui component, the desktop APIs, the AI SDK, the Laravel backend, MCP, testing, upgrading, …), embedded in rata: the best-matching sections with their file and heading. Use it before writing framework code you aren't sure of; the API isn't Tauri's or Laravel's.",
             json!({
                 "query": { "type": "string", "description": "Words to look for, e.g. \"live query depends_on\"" },
                 "limit": { "type": "integer", "description": "How many sections (default 5)" }
             }),
             &["query"],
+        ),
+        tool(
+            "upgrade_notes",
+            "What upgrading this app's Elyra means: for each release after the one it's on, oldest first, the Upgrading note and what was changed, deprecated and removed, from the CHANGELOG embedded in rata. It knows the releases up to this rata's own. Read it before `rata upgrade`; afterwards, pass the old version as `from`.",
+            json!({
+                "from": { "type": "string", "description": "The release upgraded from, e.g. \"0.55.0\" (default: the app's)" },
+                "to": { "type": "string", "description": "The release upgraded to (default: this rata's)" }
+            }),
+            &[],
         ),
         tool(
             "app_check",
@@ -618,6 +629,7 @@ fn call(cfg: &Config, name: &str, args: &Value) -> Result<String, String> {
                 .clamp(1, 20);
             Ok(search_docs(DOCS, query, limit))
         }
+        "upgrade_notes" => upgrade_notes(cfg, args["from"].as_str(), args["to"].as_str()),
         _ => Err(format!("unknown tool `{name}`")),
     }
 }
@@ -1536,47 +1548,157 @@ fn sections<'a>(docs: &[(&'a str, &str)]) -> Vec<Section<'a>> {
     out
 }
 
-/// The best sections for `query`: each word counts, a word in the heading
-/// counts more, and sections with every word come first.
+/// Words that say nothing about what's looked for.
+const STOPWORDS: &[&str] = &[
+    "about",
+    "an",
+    "and",
+    "app",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "can",
+    "do",
+    "does",
+    "elyra",
+    "for",
+    "framework",
+    "from",
+    "get",
+    "has",
+    "have",
+    "how",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "my",
+    "new",
+    "of",
+    "on",
+    "or",
+    "should",
+    "that",
+    "the",
+    "this",
+    "to",
+    "use",
+    "using",
+    "want",
+    "was",
+    "what",
+    "when",
+    "where",
+    "which",
+    "with",
+];
+
+/// Pages about the project rather than how to use it: they mention
+/// everything, so they'd come first for anything.
+const ABOUT_THE_PROJECT: &[&str] = &["roadmap.md", "releasing.md", "README.md"];
+
+/// `word` without its ending, so "upgrade" finds "upgrading".
+fn stem(word: &str) -> &str {
+    ["ing", "ed", "es", "s", "e"]
+        .iter()
+        .find_map(|end| word.strip_suffix(end).filter(|rest| rest.len() >= 4))
+        .unwrap_or(word)
+}
+
+/// How often `word` starts a word of `text`: "ui" isn't in "build".
+fn count(text: &str, word: &str) -> usize {
+    text.match_indices(word)
+        .filter(|(at, _)| {
+            !text[..*at]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric)
+        })
+        .count()
+}
+
+/// The best sections for `query`. A word counts more the fewer sections have
+/// it, and more in the heading or the file's name; saying it often helps
+/// less and less, and less in a long section.
 fn search_docs(docs: &[(&str, &str)], query: &str, limit: usize) -> String {
     if docs.is_empty() {
         return "This rata was built without the guides; read them at https://elyracode.com/framework."
             .into();
     }
-    let words: Vec<String> = query
+    let all: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':')
-        .map(str::to_lowercase)
+        .map(|w| w.trim_matches(':').to_lowercase())
         .filter(|w| w.len() > 1)
         .collect();
+    let telling: Vec<&String> = all
+        .iter()
+        .filter(|w| !STOPWORDS.contains(&w.as_str()))
+        .collect();
+    let mut words: Vec<&str> = if telling.is_empty() {
+        all.iter().map(|w| stem(w)).collect()
+    } else {
+        telling.into_iter().map(|w| stem(w)).collect()
+    };
+    words.sort_unstable();
+    words.dedup();
     if words.is_empty() {
         return "Give words to look for.".into();
     }
-    let mut scored: Vec<(usize, usize, Section)> = sections(docs)
+
+    // Each section, with how often each word is in its heading and its text.
+    let sections = sections(docs);
+    let total = sections.len() as f64;
+    let length = sections.iter().map(|s| s.text.len()).sum::<usize>() as f64 / total.max(1.0);
+    let counted: Vec<(Section, Vec<(usize, usize)>)> = sections
         .into_iter()
-        .filter_map(|s| {
-            let heading = s.heading.to_lowercase();
+        .map(|s| {
+            let heading = format!("{} {}", s.file, s.heading).to_lowercase();
             let text = s.text.to_lowercase();
-            let mut matched = 0;
-            let mut score = 0;
-            for word in &words {
-                let in_heading = heading.matches(word.as_str()).count();
-                let in_text = text.matches(word.as_str()).count();
-                if in_heading + in_text > 0 {
-                    matched += 1;
-                }
-                score += in_heading * 10 + in_text;
-            }
-            (matched > 0).then_some((matched, score, s))
+            let hits = words
+                .iter()
+                .map(|w| (count(&heading, w), count(&text, w)))
+                .collect();
+            (s, hits)
         })
         .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let weights: Vec<f64> = (0..words.len())
+        .map(|i| {
+            let with = counted
+                .iter()
+                .filter(|(_, hits)| hits[i].0 + hits[i].1 > 0)
+                .count() as f64;
+            (1.0 + (total - with + 0.5) / (with + 0.5)).ln()
+        })
+        .collect();
+    let mut scored: Vec<(f64, Section)> = counted
+        .into_iter()
+        .filter_map(|(s, hits)| {
+            let damp = 1.2 * (0.4 + 0.6 * s.text.len() as f64 / length.max(1.0));
+            let mut score = 0.0;
+            for ((in_heading, in_text), weight) in hits.iter().zip(&weights) {
+                let often = *in_text as f64;
+                score += weight * (often * 2.2 / (often + damp));
+                if *in_heading > 0 {
+                    score += weight * 2.0;
+                }
+            }
+            if ABOUT_THE_PROJECT.contains(&s.file) {
+                score *= 0.3;
+            }
+            (score > 0.0).then_some((score, s))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     if scored.is_empty() {
         return format!("Nothing in the guides matches “{query}”.");
     }
     scored
         .into_iter()
         .take(limit)
-        .map(|(_, _, s)| {
+        .map(|(_, s)| {
             let text = s.text.trim();
             let text = if text.chars().count() > 2500 {
                 format!("{}…", text.chars().take(2500).collect::<String>())
@@ -1587,6 +1709,60 @@ fn search_docs(docs: &[(&str, &str)], query: &str, limit: usize) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n---\n\n")
+}
+
+/// About as much as a client takes in one answer.
+const NOTES_LIMIT: usize = 60_000;
+
+/// `upgrade_notes`: what each release between `from` (the app's) and `to`
+/// (this rata's) asks of an app, oldest first.
+fn upgrade_notes(cfg: &Config, from: Option<&str>, to: Option<&str>) -> Result<String, String> {
+    let version = |text: &str| {
+        Version::parse(text).ok_or_else(|| format!("`{text}` isn't a version (0.58.0)"))
+    };
+    let Some(newest) = crate::upgrade::newest(CHANGELOG) else {
+        return Ok(format!(
+            "This rata was built without the CHANGELOG; read it at {}/blob/main/CHANGELOG.md.",
+            REPO_URL
+        ));
+    };
+    let from = match from {
+        Some(text) => version(text)?,
+        None => crate::upgrade::survey(cfg)?.current().cloned().ok_or(
+            "the app names no release of Elyra (a checkout?): give the version it was on as `from`",
+        )?,
+    };
+    let to = to.map_or(Ok(newest.clone()), version)?;
+    if to > newest {
+        return Err(format!(
+            "this rata knows the releases up to {newest}: install rata {to} and start this server again, \
+             or run `rata upgrade --dry-run` with it"
+        ));
+    }
+    if from >= to {
+        return Ok(format!(
+            "The app is on {from}, and this rata knows nothing newer. A newer release? \
+             `rata upgrade --dry-run` names it. Already upgraded? Pass the old version as `from`."
+        ));
+    }
+    let guide = crate::upgrade::upgrade_guide(CHANGELOG, &from, &to);
+    if guide.is_empty() {
+        return Ok(format!(
+            "From {from} to {to}: no release asks anything of an app."
+        ));
+    }
+    let mut out = format!("From {from} to {to}, oldest first. Search the app for what each names.");
+    for (at, (release, text)) in guide.iter().enumerate() {
+        if at > 0 && out.len() + text.len() > NOTES_LIMIT {
+            out.push_str(&format!(
+                "\n\n---\n\nMore from {release} on: call again with `from` \"{}\".",
+                guide[at - 1].0
+            ));
+            break;
+        }
+        out.push_str(&format!("\n\n---\n\n# {release}\n\n{text}"));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1858,6 +2034,86 @@ mod tests {
         );
     }
 
+    /// What an agent asks, and the guide that answers it: among the first
+    /// three of the real guides.
+    #[test]
+    fn an_agents_questions_find_their_guide() {
+        for (question, guide) in [
+            (
+                "how do I upgrade the framework to a new version",
+                "upgrading.md",
+            ),
+            ("upgrading breaking changes", "upgrading.md"),
+            ("failed to select a version for gtk-sys", "upgrading.md"),
+            ("test a command", "testing.md"),
+            ("AI agent with tools and structured output", "ai.md"),
+            ("stream the model's answer to the frontend", "ai.md"),
+            ("file upload from the frontend", "backend.md"),
+            ("approval flow for a record", "ui/approval.md"),
+            ("stage of a record board", "ui/board.md"),
+            ("due date escalation", "backend.md"),
+            ("global shortcut", "shortcuts.md"),
+            ("print pdf", "printing.md"),
+            ("queue background job", "queue.md"),
+            ("run something every day at nine", "scheduler.md"),
+            ("tray icon popover", "tray.md"),
+            ("store a password in the keychain", "secrets.md"),
+            ("sortable table with search", "ui/table.md"),
+            ("combobox", "ui/combobox.md"),
+        ] {
+            let found = search_docs(DOCS, question, 3);
+            let files: Vec<&str> = found
+                .lines()
+                .filter_map(|l| l.strip_prefix("## docs/")?.split(" — ").next())
+                .collect();
+            assert!(
+                files.contains(&guide),
+                "“{question}” found {files:?}, not {guide}"
+            );
+        }
+    }
+
+    #[test]
+    fn tells_what_each_release_asks_of_the_app() {
+        let root = temp("notes");
+        app(&root);
+        let cfg = config(&root, None);
+        // The app is on 0.15.0.
+        let text = upgrade_notes(&cfg, None, Some("0.17.0")).unwrap();
+        assert!(
+            text.starts_with("From 0.15.0 to 0.17.0, oldest first"),
+            "{text}"
+        );
+        assert!(!text.contains("# 0.15.0") && !text.contains("# 0.18.0"));
+        let since = upgrade_notes(&cfg, Some("0.71.0"), Some("0.72.0")).unwrap();
+        let (older, newer) = (since.find("# 0.71.1"), since.find("# 0.72.0"));
+        assert!(older.is_some() && older < newer, "{since}");
+        assert!(since.contains("gtk-sys") && since.contains("### Changed"));
+        assert!(!since.contains("### Fixed"), "{since}");
+        // Long ways come in parts, none lost.
+        let (mut from, mut parts) = ("0.15.0".to_owned(), 0);
+        loop {
+            let part = upgrade_notes(&cfg, Some(&from), Some("0.72.0")).unwrap();
+            parts += 1;
+            match part.rsplit_once("call again with `from` \"") {
+                Some((_, rest)) => from = rest.trim_end_matches("\".").to_owned(),
+                None => {
+                    assert!(part.contains("# 0.72.0"));
+                    break;
+                }
+            }
+        }
+        assert!(parts < 12, "{parts} parts");
+        assert!(upgrade_notes(&cfg, Some("0.72.0"), Some("0.72.0"))
+            .unwrap()
+            .contains("nothing newer"));
+        assert!(upgrade_notes(&cfg, None, Some("99.0.0"))
+            .unwrap_err()
+            .contains("install rata 99.0.0"));
+        assert!(upgrade_notes(&cfg, Some("new"), None).is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn speaks_both_protocol_eras() {
         let root = temp("protocol");
@@ -1890,6 +2146,7 @@ mod tests {
                 "read_log_entries",
                 "list_commands",
                 "search_docs",
+                "upgrade_notes",
                 "app_check",
                 "app_windows",
                 "window_snapshot",

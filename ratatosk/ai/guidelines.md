@@ -10,8 +10,9 @@ root names the app crate, the frontend folder and the database.
 - The `elyra-framework` MCP server (`rata mcp dev`) has `search_docs` (the
   framework's guides, for this version), `app_info` (commands, abilities,
   models, features), `database_schema`, `migration_status`, `last_error`,
-  `read_log_entries` and `list_commands`. Use `search_docs` before writing
-  framework code you aren't sure of: the API is not Tauri's or Laravel's.
+  `read_log_entries`, `upgrade_notes` and `list_commands`. Use `search_docs`
+  before writing framework code you aren't sure of: the API is not Tauri's
+  or Laravel's, and what you remember may be another release's.
 - After adding or changing commands, abilities, the assistant or MCP, run
   `app_check` (`rata check`) and fix what it finds: an ability nothing
   grants, a write any page can call, a tool that writes without asking,
@@ -29,9 +30,18 @@ root names the app crate, the frontend folder and the database.
   `ui_tasks`: what they pointed at in the running app, with the file and
   line that drew it. Mark each one done with `ui_task_done` and a one-line
   summary; the app shows it to them.
-- The skills `elyra-commands`, `elyra-models-and-migrations`,
-  `elyra-resources`, `elyra-live-queries`, `elyra-laravel-backend` and
-  `elyra-ui` have the details. Load the one for the task.
+- The skills have the details. Load the one for the task:
+  - `elyra-commands`: commands, abilities, validation, middleware, events
+  - `elyra-models-and-migrations`: models, queries, relations, migrations
+  - `elyra-resources`: a table's list, form and detail from `make:resource`
+  - `elyra-live-queries`: lists and counts that update themselves
+  - `elyra-laravel-backend`: signing in, a Laravel API, broadcasting, offline
+  - `elyra-ui`: screens from `@elyra/ui`
+  - `elyra-desktop`: windows, menus, tray, shortcuts, files, printing, jobs
+    in the background, settings, shipping
+  - `elyra-ai-sdk`: calling a language model
+  - `elyra-testing`: `TestApp` and the fakes
+  - `elyra-upgrading`: moving the app to a newer Elyra
 
 ### Commands
 
@@ -167,8 +177,10 @@ root names the app crate, the frontend folder and the database.
 - `rata dev` runs the app with hot reload; `rata build` and `rata bundle`
   release it (`.app` on macOS; `.deb` and an AppImage on Linux; an `.exe`
   and an NSIS installer on Windows).
-- `rata ai:update` refreshes these guidelines and skills after upgrading
-  rata.
+- `rata upgrade` moves the app to a newer Elyra: the crates, the npm
+  packages and the Laravel package together, and these guidelines and skills
+  with them. Follow `elyra-upgrading`; never change one of the versions
+  alone.
 - rata never edits `main.rs` or `Cargo.toml`: it prints the lines to add.
 
 ### Checks

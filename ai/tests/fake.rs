@@ -55,7 +55,7 @@ async fn the_script_drives_the_real_tools() {
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].system, "Be brief.\nAnswer in English.");
     assert_eq!(requests[0].tools, ["weather"]);
-    assert_eq!(requests[0].model, "claude-sonnet-5-5");
+    assert_eq!(requests[0].model, "claude-sonnet-5-6");
     assert_eq!(
         requests[0].messages,
         [json!({ "role": "user", "content": "Weather in Oslo?" })]

@@ -32,6 +32,8 @@ This generates a self-contained workspace:
 myapp/
 ├── Cargo.toml          # bin crate `myapp`, its own [workspace]
 ├── elyra.toml          # Ratatosk project descriptor
+├── AGENTS.md, CLAUDE.md, .mcp.json, .agents/, .claude/
+│                       # for coding agents (`--no-agents` leaves them out)
 ├── src/main.rs         # commands + App
 └── app/                # Vite + Svelte 5 frontend
     ├── package.json

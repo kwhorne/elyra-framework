@@ -229,7 +229,7 @@ mod tests {
                 .allow(["example.com"])
                 .block(["spam.com"]),
         )
-        .anthropic_spec("claude-sonnet-5-5");
+        .anthropic_spec("claude-sonnet-5-6");
         assert_eq!(spec["type"], "web_search_20260209");
         assert_eq!(spec["max_uses"], 3);
         assert_eq!(spec["allowed_domains"][0], "example.com");

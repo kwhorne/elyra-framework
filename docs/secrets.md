@@ -1,7 +1,7 @@
 # Secrets
 
-Feature-gated behind `secrets`. Stores credentials in the OS keychain instead of
-the clear-text settings file.
+Feature-gated behind `secrets`. Stores credentials (a password, a token, a
+key) in the OS keychain instead of the clear-text settings file.
 
 ```toml
 elyra = { …, features = ["secrets"] }

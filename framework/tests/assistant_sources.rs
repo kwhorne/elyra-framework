@@ -176,7 +176,7 @@ async fn through_the_backend_with_the_users_token() {
     assert_eq!(sent.header("authorization"), Some("Bearer 7|s3cr3t"));
     assert_eq!(sent.header("x-api-key"), None, "no key in the app");
     assert_eq!(sent.header("anthropic-version"), Some("2026-10-21"));
-    assert_eq!(sent.body["model"], "claude-sonnet-5-5");
+    assert_eq!(sent.body["model"], "claude-sonnet-5-6");
     assert_eq!(
         sent.body["max_tokens"], 16_000,
         "room for thinking and a long answer, not the client's 4096"

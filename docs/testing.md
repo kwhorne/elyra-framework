@@ -33,7 +33,9 @@ gives each new result as the command re-runs.
 
 To test a command's logic with its own types, call the function itself,
 [`name::run`](commands.md#calling-from-rust), with the test app's `Ctx`.
-It doesn't go through the pipeline (middleware, abilities): `invoke` does.
+It doesn't go through the pipeline (middleware): `invoke` does. Neither
+checks a command's ability, which limits the webview and not Rust callers:
+[test that through the shell](#who-may-call-a-command).
 
 ```rust
 let app = TestApp::new(App::new().commands(commands![add]));
@@ -104,6 +106,30 @@ let req = Request::builder()
 let res = shell.handle(req).await;
 assert_eq!(res.status(), 200);
 ```
+
+### Who may call a command
+
+`#[command(can = "…")]` is checked where the page's calls come in, so a test
+of it goes through `TestShell` (with `rmp-serde` among the app's
+dev-dependencies). `TestApp::invoke` would run the command:
+
+```rust
+let shell = TestShell::new(app::build().prepare());
+let req = Request::builder()
+    .method("POST")
+    .uri("elyra://localhost/__cmd/customers_destroy")
+    .header("x-elyra-token", shell.token())
+    .body(rmp_serde::to_vec(&(7,)).unwrap())
+    .unwrap();
+
+let res = shell.handle(req).await;
+assert_eq!(res.headers()["x-elyra-error-kind"], "forbidden");   // the app doesn't grant it
+```
+
+`forbidden` is an ability the app doesn't grant, `denied` one the signed-in
+user or the window doesn't have.
+
+### From a window with less
 
 `handle` sends a request with the app's grant. To send one from a window
 with its own [limits](windows.md#giving-a-window-less), register the window
