@@ -116,7 +116,7 @@ zeroize = { workspace = true, optional = true }
 # Native application menus. On macOS this is also what makes ⌘C/⌘V/⌘X reach the
 # webview; on Windows/Linux it renders a per-window menu bar.
 [dependencies.muda]
-version = "0.19"
+version = "0.22"
 optional = true
 
 # The tray's popover shows without bringing the app's other windows forward
@@ -150,7 +150,7 @@ version = "0.6"
 optional = true
 
 [target.'cfg(target_os = "windows")'.dependencies.webview2-com]
-version = "0.38"
+version = "0.39"
 optional = true
 
 # Exit hooks (RFC 0053): run before a signal ends the process, and end
@@ -160,7 +160,7 @@ signal-hook = "0.3"
 libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
-version = "0.61"
+version = "0.62"
 features = [
     "Win32_Foundation",
     "Win32_System_Com",
@@ -176,21 +176,21 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies.muda]
-version = "0.19"
+version = "0.22"
 optional = true
-features = ["gtk"]
+features = ["gtk3"]
 
 [target.'cfg(target_os = "linux")'.dependencies.webkit2gtk]
-version = "2.0"
+version = "3.0"
 optional = true
 
 [target.'cfg(target_os = "linux")'.dependencies.gio]
-version = "0.18"
+version = "0.22"
 optional = true
 
 # A page as a PDF (RFC 0062): WebKitGTK prints to GTK's file printer.
 [target.'cfg(target_os = "linux")'.dependencies.gtk]
-version = "0.18"
+version = "0.19"
 optional = true
 
 # Images on the clipboard on Wayland too (RFC 0060).
@@ -200,7 +200,7 @@ optional = true
 features = ["wayland-data-control"]
 
 [target.'cfg(target_os = "linux")'.dependencies.cairo-rs]
-version = "0.18"
+version = "0.22"
 optional = true
 features = ["png"]
 
