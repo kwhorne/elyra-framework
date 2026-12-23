@@ -34,9 +34,9 @@ unless you prefer to remain anonymous.
 CI runs `cargo deny` on every push and pull request, and the **Advisories**
 workflow (`.github/workflows/advisories.yml`) checks `main` every day: the
 Rust crates with `cargo deny`, and the npm packages of `@elyra/runtime`,
-`@elyra/ui` and the example app with `npm audit`, dev dependencies included
-(Vite serves the page under `rata dev`). An advisory against a dependency is
-fixed by updating it, or ignored in `deny.toml` with the reason it doesn't
+`@elyra/ui`, `@elyra/charts` and the example app with `npm audit`, dev
+dependencies included (Vite serves the page under `rata dev`). An advisory
+against a dependency is fixed by updating it, or ignored in `deny.toml` with the reason it doesn't
 apply, and listed under **Security** in the changelog.
 
 ## Scope notes
