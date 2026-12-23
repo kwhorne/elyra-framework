@@ -2311,7 +2311,8 @@ ELYRA_ASSISTANT_WEB_SEARCH=false
 - The desktop sends the Messages API's body with the user's Sanctum token.
   Signed out, the assistant can't be used ("Sign in to use the assistant.").
 - Laravel answers only for the models in `config('elyra.assistant.models')`
-  (`claude-sonnet-5-5` by default), lowers `max_tokens` to its cap, refuses
+  (`claude-sonnet-5-6` and, for desktops not yet upgraded,
+  `claude-sonnet-5-5` by default), lowers `max_tokens` to its cap, refuses
   Claude's own server tools, and allows `per_minute` requests per user. With
   `ELYRA_ASSISTANT_CODE_EXECUTION=true` it passes code execution, for the
   assistant's [code mode](assistant.md#code-mode) (RFC 0027): the server's

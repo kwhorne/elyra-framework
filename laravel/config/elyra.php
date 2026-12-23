@@ -40,8 +40,9 @@ return [
     'assistant' => [
         'key' => env('ANTHROPIC_API_KEY'),
         'url' => env('ELYRA_ASSISTANT_UPSTREAM', 'https://api.anthropic.com'),
-        // The models the desktop may ask for.
-        'models' => ['claude-sonnet-5-5'],
+        // The models the desktop may ask for: the framework's default, and
+        // the one before it, which desktops not yet upgraded ask for.
+        'models' => ['claude-sonnet-5-6', 'claude-sonnet-5-5'],
         // The most a request may generate; a larger ask is lowered to this.
         'max_tokens' => (int) env('ELYRA_ASSISTANT_MAX_TOKENS', 4096),
         // Requests per user per minute.

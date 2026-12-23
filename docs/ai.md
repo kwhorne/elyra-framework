@@ -24,7 +24,7 @@ OPENAI_BASE_URL=…
 GEMINI_API_KEY=…  GROQ_API_KEY=…  MISTRAL_API_KEY=…  …
 ```
 
-The default provider is **Anthropic** with the `claude-sonnet-5-5` text model;
+The default provider is **Anthropic** with the `claude-sonnet-5-6` text model;
 images default to OpenAI `gpt-image-1`, embeddings to `text-embedding-3-small`.
 Build a client with `Ai::from_env()` or `Ai::builder()`.
 

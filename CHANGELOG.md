@@ -27,6 +27,14 @@ called out under **Changed** with a migration note.
 
 ### Changed
 
+- **The default Claude model is Sonnet 5.6** (`claude-sonnet-5-6`), for
+  `elyra::ai` and the assistant; it was Sonnet 5.5, at the same price. It
+  thinks at a medium effort by default, where 5.5's default was high.
+  **A Laravel server with a published `config/elyra.php` refuses it** until
+  `'claude-sonnet-5-6'` is in `assistant.models` there: add it before the
+  desktop app is upgraded, and keep `'claude-sonnet-5-5'` for those that
+  aren't. Or keep the old one in the app, with
+  `Assistant::model("claude-sonnet-5-5")`.
 - **`search_docs` finds the guide.** It ranks by how telling each word is,
   finds "upgrading" for "upgrade", has every `@elyra/ui` component's page,
   and no longer puts the roadmap first for most questions.

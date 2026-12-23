@@ -125,7 +125,7 @@ impl Provider {
     /// one with `.model(…)` or `Ai::builder().text_model_for(…)`.
     pub fn default_text_model(self) -> Option<&'static str> {
         match self {
-            Provider::Anthropic => Some("claude-sonnet-5-5"),
+            Provider::Anthropic => Some("claude-sonnet-5-6"),
             Provider::OpenAI => Some("gpt-4o"),
             _ => None,
         }
