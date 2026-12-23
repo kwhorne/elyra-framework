@@ -15,16 +15,17 @@ called out under **Changed** with a migration note.
 stack overflow on untrusted input, and `vite` and `ws` in the UI's
 development tools. Nothing else changes in an app.
 
-**Upgrading:** nothing to change. Elyra now needs `serde_json` 1.0.157 or
-later, so moving to this release moves the app's lock file to it too.
+**Upgrading:** run `rata upgrade`. If you change the tag by hand, run
+`cargo update -p elyra` after it: Elyra now needs `serde_json` 1.0.157 or
+later, and Cargo stops with *failed to select a version for `serde_json`*
+while the app's lock file still holds an earlier one.
 
 ### Security
 
 - `serde_json` 1.0.151 → 1.0.157, for RUSTSEC-2026-0649, RUSTSEC-2026-0650
   and RUSTSEC-2026-0659: among them, parsing a `Value` from untrusted input
-  could overflow the stack. It's the least version Elyra takes now, so an
-  app's own lock file follows; an app staying on an earlier release runs
-  `cargo update -p serde_json`.
+  could overflow the stack. It's the least version Elyra takes now; an
+  app staying on an earlier release runs `cargo update -p serde_json`.
 - `vite` and `ws` updated in `@elyra/ui`'s lock file, for
   GHSA-p4f5-76q4-ffq7 (code execution through a dev server exposed to the
   network) and GHSA-37g9-w4hg-h9qr (memory exhaustion). Development only:
