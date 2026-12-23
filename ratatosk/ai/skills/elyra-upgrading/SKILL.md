@@ -77,7 +77,9 @@ rata check                                    # bindings, versions, abilities, s
 ```
 
 `rata check` fails with `elyra-versions-differ` when a part was left behind.
-With a Laravel half, run its tests too. Then look at the running app
+With a Laravel half, run its tests too, and say that the server is deployed
+before the new desktop app is released: it has to answer the installed ones
+as well. Then look at the running app
 (`rata dev`, `matrix_screenshot`): a changed component shows there, not in
 the tests.
 
