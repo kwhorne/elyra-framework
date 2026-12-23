@@ -29,8 +29,8 @@ called out under **Changed** with a migration note.
 - **The crates say which Rust they need.** The workspace declared 1.94 and
   no crate inherited it, so an older Rust failed on a dependency, or
   somewhere in the build. Cargo now names Elyra and the version it needs
-  before it compiles anything. The crates' documentation link goes to
-  elyracode.com/framework; it pointed at a docs.rs page that doesn't exist.
+  before it compiles anything. The link to a docs.rs page that doesn't
+  exist is gone; the crates' homepage is elyracode.com/framework.
 - **A global shortcut another app has is logged.** The docs said so, and
   nothing was. On macOS it also registered without ever firing; now it's
   refused.

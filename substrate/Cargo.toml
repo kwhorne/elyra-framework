@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
-documentation.workspace = true
 readme.workspace = true
 description = "Backend-agnostic Cache / Storage / Queue contracts shared across the Elyra + Askr ecosystem."
 keywords = ["contracts", "cache", "storage", "queue", "traits"]
