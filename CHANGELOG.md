@@ -23,6 +23,12 @@ called out under **Changed** with a migration note.
 - **`onFileDrag`**: files held over the window, before they're dropped, to
   light up where they can be let go. It gives where the pointer is and each
   file's kind and extension. Names and paths come with the drop.
+- **An Edit menu of the app's own**
+  ([Application menu](docs/menu.md#an-edit-menu-of-your-own)): on macOS
+  `Submenu::replaces_edit()` takes the place of the framework's Edit menu,
+  whose Undo knows only text. An app with a history of its own gets one Edit
+  menu, with its own Undo and Redo. Leaving out Cut, Copy, Paste or Select
+  All stops the app at start, since ⌘C and ⌘V need them.
 
 ### Fixed
 
@@ -32,6 +38,9 @@ called out under **Changed** with a migration note.
 - On macOS with screens of different scale, `persist_window_state` could put
   the window back at the wrong place: at (1400, 600) when it was left at
   (700, 300) on a Retina screen.
+- **`rata bundle` with `CARGO_TARGET_DIR` set**, or `build.target-dir` in
+  cargo's configuration: it built the app and then didn't find it. It now
+  asks cargo where the app is, and the bundle lands in that target folder.
 
 ## [0.75.0] — 2026-12-24
 

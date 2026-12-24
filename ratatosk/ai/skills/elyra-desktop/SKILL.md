@@ -41,6 +41,10 @@ Tauri's or Electron's.
 - **Wayland doesn't let an app place its windows.**
 - **Cut, Copy and Paste in a menu of your own are `SystemItem`s.** A menu
   click isn't a user gesture, so the page can't do it for them.
+- **An app with its own undo has its own Edit menu**:
+  `Submenu::new("Edit").replaces_edit()`, with its Undo and Redo as items and
+  Cut, Copy, Paste and SelectAll as `SystemItem`s. Without
+  `replaces_edit()` macOS shows two Edit menus.
 - **A check item doesn't flip by itself**: set it from the app's state.
 - **A window with content the app didn't write** gets less:
   `.only_abilities([..])`, `.deny(Capability::..)`.

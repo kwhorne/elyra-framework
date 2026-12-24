@@ -2,7 +2,8 @@
 //!
 //! Describe custom submenus with [`Menu`] / [`Submenu`] and pass them to
 //! [`App::menu`]. They're appended after the standard app + Edit menus (macOS)
-//! or make each window's menu bar (Windows, Linux). Clicking an item emits the
+//! or make each window's menu bar (Windows, Linux). An app with an Edit menu
+//! of its own says so with [`Submenu::replaces_edit`]. Clicking an item emits the
 //! `elyra:menu` event carrying the item's id, which `@elyra/runtime` surfaces
 //! via `onMenu`.
 //!
@@ -45,6 +46,8 @@ pub struct Submenu {
     pub(crate) title: String,
     pub(crate) items: Vec<MenuEntry>,
     pub(crate) only: Platform,
+    /// In place of the framework's Edit menu on macOS.
+    pub(crate) replaces_edit: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -290,12 +293,32 @@ impl Menu {
         out
     }
 
+    /// The app's own Edit menus on macOS ([`Submenu::replaces_edit`]).
+    fn edit_menus(&self) -> impl Iterator<Item = &Submenu> {
+        self.submenus
+            .iter()
+            .filter(|sub| sub.replaces_edit && sub.only.includes(Platform::MAC_OS))
+    }
+
+    /// Whether the app has an Edit menu of its own on macOS, so the
+    /// framework's is left out.
+    #[cfg_attr(not(all(feature = "gui", target_os = "macos")), allow(dead_code))]
+    pub(crate) fn replaces_edit(&self) -> bool {
+        self.edit_menus().next().is_some()
+    }
+
     /// What's wrong with it, said when the app starts (RFC 0025): an id used
-    /// twice, an empty label or title.
+    /// twice, an empty label or title, an Edit menu without what ⌘C needs.
     pub(crate) fn problems(&self) -> Vec<String> {
         fn titles(entries: &[MenuEntry], out: &mut Vec<String>) {
             for entry in entries {
                 if let MenuEntry::Submenu(sub) = entry {
+                    if sub.replaces_edit {
+                        out.push(format!(
+                            "App::menu: `{}` replaces the Edit menu from inside another submenu; put it in the menu itself",
+                            sub.title
+                        ));
+                    }
                     if sub.title.trim().is_empty() {
                         out.push("App::menu: a submenu has no title".into());
                     }
@@ -309,6 +332,28 @@ impl Menu {
                 problems.push("App::menu: a submenu has no title".into());
             }
             titles(&sub.items, &mut problems);
+        }
+        if self.edit_menus().count() > 1 {
+            problems.push("App::menu: two submenus replace the Edit menu; only one can".into());
+        }
+        for sub in self.edit_menus() {
+            let missing: Vec<String> = [
+                SystemItem::Cut,
+                SystemItem::Copy,
+                SystemItem::Paste,
+                SystemItem::SelectAll,
+            ]
+            .into_iter()
+            .filter(|item| !sub.has_on_macos(*item))
+            .map(|item| format!("SystemItem::{item:?}"))
+            .collect();
+            if !missing.is_empty() {
+                problems.push(format!(
+                    "App::menu: `{}` replaces the Edit menu without {}; on macOS its keys then do nothing in a text field",
+                    sub.title,
+                    missing.join(", ")
+                ));
+            }
         }
         let mut seen: Vec<&str> = Vec::new();
         for (item, _) in self.items() {
@@ -336,6 +381,7 @@ impl Submenu {
             title: title.into(),
             items: Vec::new(),
             only: Platform::ALL,
+            replaces_edit: false,
         }
     }
 
@@ -396,6 +442,42 @@ impl Submenu {
     pub fn only(mut self, platforms: Platform) -> Self {
         self.only = platforms;
         self
+    }
+
+    /// This is the app's Edit menu: on macOS the framework leaves its own
+    /// out, whose Undo and Redo only know text. For an app with a history of
+    /// its own, where they're the app's items:
+    ///
+    /// ```ignore
+    /// Submenu::new("Edit")
+    ///     .replaces_edit()
+    ///     .item_accel("edit.undo", "Undo", "CmdOrCtrl+Z")
+    ///     .item_accel("edit.redo", "Redo", "CmdOrCtrl+Shift+Z")
+    ///     .separator()
+    ///     .system(SystemItem::Cut)
+    ///     .system(SystemItem::Copy)
+    ///     .system(SystemItem::Paste)
+    ///     .system(SystemItem::SelectAll)
+    /// ```
+    ///
+    /// It needs those last four on macOS, where the menu is what brings ⌘X,
+    /// ⌘C, ⌘V and ⌘A to a text field: without one of them the app stops at
+    /// start and says so. It stands where the app puts it among its submenus.
+    /// Windows and Linux have no Edit menu of the framework's to replace.
+    pub fn replaces_edit(mut self) -> Self {
+        self.replaces_edit = true;
+        self
+    }
+
+    /// Whether it has `item`, itself or in a submenu, on macOS.
+    fn has_on_macos(&self, item: SystemItem) -> bool {
+        self.items.iter().any(|entry| match entry {
+            MenuEntry::System(has) => *has == item,
+            MenuEntry::Submenu(sub) => {
+                sub.only.includes(Platform::MAC_OS) && sub.has_on_macos(item)
+            }
+            _ => false,
+        })
     }
 }
 
@@ -647,6 +729,65 @@ mod tests {
         let problems = blank.problems();
         assert!(problems.iter().any(|p| p.contains("no title")));
         assert!(problems.iter().any(|p| p.contains("`y` has no label")));
+    }
+
+    fn edit() -> Submenu {
+        Submenu::new("Edit")
+            .replaces_edit()
+            .item_accel("edit.undo", "Undo", "CmdOrCtrl+Z")
+            .system(SystemItem::Cut)
+            .system(SystemItem::Copy)
+            .system(SystemItem::Paste)
+            .system(SystemItem::SelectAll)
+    }
+
+    #[test]
+    fn an_app_has_its_own_edit_menu_only_when_it_says_so() {
+        assert!(!menu().replaces_edit());
+        // One called Edit, without a word: the framework's stays.
+        let named = Menu::new().submenu(Submenu::new("Edit").system(SystemItem::Copy));
+        assert!(!named.replaces_edit());
+        assert!(named.problems().is_empty());
+
+        let own = menu().submenu(edit());
+        assert!(own.replaces_edit());
+        assert_eq!(own.problems(), Vec::<String>::new());
+
+        // Only for the others: macOS keeps the framework's, and needs nothing.
+        let elsewhere = Menu::new().submenu(
+            Submenu::new("Edit")
+                .replaces_edit()
+                .only(Platform::WINDOWS | Platform::LINUX),
+        );
+        assert!(!elsewhere.replaces_edit());
+        assert!(elsewhere.problems().is_empty());
+    }
+
+    #[test]
+    fn an_edit_menu_that_takes_the_clipboards_keys_away_is_a_problem() {
+        let bare = Menu::new().submenu(
+            Submenu::new("Edit")
+                .replaces_edit()
+                .system(SystemItem::Cut)
+                .submenu(Submenu::new("More").system(SystemItem::Copy)),
+        );
+        let problems = bare.problems();
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].contains("without SystemItem::Paste, SystemItem::SelectAll;"));
+
+        let twice = Menu::new().submenu(edit()).submenu(
+            Submenu::new("Edit 2")
+                .replaces_edit()
+                .system(SystemItem::Cut)
+                .system(SystemItem::Copy)
+                .system(SystemItem::Paste)
+                .system(SystemItem::SelectAll),
+        );
+        assert!(twice.problems()[0].contains("only one can"));
+
+        let nested = Menu::new().submenu(Submenu::new("Tools").submenu(edit()));
+        assert!(!nested.replaces_edit());
+        assert!(nested.problems()[0].contains("from inside another submenu"));
     }
 
     #[test]

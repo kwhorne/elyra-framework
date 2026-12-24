@@ -211,7 +211,8 @@ Upgrading (0.57.0):
 
 Builds release, then packages it for the **host platform**. Metadata comes from
 `[bundle]` in [`elyra.toml`](configuration.md). Everything lands in
-`target/release/bundle/`.
+`target/release/bundle/`, in cargo's own target folder: with
+`CARGO_TARGET_DIR` or `build.target-dir` set, it's in that one.
 
 | Host | Output |
 |---|---|
