@@ -283,6 +283,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **An assistant that costs less (v0.75.0)** — the app's assistant uses
+  Claude's prompt cache.
 - **Ask about a file (v0.74.0)** —
   [RFC 0112](proposals/0112-attachments-and-prompt-caching.md): attachments
   and prompt caching in the AI SDK.
