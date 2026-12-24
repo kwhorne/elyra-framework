@@ -283,6 +283,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **Windows where you want them (v0.76.0)** — see-through windows, a place
+  per screen, files on their way in, and an Edit menu of the app's own
+  (RFC 0113).
 - **An assistant that costs less (v0.75.0)** — the app's assistant uses
   Claude's prompt cache.
 - **Ask about a file (v0.74.0)** —
