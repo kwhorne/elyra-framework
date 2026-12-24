@@ -9,6 +9,25 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.73.1] — 2026-12-24
+
+**An upgrade only goes forward.** A `rata` older than the app no longer
+plans a move back to its own release, the dry run tells more of what each
+release changed, and the upgrade guide is corrected after an agent's first
+upgrade of a real app with it.
+
+**Upgrading:** install the new `rata` first, since it's the one that plans
+the upgrade:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.73.1 ratatosk --force
+```
+
+Then run `rata upgrade` in the app. Nothing has to change in an app that is
+on 0.73.0: the crates and the npm packages are the same but for their
+version. An app from an older release follows the notes of the releases in
+between, which `rata upgrade --dry-run` shows.
+
 ### Added
 
 - `rata --version`, and `rata <command> --help` shows the help. It ran the
@@ -6140,7 +6159,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...HEAD
+[0.73.1]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...v0.73.1
 [0.73.0]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/kwhorne/elyra-framework/compare/v0.71.1...v0.72.0
 [0.71.1]: https://github.com/kwhorne/elyra-framework/compare/v0.71.0...v0.71.1
