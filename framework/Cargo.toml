@@ -128,7 +128,7 @@ optional = true
 version = "0.3"
 optional = true
 default-features = false
-features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSPrintInfo", "NSPrintOperation", "NSView", "objc2-core-foundation"]
+features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSPrintInfo", "NSPrintOperation", "NSScreen", "NSView", "objc2-core-foundation"]
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
 version = "0.3"

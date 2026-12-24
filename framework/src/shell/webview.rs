@@ -208,6 +208,14 @@ pub(crate) fn run(
             if let Some(c) = window_configs.first_mut() {
                 c.width = g.width;
                 c.height = g.height;
+                // Where the user left it goes before where the app puts it
+                // (RFC 0113), if that's still on a screen.
+                if let (Some(x), Some(y)) = (g.x, g.y) {
+                    let screens: Vec<_> = event_loop.available_monitors().map(monitor).collect();
+                    if crate::winstate::reachable(x, y, g.width, &screens) {
+                        c.placement = None;
+                    }
+                }
             }
             restored = Some(g);
         }
@@ -227,25 +235,26 @@ pub(crate) fn run(
     for (i, config) in window_configs.iter().enumerate() {
         let start =
             (i == 0 && matrix_at_start).then_some("globalThis.__ELYRA_MATRIX_AT_START__ = true;");
-        let (window, webview) = build_window(&event_loop, &runner, config, false, start);
+        let (window, webview) = build_window(&event_loop, &runner, config, false, start, None);
         if i == 0 {
             primary_id = Some(window.id());
             if let Some(g) = restored {
                 if let (Some(x), Some(y)) = (g.x, g.y) {
                     // Not on a screen that's since been unplugged: there the
                     // OS's own placement is better than a window nobody sees.
-                    let screens: Vec<crate::winstate::Monitor> = event_loop
-                        .available_monitors()
-                        .map(|m| crate::winstate::Monitor {
-                            x: m.position().x,
-                            y: m.position().y,
-                            width: m.size().width,
-                            height: m.size().height,
-                            scale: m.scale_factor(),
-                        })
-                        .collect();
-                    if crate::winstate::reachable(x, y, g.width, &screens) {
-                        window.set_outer_position(PhysicalPosition::new(x, y));
+                    let screens: Vec<_> = event_loop.available_monitors().map(monitor).collect();
+                    let on = |m: &&_| crate::winstate::reachable(x, y, g.width, &[**m]);
+                    match (screens.iter().find(on), Space::here()) {
+                        // In the pixels of the screen it was on; the window
+                        // is made on another, maybe of another scale.
+                        (Some(m), Space::Points) => {
+                            let at = PhysicalPosition::new(x, y).to_logical::<f64>(m.scale);
+                            window.set_outer_position(at);
+                        }
+                        (Some(_), Space::Physical) => {
+                            window.set_outer_position(PhysicalPosition::new(x, y));
+                        }
+                        (None, _) => {}
                     }
                 }
                 if g.maximized {
@@ -267,7 +276,7 @@ pub(crate) fn run(
     // background (Quick Look hides, RFC 0041).
     let mut with_focus: std::collections::HashSet<WindowId> = std::collections::HashSet::new();
     if let Some(config) = tray.as_ref().and_then(|t| t.popover.as_ref()) {
-        let (window, webview) = build_window(&event_loop, &runner, config, true, None);
+        let (window, webview) = build_window(&event_loop, &runner, config, true, None, None);
         popover = Some(TrayPopover {
             id: window.id(),
             state: Popover::default(),
@@ -564,6 +573,29 @@ pub(crate) fn run(
             Event::UserEvent(UserEvent::Seen(reply)) => {
                 let _ = reply.send(seen(target, &windows, &id_label, focused));
             }
+            // The screens, and where a window is on them (RFC 0113).
+            Event::UserEvent(UserEvent::Screens {
+                native,
+                label,
+                reply,
+            }) => {
+                let id = match native {
+                    Some(native) => Some(native),
+                    None => match label {
+                        Some(label) => id_label
+                            .iter()
+                            .find(|(_, v)| **v == label)
+                            .map(|(k, _)| *k),
+                        None => focused.or(primary_id),
+                    },
+                };
+                let window = id.and_then(|id| windows.get(&id)).map(|(w, _)| outer(w));
+                let _ = reply.send(crate::screen::describe(
+                    Space::here(),
+                    window,
+                    &screens(target),
+                ));
+            }
             // A coding agent's question (RFC 0026), in a debug build.
             #[cfg(debug_assertions)]
             Event::UserEvent(UserEvent::Dev(ask)) => {
@@ -608,7 +640,9 @@ pub(crate) fn run(
                 }
             }
             Event::UserEvent(UserEvent::OpenWindow(config)) => {
-                let (window, webview) = build_window(target, &runner, &config, false, None);
+                let from = focused.or(primary_id).and_then(|id| windows.get(&id));
+                let from = from.map(|(w, _)| w);
+                let (window, webview) = build_window(target, &runner, &config, false, None, from);
                 let id = window.id();
                 id_label.insert(id, config.label.clone());
                 windows.insert(id, (window, webview));
@@ -670,7 +704,7 @@ pub(crate) fn run(
                             p.state.shown();
                             show_popover(target, &runner, &windows, &id_label, focused, p, Anchor::Last);
                         }
-                        action => apply_window_action(&mut windows, &mut id_label, id, action, popover_id, stay, control_flow),
+                        action => apply_window_action(target, &mut windows, &mut id_label, id, action, popover_id, stay, control_flow),
                     },
                     // Shown in an app that stays in the tray: in front of the
                     // app in front, and in the Dock (RFC 0020).
@@ -703,7 +737,7 @@ pub(crate) fn run(
                         let closing = matches!(action, WindowAction::Close);
                         let visibility = matches!(action, WindowAction::Show | WindowAction::Hide);
                         let hiding = matches!(action, WindowAction::Hide);
-                        apply_window_action(&mut windows, &mut id_label, id, action, popover_id, stay, control_flow);
+                        apply_window_action(target, &mut windows, &mut id_label, id, action, popover_id, stay, control_flow);
                         if closing {
                             let ids = runner.clients.release_native(id);
                             super::closed(&runner, &ids);
@@ -1291,6 +1325,174 @@ fn window_menu(
     Some(menu)
 }
 
+/// A see-through window's page (RFC 0113): the backgrounds an app gives
+/// `html` and `body` are for its other windows, and would fill this one. As
+/// a sheet of its own it's there before the page has an element.
+const SEE_THROUGH: &str = r#"(() => {
+  const css = "html, body { background: transparent !important; }";
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch {
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = css;
+      document.head.append(style);
+    });
+  }
+})();"#;
+
+/// A screen, as a saved position is checked against it.
+fn monitor(m: tao::monitor::MonitorHandle) -> crate::winstate::Monitor {
+    crate::winstate::Monitor {
+        x: m.position().x,
+        y: m.position().y,
+        width: m.size().width,
+        height: m.size().height,
+        scale: m.scale_factor(),
+    }
+}
+
+/// The screens, as tao has them.
+fn screens(target: &EventLoopWindowTarget<UserEvent>) -> Vec<crate::screen::Native> {
+    let primary = target.primary_monitor();
+    let mut screens: Vec<_> = target
+        .available_monitors()
+        .map(|m| {
+            let (id, name) = screen_name(&m);
+            crate::screen::Native {
+                id,
+                name,
+                primary: primary.as_ref() == Some(&m),
+                on: Screen {
+                    bounds: Rect {
+                        x: f64::from(m.position().x),
+                        y: f64::from(m.position().y),
+                        width: f64::from(m.size().width),
+                        height: f64::from(m.size().height),
+                    },
+                    scale: m.scale_factor(),
+                },
+            }
+        })
+        .collect();
+    crate::screen::distinct(&mut screens);
+    screens
+}
+
+/// A screen's id and its name.
+fn screen_name(monitor: &tao::monitor::MonitorHandle) -> (String, String) {
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::MonitorHandleExtMacOS;
+        let id = monitor.native_id().to_string();
+        // tao's own name is a model number. Its pointer is retained for us.
+        // SAFETY: an `NSScreen` with a reference that's ours to release, read
+        // on the event loop's thread.
+        let screen = monitor.ns_screen().and_then(|screen| unsafe {
+            objc2::rc::Retained::from_raw(screen.cast::<objc2_app_kit::NSScreen>())
+        });
+        let name = screen.map(|s| s.localizedName().to_string());
+        let name = name.unwrap_or_else(|| id.clone());
+        (id, name)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::MonitorHandleExtWindows;
+        let id = monitor.native_id();
+        (id.clone(), id)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let name = monitor.name().unwrap_or_else(|| "screen".to_owned());
+        (name.clone(), name)
+    }
+}
+
+/// A window's outer rect, in the space places are worked out in.
+fn outer(window: &Window) -> Rect {
+    let scale = match Space::here() {
+        Space::Physical => 1.0,
+        Space::Points => window.scale_factor(),
+    };
+    let at = window.outer_position().unwrap_or_default();
+    let size = window.outer_size();
+    Rect {
+        x: f64::from(at.x) / scale,
+        y: f64::from(at.y) / scale,
+        width: f64::from(size.width) / scale,
+        height: f64::from(size.height) / scale,
+    }
+}
+
+/// The size of a window's page. tao's `inner_size` on macOS is that of the
+/// view it made the window with, which wry has put its own in place of: it
+/// stays what it was when the window opened, however it's sized since.
+pub(super) fn inner_size(window: &Window) -> tao::dpi::PhysicalSize<u32> {
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::WindowExtMacOS;
+        // SAFETY: tao's NSWindow, alive as long as `window`, on the event
+        // loop's thread.
+        let ns = unsafe { &*window.ns_window().cast::<objc2_app_kit::NSWindow>() };
+        let page = ns.contentRectForFrameRect(ns.frame()).size;
+        LogicalSize::new(page.width, page.height).to_physical(window.scale_factor())
+    }
+    #[cfg(not(target_os = "macos"))]
+    window.inner_size()
+}
+
+/// Where the pointer is, in that space. Wayland doesn't say (tao answers
+/// 0, 0).
+fn cursor(target: &EventLoopWindowTarget<UserEvent>) -> Option<(f64, f64)> {
+    let at = target.cursor_position().ok()?;
+    let main = target.primary_monitor().map_or(1.0, |m| m.scale_factor());
+    (at.x != 0.0 || at.y != 0.0).then(|| {
+        let at = Space::here().cursor(at.x, at.y, main);
+        (at.x, at.y)
+    })
+}
+
+fn position(spot: crate::screen::Spot) -> tao::dpi::Position {
+    match Space::here() {
+        Space::Physical => {
+            PhysicalPosition::new(spot.x.round() as i32, spot.y.round() as i32).into()
+        }
+        // Whole ones: AppKit grows a window placed at half a point.
+        Space::Points => tao::dpi::LogicalPosition::new(spot.x.round(), spot.y.round()).into(),
+    }
+}
+
+/// Move `window` to `spot`, and size it when that says so.
+fn put(window: &Window, spot: crate::screen::Spot) {
+    window.set_outer_position(position(spot));
+    let Some((width, height)) = spot.size else {
+        return;
+    };
+    let size = |height: f64| {
+        // On its new screen now, so its title bar is that screen's.
+        let scale = window.scale_factor();
+        let outer = window.outer_size().to_logical::<f64>(scale);
+        let inner = inner_size(window).to_logical::<f64>(scale);
+        window.set_inner_size(LogicalSize::new(
+            width - (outer.width - inner.width),
+            height - (outer.height - inner.height),
+        ));
+        // Sizing may have moved it (macOS sizes from the bottom left).
+        window.set_outer_position(position(spot));
+    };
+    size(height);
+    // macOS keeps a title bar below the menu bar: what that pushed off the
+    // bottom of the screen is taken off the window.
+    if cfg!(target_os = "macos") {
+        let pushed = outer(window).y - spot.y;
+        if pushed >= 1.0 {
+            size(height - pushed);
+        }
+    }
+}
+
 /// Build a window + its webview, wired to the shared protocol handler.
 fn build_window(
     target: &EventLoopWindowTarget<UserEvent>,
@@ -1299,6 +1501,8 @@ fn build_window(
     popover: bool,
     // A frame's look (RFC 0034), for its page before the app's script.
     frame: Option<&str>,
+    // The window it's opened from, whose screen is "here" to its placement.
+    from: Option<&Window>,
 ) -> (Window, WebView) {
     let mut builder = WindowBuilder::new()
         .with_title(&config.title)
@@ -1306,7 +1510,26 @@ fn build_window(
         .with_resizable(config.resizable)
         .with_decorations(config.decorations)
         .with_always_on_top(config.always_on_top)
-        .with_visible(config.visible);
+        .with_visible(config.visible)
+        .with_transparent(config.transparent);
+    // Made where it goes (RFC 0113), so it isn't seen anywhere else first;
+    // its title bar isn't known yet, and is counted in below.
+    let there = config
+        .placement
+        .as_ref()
+        .map(|p| (p, screens(target), from.map(outer), cursor(target)));
+    let find = |size: (f64, f64)| {
+        let (placement, screens, from, cursor) = there.as_ref()?;
+        let space = Space::here();
+        let here = from.and_then(|w| crate::screen::holding(space, w, screens));
+        crate::screen::spot(placement, size, space, screens, here, *cursor)
+    };
+    if let Some(spot) = find((config.width, config.height)) {
+        builder = builder.with_position(position(spot));
+        if let Some((width, height)) = spot.size {
+            builder = builder.with_inner_size(LogicalSize::new(width, height));
+        }
+    }
     // The app's icon (RFC 0028): the title bar and taskbar on Windows, the
     // window switcher on Linux. macOS takes it from the bundle.
     #[cfg(not(target_os = "macos"))]
@@ -1347,6 +1570,11 @@ fn build_window(
         }
     }
 
+    let size = window.outer_size().to_logical::<f64>(window.scale_factor());
+    if let Some(spot) = find((size.width, size.height)) {
+        put(&window, spot);
+    }
+
     // In `rata dev`, pages are served by Vite (HMR) at a cross-origin http://
     // URL; IPC still targets elyra://localhost, so CORS is added in `route`.
     // Debug builds only: a release build always loads its own page.
@@ -1359,6 +1587,8 @@ fn build_window(
 
     let handler = runner.clone();
     let dnd = runner.clone();
+    let me_native = window.id();
+    let dragging = std::cell::RefCell::new(crate::files::Dragging::default());
     // Which window this is (RFC 0016): every request from this webview comes
     // through this handler, whatever the page says about itself.
     let me = Arc::new(super::WindowRef::new(
@@ -1381,6 +1611,8 @@ fn build_window(
             ""
         })
         .with_initialization_script(frame.unwrap_or(""))
+        .with_transparent(config.transparent)
+        .with_initialization_script(if config.transparent { SEE_THROUGH } else { "" })
         // The Theme Studio's draft (RFC 0037), for a window opened after it
         // changed: drawn before the app's script runs.
         .with_initialization_script(theme_draft(runner))
@@ -1407,6 +1639,30 @@ fn build_window(
             }
         })
         .with_drag_drop_handler(move |event| {
+            // Over this window, and told to it alone (RFC 0113).
+            let mut dragging = dragging.borrow_mut();
+            let tell = |drag: Option<&crate::files::FileDrag>| {
+                for client in dnd.clients.of_native(me_native) {
+                    let _ = dnd.bus.emit_to(&client, "elyra:file-drag", &drag);
+                }
+            };
+            match &event {
+                wry::DragDropEvent::Enter { paths, position } => {
+                    if let Some(drag) = dragging.enter(paths, *position) {
+                        tell(Some(drag));
+                    }
+                }
+                wry::DragDropEvent::Over { position } => {
+                    if let Some(drag) = dragging.over(*position) {
+                        tell(Some(drag));
+                    }
+                }
+                _ => {
+                    if dragging.end() {
+                        tell(None);
+                    }
+                }
+            }
             if let wry::DragDropEvent::Drop { paths, .. } = event {
                 // Dropped is chosen: each is granted for this run (RFC 0009).
                 let files: Vec<crate::files::ChosenFile> = paths
@@ -1538,7 +1794,7 @@ fn toggle_matrix(
             config.height = cell.height;
         }
         let script = init_script(&frame.shown);
-        let (window, webview) = build_window(target, runner, &config, false, Some(&script));
+        let (window, webview) = build_window(target, runner, &config, false, Some(&script), None);
         window.set_outer_position(tao::dpi::LogicalPosition::new(cell.x, cell.y));
         let id = window.id();
         id_label.insert(id, config.label.clone());
@@ -1590,7 +1846,7 @@ struct WindowState<'a> {
 /// Persist the primary window's geometry for the next run.
 fn save_geometry(app: &str, window: &Window) {
     let scale = window.scale_factor();
-    let size = window.inner_size();
+    let size = inner_size(window);
     let pos = window.outer_position().ok();
     crate::winstate::save(
         app,
@@ -1613,7 +1869,7 @@ fn emit_window_state(
 ) {
     if let Some((window, _)) = windows.get(&id) {
         let scale = window.scale_factor();
-        let size = window.inner_size();
+        let size = inner_size(window);
         let _ = runner.bus.emit(
             "elyra:window",
             &WindowState {
@@ -1631,7 +1887,9 @@ fn emit_window_state(
 
 /// Apply a window action on the main thread. `Close` removes the window (and
 /// exits when it was the last one).
+#[allow(clippy::too_many_arguments)]
 fn apply_window_action(
+    target: &EventLoopWindowTarget<UserEvent>,
     windows: &mut HashMap<WindowId, (Window, WebView)>,
     id_label: &mut HashMap<WindowId, String>,
     id: WindowId,
@@ -1687,6 +1945,24 @@ fn apply_window_action(
                 let x = monitor.position().x + (ms.width as i32 - ws.width as i32) / 2;
                 let y = monitor.position().y + (ms.height as i32 - ws.height as i32) / 2;
                 window.set_outer_position(PhysicalPosition::new(x, y));
+            }
+        }
+        WindowAction::Place(placement) => {
+            if window.fullscreen().is_none() {
+                let space = Space::here();
+                let screens = screens(target);
+                let here = crate::screen::holding(space, outer(window), &screens);
+                let size = window.outer_size().to_logical::<f64>(window.scale_factor());
+                let size = (size.width, size.height);
+                let cursor = cursor(target);
+                if let Some(spot) =
+                    crate::screen::spot(&placement, size, space, &screens, here, cursor)
+                {
+                    if window.is_maximized() {
+                        window.set_maximized(false);
+                    }
+                    put(window, spot);
+                }
             }
         }
         WindowAction::SetTitle(title) => window.set_title(&title),
@@ -1745,6 +2021,7 @@ fn quick_look(
                 &config,
                 false,
                 Some("globalThis.__ELYRA_QUICK_LOOK__ = true;"),
+                None,
             );
             let id = window.id();
             id_label.insert(id, QUICK_LOOK.to_owned());
@@ -1762,7 +2039,7 @@ fn quick_look(
         // Its outer width, to sit beside it; its inner height, so the two
         // windows, both with a title bar, are as tall.
         let outer = w.outer_size().to_logical::<f64>(scale);
-        let inner = w.inner_size().to_logical::<f64>(scale);
+        let inner = inner_size(w).to_logical::<f64>(scale);
         let screen = w.current_monitor().map(|m| {
             let s = m.scale_factor();
             let p = m.position().to_logical::<f64>(s);

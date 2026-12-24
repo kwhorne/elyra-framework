@@ -29,6 +29,10 @@ pub struct WindowConfig {
     pub visible: bool,
     /// Kept out of the taskbar (Windows, Linux). The tray's popover is.
     pub skip_taskbar: bool,
+    /// See-through where the page draws nothing (RFC 0113).
+    pub transparent: bool,
+    /// Where it opens; none leaves it to the OS (RFC 0113).
+    pub placement: Option<crate::screen::Placement>,
     /// Path appended to the app origin (e.g. `"/"`, `"settings"`). Lets a window
     /// deep-link into the SPA.
     pub path: String,
@@ -51,6 +55,8 @@ impl Default for WindowConfig {
             always_on_top: false,
             visible: true,
             skip_taskbar: false,
+            transparent: false,
+            placement: None,
             path: "/".into(),
             scope: crate::security::WindowScope::default(),
         }
@@ -105,6 +111,25 @@ impl WindowConfig {
     /// Kept out of the taskbar (Windows, Linux).
     pub fn skip_taskbar(mut self, skip: bool) -> Self {
         self.skip_taskbar = skip;
+        self
+    }
+
+    /// See-through where the page draws nothing (RFC 0113): the backgrounds
+    /// of its `html` and `body` are taken away, and what's behind the window
+    /// shows. It takes clicks all over, see-through or not. Often with
+    /// `.decorations(false)`.
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
+    }
+
+    /// Open on this screen, at this place (RFC 0113).
+    ///
+    /// ```ignore
+    /// WindowConfig::new("audience").place(Placement::other().fill())
+    /// ```
+    pub fn place(mut self, placement: crate::screen::Placement) -> Self {
+        self.placement = Some(placement);
         self
     }
 
@@ -239,6 +264,13 @@ pub(crate) enum UserEvent {
     /// What the diagnostics say of the windows, the screens and the theme
     /// (RFC 0033).
     Seen(tokio::sync::oneshot::Sender<crate::diagnostics::Seen>),
+    /// The screens, and where a window is on them (RFC 0113): the one a page
+    /// asked from, else by label, else the focused / primary one.
+    Screens {
+        native: Option<NativeId>,
+        label: Option<String>,
+        reply: tokio::sync::oneshot::Sender<crate::screen::Screens>,
+    },
     /// Open the matrix's frames by the window labelled `source`, or close
     /// them if any is open (RFC 0034): answers whether they're open now.
     /// Debug builds only.
@@ -284,6 +316,8 @@ pub(crate) enum WindowAction {
     Center,
     SetTitle(String),
     SetSize(f64, f64),
+    /// Onto a screen, or elsewhere on this one (RFC 0113).
+    Place(crate::screen::Placement),
     /// The system's print dialog for the window's page (RFC 0062).
     Print,
     /// The window's page as a PDF, without a dialog (RFC 0062).
@@ -546,6 +580,51 @@ impl Windows {
             .await
             .map_err(|_| "no picture in five seconds".to_owned())?
             .map_err(|_| "no picture".to_owned())?
+    }
+
+    /// Move a window to a screen, or elsewhere on its own (RFC 0113). A
+    /// window in fullscreen stays where it is.
+    ///
+    /// ```ignore
+    /// windows.place(Some("audience"), Placement::other().fill());
+    /// ```
+    pub fn place(&self, label: Option<&str>, placement: crate::screen::Placement) -> bool {
+        self.command(label, WindowAction::Place(placement))
+    }
+
+    /// The screens there are, in the OS's order, with
+    /// [`current`](crate::screen::Screen::current) the one the window is on
+    /// (RFC 0113). Empty once the event loop has ended.
+    pub async fn screens(&self, label: Option<&str>) -> Vec<crate::screen::Screen> {
+        self.ask_screens(None, label).await.screens
+    }
+
+    /// Where a window is: its screen, and its place on it, for
+    /// [`place`](Self::place) to put it back at (RFC 0113). `None` when it's
+    /// on no screen, or gone.
+    pub async fn placement(&self, label: Option<&str>) -> Option<crate::screen::Placement> {
+        self.ask_screens(None, label).await.placement
+    }
+
+    pub(crate) async fn ask_screens(
+        &self,
+        native: Option<NativeId>,
+        label: Option<&str>,
+    ) -> crate::screen::Screens {
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let asked = UserEvent::Screens {
+            native,
+            label: label.map(str::to_owned),
+            reply,
+        };
+        if self.proxy.lock().send_event(asked).is_err() {
+            return Default::default();
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(2), answer)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
     }
 
     /// Resize a window's inner area (logical pixels).

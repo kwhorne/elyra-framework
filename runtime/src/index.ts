@@ -2032,7 +2032,7 @@ export function contextMenu(event: MouseEvent, items: MenuItem[]): void {
 
 // --- Window control + file drop (framework built-ins, always available) -----
 
-async function winCall(op: string, arg?: unknown): Promise<boolean> {
+async function winCall<T = boolean>(op: string, arg?: unknown): Promise<T> {
   const res = await ipcFetch(`${ORIGIN}/__window/${op}`, {
     method: "POST",
     headers: { "content-type": "application/msgpack" },
@@ -2041,7 +2041,7 @@ async function winCall(op: string, arg?: unknown): Promise<boolean> {
   if (res.headers.get("x-elyra-status") === "error" || !res.ok) {
     throw new Error(`elyra window "${op}" failed: ${await res.text()}`);
   }
-  return unpack(new Uint8Array(await res.arrayBuffer())) as boolean;
+  return unpack(new Uint8Array(await res.arrayBuffer())) as T;
 }
 
 /** Live window state, pushed on resize / move / focus, and show / hide. */
@@ -2054,6 +2054,42 @@ export interface WindowState {
   focused: boolean;
   /** Shown: a tray popover (RFC 0019) is hidden between clicks. */
   visible: boolean;
+}
+
+/** A screen, from {@link appWindow.screens}. Sizes are in CSS pixels. */
+export interface ScreenInfo {
+  /** What {@link Placement.screen} takes. */
+  id: string;
+  /** For a person to read: "Built-in Retina Display". */
+  name: string;
+  primary: boolean;
+  /** The one this window is on. */
+  current: boolean;
+  /** All of it, the menu bar and taskbar included. */
+  width: number;
+  height: number;
+  /** Physical pixels to a CSS pixel: 2 on a Retina screen. */
+  scale: number;
+}
+
+/** Where a window goes, for {@link appWindow.place}: centered, unless it says. */
+export interface Placement {
+  /**
+   * A {@link ScreenInfo.id}, or `"primary"`, `"other"` (than the one the
+   * window is on) or `"cursor"` (the one the pointer is on). Without it, the
+   * one the window is on. A screen that's gone is the primary one.
+   */
+  screen?: "primary" | "other" | "cursor" | (string & {}) | null;
+  /** Its top left corner, from the screen's. */
+  x?: number | null;
+  y?: number | null;
+  /** Over the whole screen. */
+  fill?: boolean;
+}
+
+interface Screens {
+  screens: ScreenInfo[];
+  placement: Placement | null;
 }
 
 /**
@@ -2072,6 +2108,12 @@ export const appWindow = {
   center: () => winCall("center"),
   setTitle: (title: string) => winCall("set_title", title),
   setSize: (width: number, height: number) => winCall("set_size", [width, height]),
+  /** The screens there are (RFC 0113). Ask again when it matters: one may be unplugged. */
+  screens: async (): Promise<ScreenInfo[]> => (await winCall<Screens>("screens")).screens,
+  /** Move this window to a screen, or elsewhere on its own. Not while it's in fullscreen. */
+  place: (placement: Placement) => winCall("place", placement),
+  /** Where this window is, to keep and give back to {@link place}. */
+  placement: async (): Promise<Placement | null> => (await winCall<Screens>("screens")).placement,
   /** Subscribe to live window state (resize / move / focus). Returns an unsubscribe fn. */
   onState(handler: (state: WindowState) => void): () => void {
     return channel<WindowState>("elyra:window").subscribe((s) => {
@@ -2422,6 +2464,29 @@ function onEvents<T>(name: string, run: (value: T | undefined) => void): () => v
 export function onFileDrop(handler: (files: ChosenFile[]) => void): () => void {
   return onEvents<ChosenFile[]>("elyra:file-drop", (files) => {
     if (files) handler(files);
+  });
+}
+
+/** Files held over the window, from {@link onFileDrag}. */
+export interface FileDrag {
+  /** Where the pointer is in the page, as `clientX` and `clientY` are. */
+  x: number;
+  y: number;
+  /** What they are, not which: names and paths come with the drop. */
+  files: { kind: "open" | "folder"; extension: string | null }[];
+}
+
+/**
+ * Follow files dragged over the window (RFC 0113), to show where they can be
+ * let go. The handler gets the drag as it comes in and moves, and `null` when
+ * it's over: dropped (then {@link onFileDrop} has the files) or gone. Only
+ * the window it's over hears of it. Returns an unsubscribe function.
+ */
+export function onFileDrag(handler: (drag: FileDrag | null) => void): () => void {
+  return onEvents<(FileDrag & { device_pixels: boolean }) | null>("elyra:file-drag", (drag) => {
+    if (!drag) return handler(null);
+    const scale = drag.device_pixels ? globalThis.devicePixelRatio || 1 : 1;
+    handler({ x: drag.x / scale, y: drag.y / scale, files: drag.files });
   });
 }
 

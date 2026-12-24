@@ -22,7 +22,9 @@ pub(super) fn take(window: &Window, webview: &WebView, max_width: f64, reply: Re
         return;
     }
     let scale = window.scale_factor();
-    let css_width = window.inner_size().to_logical::<f64>(scale).width;
+    let css_width = super::webview::inner_size(window)
+        .to_logical::<f64>(scale)
+        .width;
     let width = css_width.min(max_width).max(1.0);
     native(webview, width, scale, reply);
 }

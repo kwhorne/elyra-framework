@@ -818,6 +818,21 @@ impl App {
         self
     }
 
+    /// Make the primary window see-through where the page draws nothing
+    /// (default: false); see [`WindowConfig::transparent`].
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.windows[0].transparent = transparent;
+        self
+    }
+
+    /// Open the primary window on this screen, at this place
+    /// ([`WindowConfig::place`]). A place kept by
+    /// [`persist_window_state`](Self::persist_window_state) goes first.
+    pub fn place(mut self, placement: crate::screen::Placement) -> Self {
+        self.windows[0].placement = Some(placement);
+        self
+    }
+
     /// Add an additional window to open at startup.
     pub fn window(mut self, config: WindowConfig) -> Self {
         self.windows.push(config);

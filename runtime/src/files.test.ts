@@ -14,8 +14,9 @@ import {
 
 (globalThis as Record<string, unknown>).__ELYRA__ = { token: "test-token" };
 
-const { onFileDrop, transfers } = await import("./index.js");
+const { onFileDrag, onFileDrop, transfers } = await import("./index.js");
 type ChosenFile = import("./index.js").ChosenFile;
+type FileDrag = import("./index.js").FileDrag;
 type Transfer = import("./index.js").Transfer;
 
 let pending: PendingCall[] = [];
@@ -57,6 +58,29 @@ describe("onFileDrop", () => {
 
     expect(dropped).toEqual([[file]]);
     expect(dropped[0]![0]!.id).toBe("g1");
+  });
+});
+
+describe("onFileDrag", () => {
+  const files = [{ kind: "open", extension: "pdf" }];
+  const told = async (...events: unknown[]) => {
+    pending = stubPendingFetch();
+    const seen: (FileDrag | null)[] = [];
+    unsubscribes.push(onFileDrag((drag) => seen.push(drag)));
+    const batch = events.map((e) => ["elyra:file-drag", e]);
+    (await nextPoll()).resolve(new Response(encode(batch), { status: 200 }));
+    for (let i = 0; i < 20 && seen.length < events.length; i++) await tick();
+    return seen;
+  };
+
+  it("follows the drag, and says when it's over", async () => {
+    const seen = await told({ x: 40, y: 20, device_pixels: false, files }, null);
+    expect(seen).toEqual([{ x: 40, y: 20, files }, null]);
+  });
+
+  it("gives the page's pixels where the shell has the screen's", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    expect(await told({ x: 40, y: 20, device_pixels: true, files })).toEqual([{ x: 20, y: 10, files }]);
   });
 });
 
