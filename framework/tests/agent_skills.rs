@@ -16,8 +16,8 @@ use elyra::queue::{Queue, QueueProvider};
 use elyra::scheduler::SchedulerProvider;
 use elyra::testing::TestApp;
 use elyra::{
-    command, commands, App, Backend, Ctx, EventBus, Menu, Submenu, SystemItem, TrayConfig,
-    WindowConfig,
+    command, commands, App, Backend, Ctx, EventBus, Menu, Placement, Submenu, SystemItem,
+    TrayConfig, WindowConfig, Windows,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -178,8 +178,12 @@ fn desktop_snippets() {
         .title("x")
         .size(900.0, 640.0)
         .min_size(1.0, 1.0)
+        .transparent(true)
+        .place(Placement::primary())
         .window(
             WindowConfig::new("label")
+                .transparent(true)
+                .place(Placement::other().fill())
                 .only_abilities(["a.*"])
                 .deny(elyra::security::Capability::Assistant),
         )
@@ -196,4 +200,9 @@ fn desktop_snippets() {
         .provider(QueueProvider::with_workers(1))
         .provider(SchedulerProvider);
     assert_eq!(app.problems(), vec![]);
+    // Named by the skill; there's no window here to ask.
+    async fn _moves(windows: &Windows) {
+        let screens = windows.screens(None).await;
+        windows.place(Some("label"), Placement::on(&screens[0].id));
+    }
 }

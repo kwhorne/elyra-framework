@@ -84,7 +84,8 @@ pub(super) fn answer(ask: Ask, open: Open<'_>, runner: &Runner) {
                 .windows
                 .iter()
                 .map(|(id, (window, _))| {
-                    let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+                    let size =
+                        super::webview::inner_size(window).to_logical::<f64>(window.scale_factor());
                     let label = open.labels.get(id).cloned().unwrap_or_default();
                     WindowInfo {
                         frame: frames.as_ref().and_then(|f| f.get(&label)),

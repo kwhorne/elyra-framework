@@ -259,6 +259,11 @@ async fn route_inner(
         );
     }
 
+    // The screens, and where the window is (RFC 0113): the event loop knows.
+    if path == "/__window/screens" {
+        return with_cors(&runner.policy, facades::serve_screens(runner, window).await);
+    }
+
     if let Some(op) = path.strip_prefix("/__window/") {
         let op = op.to_owned();
         return with_cors(

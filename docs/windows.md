@@ -34,7 +34,8 @@ App::new()
 
 `WindowConfig` builder: `new(label)`, `title`, `size`, `min_size`, `resizable`,
 `decorations`, `always_on_top`, `visible` (`false` makes it hidden, for
-`Windows::show`), `skip_taskbar` (Windows, Linux), `path`, and the limits below
+`Windows::show`), `skip_taskbar` (Windows, Linux), [`transparent`](#see-through),
+[`place`](#on-which-screen), `path`, and the limits below
 (`deny`, `only_capabilities`, `only_abilities`, `deny_abilities`).
 
 `path` is appended to the app origin so a window can open a specific route of
@@ -42,6 +43,84 @@ your frontend. A path without a file extension (`settings`, `quick`) is
 answered with the app's page, as Vite does in `rata dev`, and the page reads
 `location.pathname`; with the runtime's [router](frontend-runtime.md#routing), open a
 route with `path("#/invoices/42")`.
+
+## See-through
+
+What's behind the window shows where the page paints nothing
+([RFC 0113](proposals/0113-see-through-placed-dragged.md)):
+
+```rust
+WindowConfig::new("timer")
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+```
+
+`App::transparent(true)` does it for the primary window.
+
+- **`html` and `body` have no background in it**, whatever the app's
+  stylesheet gives them: that's for the other windows, which share it. Paint
+  on an element inside.
+- **It takes clicks all over**, see-through or not. Make it no bigger than
+  what it shows.
+- **Without a title bar the user can't move it.** Place it yourself (below).
+- On Linux under X11 it takes a compositor, else the see-through parts are
+  black. On macOS it uses a WebKit setting Apple doesn't document, which
+  matters for an app bound for the App Store.
+
+## On which screen
+
+A window opens on a screen, at a place on it:
+
+```rust
+use elyra::{Placement, WindowConfig};
+
+WindowConfig::new("audience").place(Placement::other().fill())
+WindowConfig::new("timer").place(Placement::primary().at(40.0, 60.0))
+```
+
+| Which screen | |
+| --- | --- |
+| `Placement::here()` | the one the window is on; for a new one, that of the window with the focus |
+| `Placement::primary()` | the main one |
+| `Placement::other()` | another than `here`: the projector |
+| `Placement::under_cursor()` | the one the pointer is on |
+| `Placement::on(id)` | the one with this id, from `screens` |
+
+It's centered there, or at `.at(x, y)` from the screen's top left corner in
+logical pixels, or over all of it with `.fill()`. `App::place` does the same
+for the primary window, the first time: with
+[`persist_window_state`](#remembering-size--position), where the user left it
+goes first.
+
+A window can be moved later, from the page or from Rust:
+
+```ts
+const screens = await appWindow.screens(); // { id, name, primary, current, width, height, scale }[]
+
+await appWindow.place({ screen: "other" });                    // centered on the other one
+await appWindow.place({ screen: screens[1].id, fill: true });
+await appWindow.place({ x: 40, y: 60 });                       // on the one it's on
+
+const place = await appWindow.placement();                     // to keep…
+await appWindow.place(place);                                  // …and put it back
+```
+
+```rust
+let windows = ctx.get::<Windows>();
+let screens = windows.screens(None).await;
+windows.place(Some("audience"), Placement::on(&screens[1].id).fill());
+let place = windows.placement(Some("audience")).await;         // Serialize, for the store
+```
+
+- **It can't end up out of sight.** A place is kept inside the screen when
+  the window fits, and a screen that has been unplugged is the primary one.
+- **`fill` is an ordinary window**, the size of the screen. On macOS one with
+  a title bar stays below the menu bar. For fullscreen, `place` it on the
+  screen, then `toggleFullscreen()`.
+- **A window in fullscreen isn't moved.**
+- **Wayland places windows itself**, and doesn't let an app: there it opens
+  where the compositor puts it.
 
 ## Giving a window less
 
@@ -204,6 +283,25 @@ const off = onFileDrop((files) => {
   commands.importNotes({ files }); // `files: Vec<ChosenFile>` in Rust
 });
 ```
+
+`onFileDrag` says when files are held over the window, to show where they can
+be let go:
+
+```ts
+import { onFileDrag } from "@elyra/runtime";
+
+const off = onFileDrag((drag) => {
+  over = drag !== null;                                     // null: dropped, or gone
+  takes = drag?.files.every((f) => f.extension === "pdf");  // { kind, extension }[]
+  zone = drag && document.elementFromPoint(drag.x, drag.y); // where the pointer is
+});
+```
+
+- **It says what they are, not which**: `kind` (`open` or `folder`) and
+  `extension`. Names, paths and the files themselves come with the drop: the
+  user may only be passing over the window.
+- **Only the window under the pointer hears of it.** The drop goes to every
+  window that listens.
 
 ## The app's icon
 

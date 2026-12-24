@@ -20,7 +20,7 @@ runtime overhead. The CLI is **Ratatosk** (`rata`).
 - [Container & providers](container-and-providers.md) — DI + wiring.
 - [Middleware](middleware.md) — the dispatch pipeline.
 - [Events](events.md) — `EventBus`, batched Rust→frontend push.
-- [Windows](windows.md) — window config, multi-window, control, persistence, file drop.
+- [Windows](windows.md) — window config, multi-window, control, see-through windows, a place per screen, persistence, file drop.
 - [Opening documents](documents.md) — the app's file types, opened from Finder, Explorer or the command line.
 - [Application menu](menu.md) — native app menu from `App::menu` (macOS).
 - [About dialog](about.md) — built-in About window from `App::about`.

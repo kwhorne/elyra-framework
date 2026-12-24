@@ -34,6 +34,120 @@ use serde::{Deserialize, Deserializer, Serialize};
 /// The most grants kept; the oldest go first.
 const MAX_GRANTS: usize = 4096;
 
+/// Files held over a window, not dropped on it yet (RFC 0113), as
+/// `onFileDrag` hands them to the page. It says what they are and never
+/// which: the user hasn't chosen the app until they let go, and may only be
+/// passing over it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct FileDrag {
+    pub x: i32,
+    pub y: i32,
+    /// `x` and `y` are in the screen's pixels, not the page's (Windows).
+    pub device_pixels: bool,
+    pub files: Vec<DraggedFile>,
+}
+
+/// One of them: a file or a folder, and its extension in lower case.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct DraggedFile {
+    pub kind: FileChoice,
+    pub extension: Option<String>,
+}
+
+/// What a window's page has been told of the drag over it.
+#[derive(Default)]
+pub(crate) struct Dragging(Option<FileDrag>);
+
+impl Dragging {
+    /// `paths` came over the window at `at`. Text or a link brings none, and
+    /// isn't told of.
+    pub(crate) fn enter(&mut self, paths: &[PathBuf], at: (i32, i32)) -> Option<&FileDrag> {
+        self.0 = (!paths.is_empty()).then(|| FileDrag {
+            x: at.0,
+            y: at.1,
+            device_pixels: cfg!(target_os = "windows"),
+            files: paths
+                .iter()
+                .map(|path| {
+                    let folder = path.is_dir();
+                    DraggedFile {
+                        kind: if folder {
+                            FileChoice::Folder
+                        } else {
+                            FileChoice::Open
+                        },
+                        extension: path
+                            .extension()
+                            .filter(|_| !folder)
+                            .map(|e| e.to_string_lossy().to_lowercase()),
+                    }
+                })
+                .collect(),
+        });
+        self.0.as_ref()
+    }
+
+    /// The pointer is at `at` now: `None` when it hasn't moved (macOS says
+    /// so many times a second), or nothing is told of.
+    pub(crate) fn over(&mut self, at: (i32, i32)) -> Option<&FileDrag> {
+        let drag = self.0.as_mut().filter(|d| (d.x, d.y) != at)?;
+        (drag.x, drag.y) = at;
+        Some(drag)
+    }
+
+    /// Let go, or gone: whether the page was told of it, and is to hear.
+    pub(crate) fn end(&mut self) -> bool {
+        self.0.take().is_some()
+    }
+}
+
+#[cfg(test)]
+mod dragging_tests {
+    use super::*;
+
+    #[test]
+    fn says_what_they_are_and_not_which() {
+        let mut dragging = Dragging::default();
+        let folder = std::env::temp_dir();
+        let paths = [PathBuf::from("/Users/ada/Salary 2026.PDF"), folder];
+        let drag = dragging.enter(&paths, (10, 20)).unwrap();
+        assert_eq!(
+            drag.files,
+            [
+                DraggedFile {
+                    kind: FileChoice::Open,
+                    extension: Some("pdf".into())
+                },
+                DraggedFile {
+                    kind: FileChoice::Folder,
+                    extension: None
+                },
+            ]
+        );
+        let sent = serde_json::to_string(drag).unwrap();
+        assert!(!sent.contains("Salary") && !sent.contains("ada"), "{sent}");
+    }
+
+    #[test]
+    fn is_told_when_it_moves_and_once_when_it_ends() {
+        let mut dragging = Dragging::default();
+        dragging.enter(&[PathBuf::from("a.csv")], (1, 1));
+        assert_eq!(dragging.over((1, 1)), None);
+        assert_eq!(dragging.over((2, 1)).map(|d| (d.x, d.y)), Some((2, 1)));
+        assert!(dragging.end());
+        assert!(!dragging.end());
+        assert_eq!(dragging.over((3, 3)), None);
+    }
+
+    #[test]
+    fn a_drag_of_no_files_isnt_told_of() {
+        let mut dragging = Dragging::default();
+        assert_eq!(dragging.enter(&[], (1, 1)), None);
+        assert_eq!(dragging.over((2, 2)), None);
+        assert!(!dragging.end());
+    }
+}
+
 /// How the user chose it, which is what it may be used for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]

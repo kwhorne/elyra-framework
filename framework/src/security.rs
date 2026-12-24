@@ -1493,6 +1493,7 @@ mod tests {
             // A Quick Look may be printed, and made a PDF of (RFC 0062).
             "/__window/print",
             "/__window/pdf",
+            "/__window/screens",
         ] {
             assert!(read_only_allows(path), "{path}");
         }

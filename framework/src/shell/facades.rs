@@ -231,6 +231,11 @@ pub(super) fn serve_window(
             let (w, h) = rmp_serde::from_slice::<(f64, f64)>(&body).unwrap_or((800.0, 600.0));
             WindowAction::SetSize(w, h)
         }
+        // Onto a screen, or elsewhere on this one (RFC 0113).
+        "place" => match rmp_serde::from_slice(&body) {
+            Ok(placement) => WindowAction::Place(placement),
+            Err(e) => return msgpack_err(format!("not a place: {e}")),
+        },
         // The app, not a window: as the tray's Quit item (RFC 0020).
         "quit" => return msgpack_ok(&windows.quit()),
         // Quick Look (RFC 0041): one of the app's own routes, beside the
@@ -250,6 +255,19 @@ pub(super) fn serve_window(
         None => windows.command_for(None, action),
     };
     msgpack_ok(&ok)
+}
+
+/// `POST /__window/screens` — the screens there are, and where the window
+/// that asked is on them (RFC 0113).
+pub(super) async fn serve_screens(runner: &Runner, window: Option<&super::WindowRef>) -> Body {
+    let Some(windows) = runner.ctx.try_get::<Windows>() else {
+        return msgpack_err("window control unavailable".into());
+    };
+    msgpack_ok(
+        &windows
+            .ask_screens(window.and_then(|w| w.native), None)
+            .await,
+    )
 }
 
 /// `POST /__window/pdf` — the window's page as a PDF (RFC 0062), on the

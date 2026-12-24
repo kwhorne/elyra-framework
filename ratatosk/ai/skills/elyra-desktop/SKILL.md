@@ -13,6 +13,9 @@ Tauri's or Electron's.
 | --- | --- | --- | --- |
 | The main window | `App::title`, `size`, `min_size` | `appWindow` | |
 | More windows | `App::window(WindowConfig::new("label")..)`, `ctx.get::<Windows>().open(..)` | `appWindow` | |
+| Which screen, and where | `App::place`, `WindowConfig::place(Placement::other().fill())`, `Windows::place`, `Windows::screens(..).await` | `appWindow.place`, `appWindow.screens` | |
+| A see-through window | `App::transparent(true)`, `WindowConfig::transparent(true)` | | |
+| Files from outside | | `onFileDrop`, `onFileDrag` | |
 | App menu | `App::menu(Menu::new().submenu(..))` | `onMenu`, `menu.set` | |
 | Tray, popover | `App::tray(TrayConfig::new()..)`, `App::stay_in_tray()` | `channel("tray")` | `tray` |
 | Global shortcuts | `App::global_shortcut("CmdOrCtrl+Shift+P")` | `onShortcut` | `shortcuts` |
@@ -32,6 +35,10 @@ Tauri's or Electron's.
 
 - **A file from the page is a `ChosenFile`, never a path string.** Dialogs
   and drops return one, and a command takes it as `elyra::files::ChosenFile`.
+- **While a file is dragged, the page isn't told its name.** `onFileDrag`
+  gives its kind and extension, then `null` when it's dropped or gone; the
+  files come from `onFileDrop`.
+- **Wayland doesn't let an app place its windows.**
 - **Cut, Copy and Paste in a menu of your own are `SystemItem`s.** A menu
   click isn't a user gesture, so the page can't do it for them.
 - **A check item doesn't flip by itself**: set it from the app's state.

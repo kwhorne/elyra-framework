@@ -9,6 +9,30 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **See-through windows** ([RFC 0113](docs/proposals/0113-see-through-placed-dragged.md)):
+  `WindowConfig::transparent(true)` and `App::transparent(true)`. What's
+  behind the window shows where the page paints nothing.
+- **A place per screen**: `WindowConfig::place(Placement::other().fill())`
+  opens a window on the projector, and `Windows::place` or
+  `appWindow.place({ screen, x, y, fill })` moves one there later.
+  `screens()` lists the screens, and `placement()` says where a window is, to
+  keep and give back. A place is never out of sight, though the screen is
+  gone. Not under Wayland, where an app can't place its windows.
+- **`onFileDrag`**: files held over the window, before they're dropped, to
+  light up where they can be let go. It gives where the pointer is and each
+  file's kind and extension. Names and paths come with the drop.
+
+### Fixed
+
+- On macOS, `appWindow.onState` gave the size the window opened with,
+  however it had been sized since, and `persist_window_state` kept that one
+  too. Both follow the window now.
+- On macOS with screens of different scale, `persist_window_state` could put
+  the window back at the wrong place: at (1400, 600) when it was left at
+  (700, 300) on a Retina screen.
+
 ## [0.75.0] — 2026-12-24
 
 **An assistant that costs less.** The app's assistant has Claude keep the

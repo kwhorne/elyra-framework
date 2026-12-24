@@ -102,6 +102,7 @@ pub mod ratelimit;
 #[cfg(feature = "database")]
 pub mod reminders;
 pub mod scheduler;
+pub mod screen;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 pub mod security;
@@ -158,6 +159,7 @@ pub use provider::Provider;
 pub use queue::{Queue, QueueProvider};
 pub use ratelimit::RateLimiter;
 pub use scheduler::{Scheduler, SchedulerProvider};
+pub use screen::{Placement, Screen};
 pub use security::Policy;
 pub use storage::{Storage, StorageProvider};
 pub use store::Store;
