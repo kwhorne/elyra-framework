@@ -46,6 +46,9 @@ Tauri's or Electron's.
   Cut, Copy, Paste and SelectAll as `SystemItem`s. Without
   `replaces_edit()` macOS shows two Edit menus.
 - **A check item doesn't flip by itself**: set it from the app's state.
+- **A menu's title changes only if the submenu has an id**:
+  `Submenu::new("File").id("file")`, then `menu.set("file", { label })`. The
+  app's own menus don't follow the language by themselves.
 - **A window with content the app didn't write** gets less:
   `.only_abilities([..])`, `.deny(Capability::..)`.
 - **A shortcut can be taken** by another app: it's logged and skipped. Give

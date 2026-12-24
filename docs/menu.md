@@ -79,6 +79,8 @@ await menu.state("doc.track"); // { enabled, checked, label }
   (`menu.set`) or from Rust (`ctx.get::<AppMenu>().set(id, MenuState { .. })`),
   on every window's menu bar at once. A window opened later starts with
   the state as it is.
+- **A submenu's title** changes the same way once the submenu
+  [has an id](#titles-that-change).
 - **The platform's own items** (`SystemItem`): `Undo`, `Redo`, `Cut`,
   `Copy`, `Paste`, `SelectAll`, `Minimize`, `Fullscreen`, `CloseWindow`,
   and on macOS `Hide`, `HideOthers`, `ShowAll`, `Services`. Cut, Copy and
@@ -95,12 +97,48 @@ await menu.state("doc.track"); // { enabled, checked, label }
   wants it. It has no accelerator: the page's ⌘/ opens the sheet.
 - **Submenus nest**, and an item or a submenu can be for some platforms
   alone (`.only(Platform::MAC_OS)`).
-- **An id used twice**, or an item or submenu with no label, stops the app
+- **An id used twice**, by items or submenus, or an item or submenu with no label, stops the app
   at start with the other [configuration problems](configuration.md#the-apps-configuration-checked-at-start).
 - **`Capability::Menu`** covers `/__menu/*`, granted by default: it changes
   how the app's own menu looks, and a click still only says an id. A
   [read-only window](windows.md#only-reading) can read the state, not
   change it.
+
+## Titles that change
+
+Give a submenu an id, and its title changes while the app runs, as an
+item's label does:
+
+```rust
+Submenu::new("File").id("file").item("file.new", "New")
+```
+
+```ts
+menu.set("file", { label: "Fil" });
+menu.set("file.new", { label: "Ny" });
+```
+
+That's what an app that changes language without a restart needs. The
+framework's own menus and `SystemItem`s
+[follow the language by themselves](i18n.md); the app's are the app's to
+translate, so set them when the locale changes:
+
+```svelte
+<script>
+  import { menu, t } from "@elyra/runtime";
+
+  // Every id in App::menu, and its key in the catalog.
+  const labels = { file: "menu.file", "file.new": "menu.new" };
+  $effect(() => {
+    for (const [id, key] of Object.entries(labels)) menu.set(id, { label: $t(key) });
+  });
+</script>
+```
+
+- **`enabled: false`** greys out the whole submenu. `checked` is ignored.
+- **A submenu without an id** keeps the title it was built with.
+- **Clicking a title says nothing**: `onMenu` hears of items alone.
+- Ids are shared with the items, so each needs its own.
 
 ## An Edit menu of your own
 
