@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use elyra::ai::{Ai, Error as AiError, Provider, WebFetch, WebSearch};
+use elyra::ai::{Ai, Attachment, Error as AiError, PromptCache, Provider, WebFetch, WebSearch};
 use elyra::assistant::Assistant;
 use elyra::auth::{Auth, MemoryTokens};
 use elyra::backend::Backend;
@@ -234,11 +234,17 @@ async fn the_assistant_reaches_claude_through_laravel() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+    // What a thinking model answers with a tool that takes no arguments: an
+    // empty string and an empty object, to be sent back as they are.
+    let thought = json!([
+        { "type": "thinking", "thinking": "", "signature": "c2ln" },
+        { "type": "tool_use", "id": "t1", "name": "customers_count", "input": {} },
+    ]);
     answers.lock().extend([
         json!({
             "type": "message",
             "role": "assistant",
-            "content": [{ "type": "tool_use", "id": "t1", "name": "customers_count", "input": {} }],
+            "content": thought.clone(),
             "stop_reason": "tool_use",
             "usage": { "input_tokens": 10, "output_tokens": 5 },
         }),
@@ -262,6 +268,7 @@ async fn the_assistant_reaches_claude_through_laravel() {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(tools, ["customers_count"]);
+        assert_eq!(seen[1].body["messages"][1]["content"], thought);
         let result = &seen[1].body["messages"][2]["content"][0];
         assert_eq!(result["type"], "tool_result");
         assert!(result["content"].as_str().unwrap().parse::<i64>().is_ok());
@@ -316,6 +323,50 @@ async fn the_assistant_reaches_claude_through_laravel() {
         last - first >= std::time::Duration::from_millis(400),
         "the first words came {first:?}, the last {last:?}: held back"
     );
+
+    // A file and the marks for Claude's prompt cache pass through, and
+    // AssistantUsed counts the whole prompt: streamed and whole alike.
+    let usage = json!({
+        "input_tokens": 9, "output_tokens": 7,
+        "cache_read_input_tokens": 600, "cache_creation_input_tokens": 30,
+    });
+    let mut whole = text("Three months.");
+    whole["usage"] = usage.clone();
+    let mut stream = streamed("Three months.", None);
+    stream["sse"][0]["message"]["usage"] = usage;
+    let cy = token(&url, "cy@example.com").await;
+    let ai = through_laravel(&url, cy.clone());
+    for (answer, streams) in [(whole, false), (stream, true)] {
+        answers.lock().push_back(answer);
+        let mut chat = ai
+            .chat()
+            .instructions("Read contracts.")
+            .attach(Attachment::from_bytes("Three months' notice.\n", "text/plain").name("a.txt"))
+            .cache_prompt(PromptCache::FiveMinutes);
+        if streams {
+            chat = chat.on_text(|_, _| {});
+        }
+        let reply = chat.prompt("Notice?").await.unwrap();
+        assert_eq!(reply.usage().input_tokens, 639);
+        let body = seen.lock().last().unwrap().body.clone();
+        let mark = json!({ "type": "ephemeral" });
+        assert_eq!(body["system"][0]["cache_control"], mark);
+        assert_eq!(body["messages"][0]["content"][0]["title"], "a.txt");
+        assert_eq!(
+            body["messages"][0]["content"][0]["source"]["data"],
+            "Three months' notice.\n"
+        );
+        assert_eq!(body["messages"][0]["content"][0]["cache_control"], mark);
+        let used: Value = Http::new()
+            .get(format!("{url}/api/assistant-used"))
+            .header("Authorization", format!("Bearer {cy}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .unwrap();
+        assert_eq!(used, json!([639, 7, 600, 30]), "streamed: {streams}");
+    }
 
     // What may be asked is the server's to say.
     let ai = through_laravel(&url, token(&url, "bob@example.com").await);

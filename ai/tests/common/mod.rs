@@ -1,6 +1,9 @@
 //! A local server standing in for a provider's HTTP API, shared by the
 //! driver tests.
 
+// Each test file is a crate of its own, and uses its part of this.
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use parking_lot::Mutex;

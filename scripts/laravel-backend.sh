@@ -89,7 +89,10 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NoteController;
 use App\Http\Middleware\Idempotent;
 use App\Models\User;
+use Elyra\Backend\Events\AssistantUsed;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -147,6 +150,11 @@ Route::middleware(['auth:sanctum', Idempotent::class])->group(function () {
     Route::elyraViews();
     // RFC 0011: the desktop's assistant reaches Claude through here.
     Route::elyraAssistant();
+    // What AssistantUsed told last, for the test to read back.
+    Event::listen(fn (AssistantUsed $e) => Cache::put('assistant-used', [
+        $e->inputTokens, $e->outputTokens, $e->cacheReadTokens, $e->cacheWriteTokens,
+    ]));
+    Route::get('/assistant-used', fn () => Cache::get('assistant-used'));
     // RFC 0032: the desktop's recordings become text through here.
     Route::elyraTranscription();
     // RFC 0021: the Reverb settings the desktop connects with.

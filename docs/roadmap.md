@@ -615,7 +615,11 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0046](proposals/0046-pivot-columns.md) and
   [RFC 0047](proposals/0047-relations-on-any-key.md); composite keys in
   v0.51.0, [RFC 0044](proposals/0044-composite-keys.md).)
-- **AI SDK** — the providers' keys as repository secrets, so the Live AI
+- **AI SDK** — attachments and prompt caching
+  ([RFC 0112](proposals/0112-attachments-and-prompt-caching.md), done, in
+  the next release). Next: conversations kept in the app's database, effort,
+  and approval of a tool's call in the SDK itself. The providers' keys as
+  repository secrets, so the Live AI
   workflow tests something, and the first live run confirms how OpenAI
   counts citation positions. Citations from web fetch; a native Gemini
   driver, if apps ask for what only it has. (More providers and web search

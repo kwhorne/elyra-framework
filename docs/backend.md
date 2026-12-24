@@ -2334,7 +2334,13 @@ ELYRA_ASSISTANT_WEB_SEARCH=false
   until it passes streams on.
 - Each answered request dispatches `Elyra\Backend\Events\AssistantUsed`
   (the user, the model and the tokens, never the prompt), to keep a record
-  of who used how much.
+  of who used how much. `$inputTokens` is the whole prompt;
+  `$cacheReadTokens` and `$cacheWriteTokens` are the parts of it that
+  [prompt caching](ai.md#prompt-caching) read back and kept, which are
+  priced apart.
+- [Attachments](ai.md#attachments) go through here in the request's body,
+  a third larger than the file. PHP's `post_max_size` (8 MB by default) and
+  the web server's own limit decide how large.
 - `.assistant_route(..)` moves the route.
 
 Without `.assistant()`, the assistant uses the user's own key from the

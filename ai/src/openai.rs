@@ -3,8 +3,10 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
+    attachment::{Content, Data},
     client::Ai,
     error::{Error, Result},
+    message::Message,
     provider::Provider,
     request::TextRequest,
     response::{Response, Usage},
@@ -39,7 +41,7 @@ pub(crate) fn error_message(body: &str) -> String {
 }
 
 /// Build the OpenAI message list (system + user/assistant).
-fn initial_messages(req: &TextRequest) -> Vec<Value> {
+fn initial_messages(req: &TextRequest) -> Result<Vec<Value>> {
     let mut messages: Vec<Value> = Vec::new();
     if let Some(s) = &req.system {
         if !s.is_empty() {
@@ -47,9 +49,78 @@ fn initial_messages(req: &TextRequest) -> Vec<Value> {
         }
     }
     for m in &req.messages {
-        messages.push(json!({"role": m.role.as_str(), "content": m.content}));
+        messages.push(json!({"role": m.role.as_str(), "content": content_of(m, req.provider)?}));
     }
-    messages
+    Ok(messages)
+}
+
+/// A message's content: its text, or with attachments a part for each and
+/// then the text.
+fn content_of(m: &Message, provider: Provider) -> Result<Value> {
+    if m.attachments.is_empty() {
+        return Ok(json!(m.content));
+    }
+    let mut parts = Vec::new();
+    for a in &m.attachments {
+        match a.content()? {
+            Content::Image(data) => {
+                if let Some(name) = a.label().filter(|_| m.attachments.len() > 1) {
+                    parts.push(json!({"type": "text", "text": format!("{name}:")}));
+                }
+                parts.push(json!({"type": "image_url", "image_url": {"url": data.url()}}));
+            }
+            Content::Pdf(_) if !takes_files(provider) => {
+                return Err(Error::Unsupported(format!(
+                    "a PDF on {}: attach its text, or its pages as images",
+                    provider.as_str()
+                )))
+            }
+            Content::Pdf(Data::Url(_)) => {
+                return Err(Error::Unsupported(format!(
+                    "a PDF by URL on {}: fetch it, and attach its bytes",
+                    provider.as_str()
+                )))
+            }
+            Content::Pdf(data) => parts.push(json!({"type": "file", "file": {
+                "filename": a.label().unwrap_or("document.pdf"),
+                "file_data": data.url(),
+            }})),
+            Content::Text(text) => {
+                parts.push(json!({"type": "text", "text": document(a.label(), text)}));
+            }
+        }
+    }
+    if !m.content.is_empty() {
+        parts.push(json!({"type": "text", "text": m.content}));
+    }
+    Ok(Value::Array(parts))
+}
+
+/// Whether a chat takes a PDF as a `file` part: OpenAI's shape, which
+/// OpenRouter takes too; a compatible endpoint answers for itself.
+fn takes_files(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::OpenAI | Provider::OpenRouter | Provider::Compatible
+    )
+}
+
+/// A text file in the prompt, told apart from what the user says.
+pub(crate) fn document(name: Option<&str>, text: &str) -> String {
+    let name = name.unwrap_or("document");
+    format!("<document name={name:?}>\n{text}\n</document>")
+}
+
+/// `usage` as Chat Completions reports it. OpenAI keeps prompts by itself,
+/// and counts what it read back in `prompt_tokens`.
+fn usage_of(usage: &Value) -> Usage {
+    let count = |n: &Value| n.as_u64().unwrap_or(0) as u32;
+    Usage {
+        input_tokens: count(&usage["prompt_tokens"]),
+        output_tokens: count(&usage["completion_tokens"]),
+        cache_read_tokens: count(&usage["prompt_tokens_details"]["cached_tokens"]),
+        cache_write_tokens: 0,
+    }
 }
 
 /// What the token limit is called. OpenAI's newer models (the o-series,
@@ -73,7 +144,7 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
     }
     let url = ai.chat_url(req.provider)?;
 
-    let mut messages = initial_messages(&req);
+    let mut messages = initial_messages(&req)?;
 
     let mut tool_specs: Vec<Value> = tools
         .iter()
@@ -116,8 +187,7 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
         }
         let val: Value = serde_json::from_str(&body).map_err(|e| Error::Decode(e.to_string()))?;
         if let Some(u) = val.get("usage") {
-            usage.input_tokens += u["prompt_tokens"].as_u64().unwrap_or(0) as u32;
-            usage.output_tokens += u["completion_tokens"].as_u64().unwrap_or(0) as u32;
+            usage.add(usage_of(u));
         }
 
         let msg = val["choices"][0]["message"].clone();
@@ -180,7 +250,7 @@ pub(crate) async fn stream(
 
     let mut body = json!({
         "model": req.model,
-        "messages": initial_messages(&req),
+        "messages": initial_messages(&req)?,
         "stream": true,
         "stream_options": { "include_usage": true },
     });
@@ -241,8 +311,7 @@ pub(crate) async fn stream(
             if let Some(u) = val.get("usage").filter(|u| !u.is_null()) {
                 // The request's total; an endpoint that sends it with every
                 // chunk sends a running one.
-                usage.input_tokens = u["prompt_tokens"].as_u64().unwrap_or(0) as u32;
-                usage.output_tokens = u["completion_tokens"].as_u64().unwrap_or(0) as u32;
+                usage = usage_of(u);
             }
         }
     }

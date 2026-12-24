@@ -24,6 +24,7 @@
 
 mod agent;
 mod anthropic;
+mod attachment;
 mod audio;
 mod chat;
 mod client;
@@ -34,6 +35,7 @@ mod image;
 mod message;
 mod openai;
 mod openai_responses;
+mod prompt_cache;
 mod provider;
 mod provider_tool;
 mod request;
@@ -45,6 +47,7 @@ mod tool;
 mod vector;
 
 pub use agent::Agent;
+pub use attachment::Attachment;
 pub use audio::{GeneratedAudio, SpeechRequest, TranscriptionRequest};
 pub use chat::Chat;
 pub use client::{Ai, AiBuilder};
@@ -53,6 +56,7 @@ pub use error::{Error, Result};
 pub use fake::{AiFake, FakeCall, FakeRequest, FakeTranscription};
 pub use image::{GeneratedImage, ImageRequest};
 pub use message::{Message, Role};
+pub use prompt_cache::PromptCache;
 pub use provider::Provider;
 pub use provider_tool::{UserLocation, WebFetch, WebSearch};
 pub use response::{Citation, Response, Usage};

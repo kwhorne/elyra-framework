@@ -1,4 +1,4 @@
-use crate::{message::Message, provider::Provider, tool::Tool};
+use crate::{message::Message, prompt_cache::PromptCache, provider::Provider, tool::Tool};
 
 /// A named, reusable agent — the Rust analogue of a Laravel agent class.
 ///
@@ -36,6 +36,13 @@ pub trait Agent: Send + Sync {
 
     /// Max tokens to generate.
     fn max_tokens(&self) -> Option<u32> {
+        None
+    }
+
+    /// Have the provider keep the instructions, the tools and the
+    /// conversation between prompts; see
+    /// [`Chat::cache_prompt`](crate::Chat::cache_prompt).
+    fn cache_prompt(&self) -> Option<PromptCache> {
         None
     }
 

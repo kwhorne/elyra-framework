@@ -2,6 +2,7 @@ use thiserror::Error;
 
 /// Errors from the AI SDK.
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// Transport/HTTP failure (connection, timeout, TLS).
     #[error("http error: {0}")]
@@ -43,6 +44,11 @@ pub enum Error {
     /// [`Response::cut_off`](crate::Response::cut_off) set.
     #[error("cut off at the token limit before it finished: raise max_tokens, or send less")]
     CutOff,
+    /// An [`Attachment`](crate::Attachment) can't be sent: its file can't be
+    /// read, is too large, or isn't something a model reads. Nothing was
+    /// asked.
+    #[error("can't attach {0}")]
+    Attachment(String),
     /// Something a request needs isn't set: a model for a provider without a
     /// default, or the base URL of a [`Compatible`](crate::Provider::Compatible)
     /// endpoint (RFC 0048).
