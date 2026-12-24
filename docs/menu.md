@@ -53,13 +53,6 @@ use elyra::{Item, Menu, Platform, Submenu, SystemItem};
 
 Menu::new()
     .submenu(
-        Submenu::new("Edit")
-            .system(SystemItem::Cut)
-            .system(SystemItem::Copy)
-            .system(SystemItem::Paste)
-            .system(SystemItem::SelectAll),
-    )
-    .submenu(
         Submenu::new("Document")
             .entry(Item::new("doc.save", "Save").accelerator("CmdOrCtrl+S").enabled(false))
             .check("doc.track", "Track changes", false)
@@ -92,7 +85,7 @@ await menu.state("doc.track"); // { enabled, checked, label }
   Paste have to be these: a menu click isn't a user gesture, so the page
   can't copy on its behalf. `Undo` and `Redo` drive the webview's own undo,
   which knows nothing of an app's document model: an app with its own
-  history declares its own items and enables them from its state.
+  history has [an Edit menu of its own](#an-edit-menu-of-your-own).
 - **`SystemItem::Print`** ("Print…", ⌘P / Ctrl+P) asks the window in
   front to print: the page's `onPrint` handler says what, else the window
   prints ([printing](printing.md)). Only in a menu that adds it.
@@ -109,11 +102,50 @@ await menu.state("doc.track"); // { enabled, checked, label }
   [read-only window](windows.md#only-reading) can read the state, not
   change it.
 
+## An Edit menu of your own
+
+On macOS every app gets an Edit menu, since the menu is what brings ⌘C and
+⌘V to a text field. Its Undo knows only text. An app that can undo a change
+to its document has its own Edit menu, and says that it replaces the
+framework's:
+
+```rust
+Submenu::new("Edit")
+    .replaces_edit()
+    .item_accel("edit.undo", "Undo", "CmdOrCtrl+Z")
+    .item_accel("edit.redo", "Redo", "CmdOrCtrl+Shift+Z")
+    .separator()
+    .system(SystemItem::Cut)
+    .system(SystemItem::Copy)
+    .system(SystemItem::Paste)
+    .system(SystemItem::SelectAll)
+```
+
+The app's Undo now gets ⌘Z in a text field too, so ask where the focus is:
+
+```ts
+onMenu((id) => {
+  if (id !== "edit.undo") return;
+  const field = document.activeElement?.closest("input, textarea, [contenteditable]");
+  if (field) document.execCommand("undo"); // what was typed
+  else undoInTheDocument();
+});
+```
+
+- **It stands where the app puts it** among its submenus, after the app's
+  own menu. Put it after File, as Mac users expect.
+- **Cut, Copy, Paste and Select All have to be in it.** Without one of them
+  its key does nothing in a text field on macOS, so the app stops at start
+  and says which is missing.
+- **Without `replaces_edit()`** a submenu called Edit is one more menu, next
+  to the framework's. On Windows and Linux there's none to replace: add
+  `.only(Platform::MAC_OS)` if the app wants it on macOS alone.
+
 ## Platform support
 
 | Platform | How it renders |
 |---|---|
-| macOS | the application menu bar, alongside the built-in app/Edit menus and the [About](about.md) item |
+| macOS | the application menu bar, alongside the built-in app menu, the Edit menu (unless the app [has its own](#an-edit-menu-of-your-own)) and the [About](about.md) item |
 | Windows | a per-window menu bar (`init_for_hwnd`), plus a `Help ▸ About <App>` item |
 | Linux | a per-window GTK menu bar, plus a `Help ▸ About <App>` item |
 

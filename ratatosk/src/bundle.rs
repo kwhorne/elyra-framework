@@ -24,12 +24,8 @@ use crate::config::Config;
 use crate::icon;
 
 pub fn bundle(cfg: &Config) -> Result<(), String> {
-    bundle_for_host(cfg)?;
+    let binary = bundle_for_host(cfg)?;
     // The frontend is embedded in the binary: one scan covers both.
-    let mut binary = cfg.root.join("target").join("release").join(&cfg.app_crate);
-    if cfg!(target_os = "windows") {
-        binary.set_extension("exe");
-    }
     if let Ok(bytes) = std::fs::read(&binary) {
         for key in api_keys(&bytes) {
             eprintln!(
@@ -42,7 +38,8 @@ pub fn bundle(cfg: &Config) -> Result<(), String> {
     Ok(())
 }
 
-fn bundle_for_host(cfg: &Config) -> Result<(), String> {
+/// Builds and packages the app, returning the binary cargo built.
+fn bundle_for_host(cfg: &Config) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     return bundle_macos(cfg);
     #[cfg(target_os = "linux")]
@@ -85,66 +82,75 @@ fn api_keys(bytes: &[u8]) -> Vec<String> {
 /// With `link`, a file for the linker (the Windows resources), the binary
 /// is linked with it: `cargo rustc`, whose extra arguments reach the
 /// binary alone, so nothing else is rebuilt.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn build_release(cfg: &Config, link: Option<&Path>) -> Result<PathBuf, String> {
     println!("bundle: cargo build --release ({})", cfg.app_crate);
     let mut cargo = Command::new("cargo");
     match link {
         Some(file) => cargo
-            .args(["rustc", "--release", "-p", &cfg.app_crate])
+            .args(["rustc", "--release", "-p", &cfg.app_crate, REPORT])
             .args(["--bin", &cfg.app_crate, "--", "-C"])
             .arg(format!("link-arg={}", file.display())),
-        None => cargo.args(["build", "--release", "-p", &cfg.app_crate]),
+        None => cargo.args(["build", "--release", "-p", &cfg.app_crate, REPORT]),
     };
-    let status = cargo
+    let output = cargo
         .current_dir(&cfg.root)
-        .status()
-        .map_err(|e| format!("cargo build: {e}"))?;
-    if !status.success() {
-        return Err("cargo build --release failed".into());
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| format!("failed to run cargo: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("cargo build --release: {}", output.status));
     }
-    let mut binary = cfg.root.join("target").join("release").join(&cfg.app_crate);
-    if cfg!(target_os = "windows") {
-        binary.set_extension("exe");
-    }
-    if !binary.exists() {
+    let binary = built_executable(&output.stdout, &cfg.app_crate)
+        .ok_or_else(|| format!("cargo built no executable for `{}`", cfg.app_crate))?;
+    if !binary.is_file() {
         return Err(format!("missing release binary: {}", binary.display()));
     }
     Ok(binary)
 }
 
+/// Has cargo say what it built and where, on stdout; its progress and the
+/// compiler's messages stay on stderr.
+pub(crate) const REPORT: &str = "--message-format=json-render-diagnostics";
+
+/// Where cargo put the app's binary, from what it said ([`REPORT`]). Asked,
+/// not guessed: `CARGO_TARGET_DIR` and cargo's own configuration move it.
+pub(crate) fn built_executable(stdout: &[u8], app_crate: &str) -> Option<PathBuf> {
+    String::from_utf8_lossy(stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == app_crate)
+        .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+}
+
+/// Cargo's target folder for the app: `target`, unless `CARGO_TARGET_DIR`
+/// or cargo's configuration says another.
+fn target_dir(root: &Path) -> Result<PathBuf, String> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(root)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| format!("failed to run cargo: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("cargo metadata: {}", output.status));
+    }
+    serde_json::from_slice::<serde_json::Value>(&output.stdout)
+        .ok()
+        .and_then(|m| m["target_directory"].as_str().map(PathBuf::from))
+        .ok_or_else(|| "cargo metadata named no target folder".into())
+}
+
 /// The output directory for bundles (created if needed).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn bundle_dir(cfg: &Config) -> Result<PathBuf, String> {
-    let dir = cfg.root.join("target").join("release").join("bundle");
+    let dir = target_dir(&cfg.root)?.join("release").join("bundle");
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     Ok(dir)
 }
 
 #[cfg(target_os = "macos")]
-fn bundle_macos(cfg: &Config) -> Result<(), String> {
-    // Ensure a release binary exists.
-    println!("bundle: cargo build --release ({})", cfg.app_crate);
-    let status = Command::new("cargo")
-        .args(["build", "--release", "-p", &cfg.app_crate])
-        .current_dir(&cfg.root)
-        .status()
-        .map_err(|e| format!("failed to run cargo: {e}"))?;
-    if !status.success() {
-        return Err(format!("cargo build exited with {status}"));
-    }
-
-    let bin_src = cfg.root.join("target").join("release").join(&cfg.app_crate);
-    if !bin_src.is_file() {
-        return Err(format!("release binary not found at {}", bin_src.display()));
-    }
-
-    let app_dir = cfg
-        .root
-        .join("target")
-        .join("release")
-        .join("bundle")
-        .join(format!("{}.app", cfg.bundle_name));
+fn bundle_macos(cfg: &Config) -> Result<PathBuf, String> {
+    let bin_src = build_release(cfg, None)?;
+    let app_dir = bundle_dir(cfg)?.join(format!("{}.app", cfg.bundle_name));
     let contents = app_dir.join("Contents");
     let macos = contents.join("MacOS");
     let resources = contents.join("Resources");
@@ -237,7 +243,8 @@ fn bundle_macos(cfg: &Config) -> Result<(), String> {
     ad_hoc_sign(&app_dir);
 
     println!("bundle: created {}", app_dir.display());
-    disk_image(cfg, &app_dir)
+    disk_image(cfg, &app_dir)?;
+    Ok(bin_src)
 }
 
 /// The `.dmg` a Mac user installs from: the `.app` and a link to
@@ -724,7 +731,7 @@ fn icon_pngs(cfg: &Config, sizes: &[u32]) -> Vec<(u32, Vec<u8>)> {
 
 /// Linux: a `.deb`, a portable `.tar.gz`, and an AppImage.
 #[cfg(target_os = "linux")]
-fn bundle_linux(cfg: &Config) -> Result<(), String> {
+fn bundle_linux(cfg: &Config) -> Result<PathBuf, String> {
     let binary = build_release(cfg, None)?;
     let out_dir = bundle_dir(cfg)?;
     let bin_bytes = std::fs::read(&binary).map_err(|e| format!("read binary: {e}"))?;
@@ -856,7 +863,8 @@ fn bundle_linux(cfg: &Config) -> Result<(), String> {
         .iter()
         .find(|(size, _)| *size == 256)
         .map(|(_, png)| png.clone());
-    appimage(cfg, &out_dir, &bin_bytes, icon)
+    appimage(cfg, &out_dir, &bin_bytes, icon)?;
+    Ok(binary)
 }
 
 /// The AppImage: an AppDir (the binary, `AppRun`, the `.desktop` entry and
@@ -978,7 +986,7 @@ fn appimagetool() -> Option<PathBuf> {
 /// Windows: the `.exe` with its icon and version information linked in, a
 /// portable folder, and an installer when NSIS is there.
 #[cfg(target_os = "windows")]
-fn bundle_windows(cfg: &Config) -> Result<(), String> {
+fn bundle_windows(cfg: &Config) -> Result<PathBuf, String> {
     use crate::nsis;
     use crate::windows_res::{self, VersionInfo};
 
@@ -1082,7 +1090,7 @@ fn bundle_windows(cfg: &Config) -> Result<(), String> {
             "\nnote: no NSIS (makensis) here, so no installer. Install it \n      \
              (`winget install NSIS.NSIS` or `choco install nsis`) and run `rata bundle` again."
         );
-        return Ok(());
+        return Ok(binary);
     };
     let arch = if cfg!(target_arch = "aarch64") {
         "arm64"
@@ -1128,7 +1136,7 @@ fn bundle_windows(cfg: &Config) -> Result<(), String> {
         ));
     }
     println!("bundle: created {}", out.display());
-    Ok(())
+    Ok(binary)
 }
 
 /// Ad-hoc sign so Gatekeeper lets it run locally. Best-effort.
@@ -1224,6 +1232,51 @@ mod packaging_tests {
         ] {
             assert!(api_keys(text.as_bytes()).is_empty(), "{text}");
         }
+    }
+
+    #[test]
+    fn the_binary_is_where_cargo_says_it_put_it() {
+        let said = concat!(
+            r#"{"reason":"compiler-artifact","target":{"name":"serde"},"executable":null}"#,
+            "\n",
+            // The app's library has its name too, and no executable.
+            r#"{"reason":"compiler-artifact","target":{"name":"my_app"},"executable":null}"#,
+            "\nnot json\n",
+            r#"{"reason":"compiler-artifact","target":{"name":"my_app"},"executable":"/elsewhere/release/my_app"}"#,
+            "\n",
+            r#"{"reason":"build-finished","success":true}"#,
+        );
+        assert_eq!(
+            built_executable(said.as_bytes(), "my_app"),
+            Some(PathBuf::from("/elsewhere/release/my_app"))
+        );
+        assert_eq!(built_executable(said.as_bytes(), "other"), None);
+    }
+
+    #[test]
+    fn the_target_folder_is_the_one_cargo_uses() {
+        let dir = std::env::temp_dir().join(format!("elyra-target-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join(".cargo")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            dir.join(".cargo/config.toml"),
+            "[build]\ntarget-dir = \"built-here\"\n",
+        )
+        .unwrap();
+        let found = target_dir(&dir).unwrap();
+        // The environment's wins over the configuration's, in cargo too.
+        match std::env::var_os("CARGO_TARGET_DIR") {
+            Some(env) => assert!(found.ends_with(Path::new(&env).file_name().unwrap())),
+            None => assert!(found.ends_with("built-here"), "{}", found.display()),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn config() -> Config {
