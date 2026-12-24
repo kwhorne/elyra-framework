@@ -3,9 +3,10 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
+    attachment::{Content, Data},
     client::Ai,
     error::{Error, Result},
-    message::Role,
+    message::{Message, Role},
     openai::error_message,
     provider_tool::{ProviderTool, CODE_EXECUTION},
     request::TextRequest,
@@ -20,7 +21,7 @@ use crate::{
 const VERSION: &str = "2026-10-21";
 
 /// Build the top-level `system` text and the user/assistant message list.
-fn initial_messages(req: &TextRequest) -> (String, Vec<Value>) {
+pub(crate) fn initial_messages(req: &TextRequest) -> Result<(String, Vec<Value>)> {
     let mut system = req.system.clone().unwrap_or_default();
     let mut messages: Vec<Value> = Vec::new();
     for m in &req.messages {
@@ -31,16 +32,58 @@ fn initial_messages(req: &TextRequest) -> (String, Vec<Value>) {
                 }
                 system.push_str(&m.content);
             }
-            Role::User => messages.push(json!({"role": "user", "content": m.content})),
-            Role::Assistant => messages.push(json!({"role": "assistant", "content": m.content})),
+            Role::User | Role::Assistant => {
+                messages.push(json!({"role": m.role.as_str(), "content": content_of(m)?}));
+            }
         }
     }
-    (system, messages)
+    Ok((system, messages))
+}
+
+/// A message's content: its text, or with attachments a block for each and
+/// then the text, the order Claude reads best.
+fn content_of(m: &Message) -> Result<Value> {
+    if m.attachments.is_empty() {
+        return Ok(json!(m.content));
+    }
+    let source = |data: Data| match data {
+        Data::Base64 { media_type, data } => {
+            json!({"type": "base64", "media_type": media_type, "data": data})
+        }
+        Data::Url(url) => json!({"type": "url", "url": url}),
+    };
+    let mut blocks = Vec::new();
+    for a in &m.attachments {
+        let mut block = match a.content()? {
+            Content::Image(data) => {
+                // An image has no title; with several, its name says which.
+                if let Some(name) = a.label().filter(|_| m.attachments.len() > 1) {
+                    blocks.push(json!({"type": "text", "text": format!("{name}:")}));
+                }
+                blocks.push(json!({"type": "image", "source": source(data)}));
+                continue;
+            }
+            Content::Pdf(data) => json!({"type": "document", "source": source(data)}),
+            Content::Text(text) => json!({
+                "type": "document",
+                "source": {"type": "text", "media_type": "text/plain", "data": text},
+            }),
+        };
+        if let Some(name) = a.label() {
+            block["title"] = json!(name);
+        }
+        blocks.push(block);
+    }
+    // An empty text block is refused.
+    if !m.content.is_empty() {
+        blocks.push(json!({"type": "text", "text": m.content}));
+    }
+    Ok(Value::Array(blocks))
 }
 
 /// The request body both [`run`] and [`stream`] start from. A temperature is
 /// never sent: Claude samples at its defaults (see [`warn_temperature`]).
-fn base_body(req: &TextRequest, system: &str, messages: &[Value]) -> Value {
+fn base_body(req: &TextRequest, system: &str, messages: &[Value], tools: &[Value]) -> Value {
     warn_temperature(req);
     let mut body = json!({
         "model": req.model,
@@ -50,7 +93,61 @@ fn base_body(req: &TextRequest, system: &str, messages: &[Value]) -> Value {
     if !system.is_empty() {
         body["system"] = json!(system);
     }
+    if !tools.is_empty() {
+        body["tools"] = json!(tools);
+    }
+    if let Some(keep) = req.cache_prompt {
+        mark_for_cache(&mut body, &keep.control());
+    }
     body
+}
+
+/// Mark what the next request will start with too (`Chat::cache_prompt`), at
+/// most three of the four places a request may have:
+///
+/// - the instructions, which hold the tools before them; the last tool when
+///   there are none;
+/// - the last attachment, so another question about a file finds it;
+/// - the conversation so far, moved along by the API itself. Left out for a
+///   lone question without tools: nothing would go on from it, and a write
+///   costs more than reading it plain.
+fn mark_for_cache(body: &mut Value, control: &Value) {
+    if let Some(system) = body["system"].as_str() {
+        body["system"] = json!([{"type": "text", "text": system, "cache_control": control}]);
+    } else if let Some(tool) = body["tools"].as_array_mut().and_then(|t| t.last_mut()) {
+        tool["cache_control"] = control.clone();
+    }
+    let attachment = body["messages"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["role"] == "user")
+        .filter_map(|m| m["content"].as_array_mut())
+        .flatten()
+        .filter(|b| b["type"] == "image" || b["type"] == "document")
+        .last();
+    if let Some(block) = attachment {
+        block["cache_control"] = control.clone();
+    }
+    let goes_on =
+        body["tools"].is_array() || body["messages"].as_array().is_some_and(|m| m.len() > 1);
+    if goes_on {
+        body["cache_control"] = control.clone();
+    }
+}
+
+/// `usage` as Anthropic reports it: `input_tokens` there is only what was
+/// neither read from the cache nor written to it, so the prompt is the sum.
+fn usage_of(usage: &Value) -> Usage {
+    let count = |key: &str| usage[key].as_u64().unwrap_or(0) as u32;
+    let read = count("cache_read_input_tokens");
+    let write = count("cache_creation_input_tokens");
+    Usage {
+        input_tokens: count("input_tokens") + read + write,
+        output_tokens: count("output_tokens"),
+        cache_read_tokens: read,
+        cache_write_tokens: write,
+    }
 }
 
 /// Say once per process that a temperature set for Anthropic isn't sent.
@@ -197,7 +294,7 @@ fn ended_early() -> Error {
 pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> Result<Response> {
     let url = format!("{}/v1/messages", ai.base_url(req.provider));
 
-    let (system, mut messages) = initial_messages(&req);
+    let (system, mut messages) = initial_messages(&req)?;
 
     // Programmatic tool calling: a tool code may call says so, when the code
     // execution tool is there.
@@ -233,10 +330,7 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
     let mut code_calls = 0u32;
     let mut runs = std::collections::HashSet::new();
     loop {
-        let mut body = base_body(&req, &system, &messages);
-        if !tool_specs.is_empty() {
-            body["tools"] = json!(tool_specs);
-        }
+        let mut body = base_body(&req, &system, &messages, &tool_specs);
         if let Some(id) = &container {
             body["container"] = json!(id);
         }
@@ -303,8 +397,7 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
             });
         }
         if let Some(u) = val.get("usage") {
-            usage.input_tokens += u["input_tokens"].as_u64().unwrap_or(0) as u32;
-            usage.output_tokens += u["output_tokens"].as_u64().unwrap_or(0) as u32;
+            usage.add(usage_of(u));
         }
 
         if let Some(refused) = refusal(&val) {
@@ -509,10 +602,15 @@ where
             let index = event["index"].as_u64().unwrap_or(0) as usize;
             match event["type"].as_str() {
                 Some("message_start") => {
-                    message["usage"]["input_tokens"] = json!(event["message"]["usage"]
-                        ["input_tokens"]
-                        .as_u64()
-                        .unwrap_or(0));
+                    for key in [
+                        "input_tokens",
+                        "cache_read_input_tokens",
+                        "cache_creation_input_tokens",
+                    ] {
+                        if let Some(n) = event["message"]["usage"][key].as_u64() {
+                            message["usage"][key] = json!(n);
+                        }
+                    }
                     // Code execution's container, as a whole answer has it.
                     if !event["message"]["container"].is_null() {
                         message["container"] = event["message"]["container"].clone();
@@ -610,9 +708,9 @@ pub(crate) async fn stream(
 ) -> Result<(Usage, bool)> {
     let auth = ai.auth(req.provider)?;
     let url = format!("{}/v1/messages", ai.base_url(req.provider));
-    let (system, messages) = initial_messages(&req);
+    let (system, messages) = initial_messages(&req)?;
 
-    let mut body = base_body(&req, &system, &messages);
+    let mut body = base_body(&req, &system, &messages, &[]);
     body["stream"] = json!(true);
 
     let request = auth
@@ -649,9 +747,10 @@ pub(crate) async fn stream(
                     }
                 }
                 Some("message_start") => {
-                    usage.input_tokens = event["message"]["usage"]["input_tokens"]
-                        .as_u64()
-                        .unwrap_or(0) as u32;
+                    usage = Usage {
+                        output_tokens: 0,
+                        ..usage_of(&event["message"]["usage"])
+                    };
                 }
                 Some("message_delta") => {
                     // A running total, not an increment.

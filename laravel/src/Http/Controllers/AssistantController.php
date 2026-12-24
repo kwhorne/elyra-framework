@@ -36,20 +36,26 @@ class AssistantController
             return $this->error(429, 'rate_limit_error', 'Too many requests to the assistant; try again in a minute.');
         }
 
-        $body = $request->json()->all();
-        $model = $body['model'] ?? null;
+        // As it was sent, not as $request->json() has it: Laravel's middleware
+        // trims strings and makes an empty one null there, and an array can't
+        // tell {} from []. Claude refuses a conversation changed like that.
+        $body = json_decode($request->getContent());
+        if (! $body instanceof \stdClass) {
+            return $this->error(422, 'invalid_request_error', "The request isn't a JSON object.");
+        }
+        $model = $body->model ?? null;
         if (! is_string($model) || ! in_array($model, $config['models'], true)) {
             return $this->error(422, 'invalid_request_error', 'The model `'.(is_string($model) ? $model : '').'` isn\'t allowed here.');
         }
-        $stream = ! empty($body['stream']);
+        $stream = ! empty($body->stream);
         if ($stream && ! ($config['stream'] ?? true)) {
             return $this->error(422, 'invalid_request_error', "Streaming isn't proxied.");
         }
         // A server tool (web search, code execution) has a `type`; the
         // desktop's own tools don't. Code execution (the assistant's code
         // mode, RFC 0027) has a setting of its own.
-        foreach ($body['tools'] ?? [] as $tool) {
-            $type = $tool['type'] ?? 'custom';
+        foreach ($body->tools ?? [] as $tool) {
+            $type = $tool->type ?? 'custom';
             if ($type === 'custom' || $config['server_tools']) {
                 continue;
             }
@@ -68,7 +74,8 @@ class AssistantController
             return $this->error(422, 'invalid_request_error', "Server tools aren't allowed here.");
         }
         $cap = (int) $config['max_tokens'];
-        $body['max_tokens'] = min((int) ($body['max_tokens'] ?? $cap), $cap);
+        $body->max_tokens = min((int) ($body->max_tokens ?? $cap), $cap);
+        $body = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
 
         $upstream = Http::withHeaders([
             'x-api-key' => $config['key'],
@@ -80,15 +87,10 @@ class AssistantController
             return $this->stream($upstream, $url, $body, $user, $model);
         }
 
-        $response = $upstream->post($url, $body);
+        $response = $upstream->withBody($body, 'application/json')->post($url);
 
         if ($response->successful()) {
-            event(new AssistantUsed(
-                $user,
-                $model,
-                (int) $response->json('usage.input_tokens', 0),
-                (int) $response->json('usage.output_tokens', 0),
-            ));
+            $this->used($user, $model, (array) $response->json('usage', []));
         }
 
         return response($response->body(), $response->status())
@@ -100,21 +102,15 @@ class AssistantController
      * usage read off them on the way for AssistantUsed. An error before the
      * stream starts is answered as it came.
      */
-    private function stream($upstream, string $url, array $body, $user, string $model)
+    private function stream($upstream, string $url, string $body, $user, string $model)
     {
-        $response = $upstream->withOptions(['stream' => true])->post($url, $body);
+        $response = $upstream->withOptions(['stream' => true])->withBody($body, 'application/json')->post($url);
         // An error, or an upstream that answered whole: as it came. A
         // streamed body reads once, so it's read once.
         if (! $response->successful() || ! str_starts_with((string) $response->header('Content-Type'), 'text/event-stream')) {
             $whole = $response->body();
             if ($response->successful()) {
-                $usage = json_decode($whole, true)['usage'] ?? [];
-                event(new AssistantUsed(
-                    $user,
-                    $model,
-                    (int) ($usage['input_tokens'] ?? 0),
-                    (int) ($usage['output_tokens'] ?? 0),
-                ));
+                $this->used($user, $model, (array) (json_decode($whole, true)['usage'] ?? []));
             }
 
             return response($whole, $response->status())
@@ -124,8 +120,7 @@ class AssistantController
         return response()->stream(function () use ($response, $user, $model) {
             $source = $response->toPsrResponse()->getBody();
             $line = '';
-            $input = 0;
-            $output = 0;
+            $usage = [];
             while (! $source->eof()) {
                 $chunk = $source->read(1024);
                 if ($chunk === '') {
@@ -146,18 +141,36 @@ class AssistantController
                     }
                     $event = json_decode(trim(substr($data, 5)), true);
                     if (($event['type'] ?? null) === 'message_start') {
-                        $input = (int) ($event['message']['usage']['input_tokens'] ?? 0);
+                        $usage = (array) ($event['message']['usage'] ?? []);
                     } elseif (($event['type'] ?? null) === 'message_delta') {
-                        $output = (int) ($event['usage']['output_tokens'] ?? $output);
+                        $usage['output_tokens'] = $event['usage']['output_tokens'] ?? $usage['output_tokens'] ?? 0;
                     }
                 }
             }
-            event(new AssistantUsed($user, $model, $input, $output));
+            $this->used($user, $model, $usage);
         }, 200, [
             'Content-Type' => 'text/event-stream',
             'Cache-Control' => 'no-cache',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * Tell what an answer used. Claude's input_tokens leaves out what was
+     * read from the prompt cache or written to it: the prompt is all three.
+     */
+    private function used($user, string $model, array $usage): void
+    {
+        $read = (int) ($usage['cache_read_input_tokens'] ?? 0);
+        $written = (int) ($usage['cache_creation_input_tokens'] ?? 0);
+        event(new AssistantUsed(
+            $user,
+            $model,
+            (int) ($usage['input_tokens'] ?? 0) + $read + $written,
+            (int) ($usage['output_tokens'] ?? 0),
+            $read,
+            $written,
+        ));
     }
 
     /** An error in the Messages API's shape, which the desktop reads. */

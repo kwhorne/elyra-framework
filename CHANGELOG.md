@@ -9,6 +9,48 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Attachments in the AI SDK** ([RFC 0112](docs/proposals/0112-attachments-and-prompt-caching.md)):
+  `ai.chat().attach(Attachment::from_path(&file))` sends an image, a PDF or
+  a text file with the prompt, from a path or a `ChosenFile`, from bytes or
+  by URL. A conversation keeps one on its message
+  (`Message::user("…").attach(..)`). On Anthropic and OpenAI, and images and
+  text on the others. See [Attachments](docs/ai.md#attachments).
+- **Prompt caching**: `.cache_prompt(PromptCache::FiveMinutes)` (or
+  `OneHour`), and `cache_prompt` on an `Agent`, has Claude keep the
+  instructions, the tools, the attachments and the conversation for the next
+  prompt. See [Prompt caching](docs/ai.md#prompt-caching).
+- `Usage::cache_read_tokens` and `cache_write_tokens`, filled in for OpenAI's
+  own caching too. `AiFake::cached` scripts them.
+- `ai.agent(&agent)`: a named agent's chat, to attach a file, stream or ask
+  for structured output.
+- Laravel: `AssistantUsed` has `$cacheReadTokens` and `$cacheWriteTokens`.
+
+### Changed
+
+- **`Message` has a new field, `attachments`.** Code that builds one with
+  `Message { role, content }` uses `Message::user(..)`, `assistant(..)` or
+  `system(..)` instead. Kept JSON reads as before.
+- **`Usage` and the SDK's `Error` are `#[non_exhaustive]`**, so a later field
+  or error isn't a breaking change. A `Usage { .. }` literal becomes
+  `Usage::default()` with its fields set, and a `match` on `Error` needs a
+  `_` arm.
+- `Usage::input_tokens` and Laravel's `$inputTokens` are the whole prompt.
+  Claude's own count leaves out what its prompt cache read or wrote, so a
+  `token_budget` would have counted too little. Nothing changes without
+  caching.
+
+### Fixed
+
+- **The assistant through Laravel changed what it passed on.** Laravel's
+  middleware trims the strings of a request and makes empty ones `null`, and
+  PHP turned `{}` into `[]`. From the second step on, Claude was sent back a
+  tool call without arguments and its own empty thinking blocks altered.
+  `Route::elyraAssistant()` now passes the body on as the desktop sent it, but
+  for `max_tokens`. Update the package on the server; the desktop needs no
+  change.
+
 ## [0.73.1] — 2026-12-24
 
 **An upgrade only goes forward.** A `rata` older than the app no longer

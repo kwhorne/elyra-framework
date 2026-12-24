@@ -6,10 +6,31 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 
 /// Token usage for a request.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Usage {
+    /// The whole prompt, whatever of it was read from or written to the
+    /// provider's prompt cache.
     pub input_tokens: u32,
     pub output_tokens: u32,
+    /// The part of `input_tokens` read from the prompt cache, at a fraction
+    /// of the price ([`Chat::cache_prompt`](crate::Chat::cache_prompt); OpenAI
+    /// caches by itself). `0` prompt after prompt means the prompts don't
+    /// start the same, or are too short to keep.
+    pub cache_read_tokens: u32,
+    /// The part of `input_tokens` written to the prompt cache. Anthropic
+    /// only.
+    pub cache_write_tokens: u32,
+}
+
+impl Usage {
+    /// `more` on top, as another step of the same prompt.
+    pub(crate) fn add(&mut self, more: Usage) {
+        self.input_tokens += more.input_tokens;
+        self.output_tokens += more.output_tokens;
+        self.cache_read_tokens += more.cache_read_tokens;
+        self.cache_write_tokens += more.cache_write_tokens;
+    }
 }
 
 /// The result of prompting an agent.

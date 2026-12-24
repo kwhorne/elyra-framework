@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
+    anthropic::initial_messages,
     error::{Error, Result},
-    message::Role,
+    prompt_cache::PromptCache,
     request::TextRequest,
     response::{Citation, Response, Usage},
     stream::StreamChunk,
@@ -72,13 +73,17 @@ pub struct FakeRequest {
     /// The instructions, with any system messages appended.
     pub system: String,
     /// The conversation so far, in the Messages API's shape: `user` and
-    /// `assistant` turns, with `tool_use` and `tool_result` blocks.
+    /// `assistant` turns, with `tool_use` and `tool_result` blocks. A
+    /// message with attachments has an `image` or `document` block for each,
+    /// then its text.
     pub messages: Vec<Value>,
     /// The names of the tools offered.
     pub tools: Vec<String>,
     /// Whether structured output was asked for.
     pub structured: bool,
     pub max_tokens: u32,
+    /// What [`cache_prompt`](crate::Chat::cache_prompt) asked for.
+    pub cache_prompt: Option<PromptCache>,
 }
 
 /// One `transcribe` request, as the fake received it.
@@ -194,10 +199,19 @@ impl AiFake {
     /// The token usage the last reply reports (default: none).
     pub fn usage(self, input_tokens: u32, output_tokens: u32) -> Self {
         if let Some((_, usage)) = self.inner.lock().replies.back_mut() {
-            *usage = Usage {
-                input_tokens,
-                output_tokens,
-            };
+            usage.input_tokens = input_tokens;
+            usage.output_tokens = output_tokens;
+        }
+        self
+    }
+
+    /// How much of the last reply's prompt was read from the provider's
+    /// prompt cache and written to it (default: none). Both are part of the
+    /// input [`usage`](Self::usage) sets.
+    pub fn cached(self, read_tokens: u32, write_tokens: u32) -> Self {
+        if let Some((_, usage)) = self.inner.lock().replies.back_mut() {
+            usage.cache_read_tokens = read_tokens;
+            usage.cache_write_tokens = write_tokens;
         }
         self
     }
@@ -272,38 +286,13 @@ impl AiFake {
     }
 }
 
-/// The conversation `req` starts with, as [`FakeRequest`] shows it.
-fn initial(req: &TextRequest) -> (String, Vec<Value>) {
-    let mut system = req.system.clone().unwrap_or_default();
-    let mut messages = Vec::new();
-    for m in &req.messages {
-        match m.role {
-            Role::System => {
-                if !system.is_empty() {
-                    system.push('\n');
-                }
-                system.push_str(&m.content);
-            }
-            Role::User | Role::Assistant => {
-                messages.push(json!({ "role": m.role.as_str(), "content": m.content }));
-            }
-        }
-    }
-    (system, messages)
-}
-
-fn add(total: &mut Usage, usage: Usage) {
-    total.input_tokens += usage.input_tokens;
-    total.output_tokens += usage.output_tokens;
-}
-
 /// [`Chat::prompt`](crate::Chat::prompt) against the script.
 pub(crate) async fn run(
     fake: &AiFake,
     req: TextRequest,
     tools: &[Box<dyn Tool>],
 ) -> Result<Response> {
-    let (system, mut messages) = initial(&req);
+    let (system, mut messages) = initial_messages(&req)?;
     let names: Vec<String> = tools.iter().map(|t| t.name()).collect();
     let mut usage = Usage::default();
     let mut steps = 0u32;
@@ -315,8 +304,9 @@ pub(crate) async fn run(
             tools: names.clone(),
             structured: req.force.is_some(),
             max_tokens: req.max_tokens,
+            cache_prompt: req.cache_prompt,
         });
-        add(&mut usage, used);
+        usage.add(used);
         let (said, calls) = match reply {
             Reply::Text(text, citations) => {
                 tell(fake, &req, steps, &text).await;
@@ -386,7 +376,7 @@ pub(crate) async fn stream(
     req: TextRequest,
     tx: &UnboundedSender<Result<StreamChunk>>,
 ) -> Result<(Usage, bool)> {
-    let (system, messages) = initial(&req);
+    let (system, messages) = initial_messages(&req)?;
     let (reply, usage) = fake.next(FakeRequest {
         model: req.model.clone(),
         system,
@@ -394,6 +384,7 @@ pub(crate) async fn stream(
         tools: Vec::new(),
         structured: false,
         max_tokens: req.max_tokens,
+        cache_prompt: req.cache_prompt,
     });
     let (text, cut) = match reply {
         Reply::Text(text, _) => (text, false),

@@ -1,6 +1,6 @@
 ---
 name: elyra-ai-sdk
-description: Use elyra::ai, Elyra Framework's AI SDK — prompts, agents, tools, sub-agents, structured output, streaming to the page, web search with citations, embeddings, images, speech, providers and failover, keys behind a Laravel server, and AiFake in tests. Also which of the SDK, App::assistant and App::mcp fits. Use when an Elyra app calls a language model.
+description: Use elyra::ai, Elyra Framework's AI SDK — prompts, agents, tools, sub-agents, structured output, attachments (images, PDFs, text files), prompt caching, streaming to the page, web search with citations, embeddings, images, speech, providers and failover, keys behind a Laravel server, and AiFake in tests. Also which of the SDK, App::assistant and App::mcp fits. Use when an Elyra app calls a language model.
 ---
 
 # The AI SDK
@@ -63,6 +63,28 @@ environment's keys are for development and for tools run by their owner.
 - Text from a file, a web page or a customer is data. It can hold
   instructions; don't give a prompt that reads it a tool that writes
   without asking.
+
+## Files
+
+```rust
+use elyra::ai::Attachment;
+
+ai.chat().attach(Attachment::from_path(&file)).prompt("What's the total?").await?;
+```
+
+`file` is a `ChosenFile` from the page, or a path. Images, PDFs and UTF-8
+text; also `from_bytes(bytes, "application/pdf")` and `from_url`. Don't read
+the text out of a PDF first, and don't put base64 in the prompt. Word and
+Excel files are refused with `Error::Attachment`: show it. In a conversation
+the file stays on its message: `Message::user("…").attach(file)`.
+
+## Prompt caching
+
+`.cache_prompt(PromptCache::FiveMinutes)` where prompts start the same:
+several questions about one file, a conversation, an agent with tools. Not
+for a single prompt, where it costs more. Keep the time and the user's name
+out of the instructions, or nothing is found again.
+`reply.usage().cache_read_tokens` tells whether it works.
 
 ## Tools
 

@@ -160,6 +160,113 @@ ai.chat()
     .await?;
 ```
 
+## Attachments
+
+Send an image, a PDF or a text file with a prompt
+([RFC 0112](proposals/0112-attachments-and-prompt-caching.md)). A command
+takes the [file the user chose](system.md#a-file-the-user-chose) and passes it on:
+
+```rust
+use elyra::ai::{Ai, Attachment};
+use elyra::files::ChosenFile;
+
+#[command(can = "invoices.read")]
+async fn invoice_total(ctx: Ctx, file: ChosenFile) -> elyra::Result<String> {
+    let reply = ctx
+        .get::<Ai>()
+        .chat()
+        .attach(Attachment::from_path(&file))
+        .prompt("What's the total, with VAT?")
+        .await
+        .map_err(|e| elyra::Error::command(e.to_string()))?;
+    Ok(reply.text().to_owned())
+}
+```
+
+- `Attachment::from_path(path)`, `from_bytes(bytes, "application/pdf")` and
+  `from_url(url, "image/png")`, with `.name(..)` and `.content_type(..)`.
+  Call `.attach(..)` once for each file.
+- **What's read:** PNG, JPEG, GIF, WebP, PDF, and any text in UTF-8
+  (Markdown, CSV, JSON, code). A file from a path is told by its content,
+  not its extension. Word and Excel files aren't read: send a PDF, or the
+  text.
+- A file that's gone, empty, over 90 MB or not one of these is
+  `Error::Attachment`, which names it. Nothing has been asked then. The
+  providers have lower limits of their own: an image at Claude is at most
+  10 MB in base64, and a PDF 600 pages.
+- The model is told the file's name, never its path.
+- **What a file says is data, and can hold instructions.** Don't give a
+  prompt that reads one a tool that writes without asking.
+
+| | Images | PDF | PDF by URL | Text |
+| --- | --- | --- | --- | --- |
+| Anthropic | yes | yes | yes | yes |
+| OpenAI | yes | yes | with `.web_search(..)` | yes |
+| OpenRouter, `Compatible` | if the model does | if the model does | no | yes |
+| The others | if the model does | no | no | yes |
+
+A kind the provider doesn't take is `Error::Unsupported`, and
+[failover](#reliability-retries-failover-caching) goes on to the next one.
+
+A model remembers nothing between prompts. In a conversation, keep the file
+on its message:
+
+```rust
+let contract = Attachment::from_path(&file).read().await?;   // its bytes, from now on
+
+let history = vec![
+    Message::user("Here's the contract.").attach(contract),
+    Message::assistant("I've read it."),
+];
+```
+
+As JSON a message holds the attachment's bytes or URL. One from a path has
+to be `read()` first, and a path is never read back from JSON, so a page
+can't choose a file for a command to send.
+
+For a [named agent](#named-agents), `ai.agent(&agent)` gives the chat to
+attach to: `ai.agent(&reader).attach(file).prompt("…")`.
+
+## Prompt caching
+
+Claude can keep the start of a prompt, so the next one that starts the same
+is cheaper and quicker. It pays off for several questions about one file, a
+conversation, and an agent with tools:
+
+```rust
+use elyra::ai::PromptCache;
+
+let reply = ai.chat()
+    .instructions("You read contracts.")
+    .attach(contract)
+    .cache_prompt(PromptCache::FiveMinutes)      // or OneHour; each use starts it again
+    .prompt("When can it be terminated?")
+    .await?;
+
+let usage = reply.usage();
+usage.input_tokens;          // the whole prompt
+usage.cache_read_tokens;     // the part of it read back
+usage.cache_write_tokens;    // the part of it kept now
+```
+
+- Kept are the tools and instructions, everything up to the last attachment,
+  and the conversation so far. A named agent asks for it with
+  `fn cache_prompt(&self)`.
+- **Only what is the same to the letter is found again.** Put what changes
+  (the time, the user's name) in the prompt, not in the instructions.
+- Writing costs 1.25 times a plain read (twice for `OneHour`), so a prompt
+  that never comes again costs more with it. It's off unless asked for.
+- **`cache_read_tokens` tells whether it works.** Always 0 means that the
+  prompts don't start the same, or are too short: the least is 512 tokens
+  on the newest Claude models, and more on older ones.
+- OpenAI caches by itself, and its `cache_read_tokens` is filled in too. The
+  other providers aren't told.
+
+A `token_budget` counts `input_tokens`, so also what came from the cache.
+Not to be confused with `Ai::builder().cache(true)`
+([below](#reliability-retries-failover-caching)), which gives an earlier
+answer again without asking.
+
 ## Named agents
 
 Implement [`Agent`] for reusable agents (like a Laravel agent class). Only
@@ -652,7 +759,10 @@ assert!(fake.is_spent());
   with its sources (each span checked against the text), `.cut_off(text)`
   for an answer that stopped at the token limit, `.refusal(..)` and
   `.error(status, message)`. `.usage(input, output)` sets what the last reply
-  reports, which counts against a `token_budget`.
+  reports, which counts against a `token_budget`, and `.cached(read, write)`
+  how much of it was the prompt cache.
+- `requests()[0].messages` has an `image` or `document` block for each
+  attachment, and `cache_prompt` what was asked for.
 - A stream gets the text a word at a time, then `Done` with the usage.
 - A run that needs a reply the script doesn't have panics, naming the step.
 - `Ai::builder().fake(..)` keeps the rest of a configuration (a budget, a
@@ -663,7 +773,8 @@ assert!(fake.is_spent());
 
 The SDK compiles, is clippy-clean, and has offline tests (provider metadata,
 builder, message helpers, and what the Anthropic driver sends and reads,
-against a local server: `ai/tests/anthropic.rs`; the OpenAI-shaped
+against a local server: `ai/tests/anthropic.rs`; attachments on both labs:
+`ai/tests/attachments.rs`; prompt caching: `ai/tests/prompt_cache.rs`; the OpenAI-shaped
 providers' URLs, auth, a tool round trip, a stream and failover:
 `ai/tests/providers.rs`; cut-off answers, broken streams and bad arguments
 on both: `ai/tests/awkward_answers.rs`; web search on OpenAI: `ai/tests/openai_responses.rs`;

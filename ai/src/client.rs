@@ -96,6 +96,24 @@ impl Ai {
 
     /// Prompt a named [`Agent`] with `input`.
     pub async fn prompt(&self, agent: &dyn Agent, input: impl Into<String>) -> Result<Response> {
+        self.agent(agent).prompt(input).await
+    }
+
+    /// A chat set up as `agent` says, for what [`prompt`](Self::prompt)
+    /// doesn't take: an attachment, structured output, a stream.
+    ///
+    /// ```no_run
+    /// # async fn demo(ai: elyra_ai::Ai, reader: impl elyra_ai::Agent) -> elyra_ai::Result<()> {
+    /// use elyra_ai::Attachment;
+    ///
+    /// let answer = ai
+    ///     .agent(&reader)
+    ///     .attach(Attachment::from_path("contract.pdf"))
+    ///     .prompt("When can it be terminated?")
+    ///     .await?;
+    /// # Ok(()) }
+    /// ```
+    pub fn agent(&self, agent: &dyn Agent) -> Chat<'_> {
         let mut chat = Chat::new(self)
             .instructions(agent.instructions())
             .max_steps(agent.max_steps());
@@ -117,7 +135,10 @@ impl Ai {
         if let Some(mt) = agent.max_tokens() {
             chat = chat.max_tokens(mt);
         }
-        chat.prompt(input).await
+        if let Some(keep) = agent.cache_prompt() {
+            chat = chat.cache_prompt(keep);
+        }
+        chat
     }
 
     /// Generate an image from a text prompt (OpenAI).

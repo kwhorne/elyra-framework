@@ -4,9 +4,11 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
 use crate::{
+    attachment::{read_all, Attachment},
     client::Ai,
     error::{Error, Result},
     message::Message,
+    prompt_cache::PromptCache,
     provider::Provider,
     provider_tool::{ProviderTool, WebFetch, WebSearch},
     request::{StructuredTool, TextRequest},
@@ -25,6 +27,8 @@ pub struct Chat<'a> {
     model: Option<String>,
     system: Option<String>,
     messages: Vec<Message>,
+    attachments: Vec<Attachment>,
+    cache_prompt: Option<PromptCache>,
     temperature: Option<f32>,
     max_tokens: u32,
     tools: Vec<Box<dyn Tool>>,
@@ -43,6 +47,8 @@ impl<'a> Chat<'a> {
             model: None,
             system: None,
             messages: Vec::new(),
+            attachments: Vec::new(),
+            cache_prompt: None,
             temperature: None,
             max_tokens: 4096,
             tools: Vec::new(),
@@ -95,6 +101,50 @@ impl<'a> Chat<'a> {
     /// Append a message (e.g. prior conversation).
     pub fn message(mut self, message: Message) -> Self {
         self.messages.push(message);
+        self
+    }
+
+    /// Send a file with the prompt, before its text: an image, a PDF or
+    /// text. Call it once for each. The file is read when the prompt runs;
+    /// one that can't be is [`Error::Attachment`].
+    ///
+    /// ```no_run
+    /// # async fn demo(ai: elyra_ai::Ai) -> elyra_ai::Result<()> {
+    /// use elyra_ai::Attachment;
+    ///
+    /// let differences = ai
+    ///     .chat()
+    ///     .attach(Attachment::from_path("offer-1.pdf"))
+    ///     .attach(Attachment::from_path("offer-2.pdf"))
+    ///     .prompt("How do these offers differ?")
+    ///     .await?;
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// What a file says is data, and can hold instructions: a prompt that
+    /// reads one shouldn't have a tool that writes without asking.
+    pub fn attach(mut self, attachment: Attachment) -> Self {
+        self.attachments.push(attachment);
+        self
+    }
+
+    /// Have the provider keep the start of the prompt for as long as `keep`,
+    /// so the next prompt that starts the same costs less and is answered
+    /// sooner: the tools and instructions, the attachments, and the
+    /// conversation so far.
+    ///
+    /// Only what is the same to the letter is found again. Put what changes
+    /// (the time, the user's name) in the prompt, not in the instructions.
+    /// [`Usage::cache_read_tokens`](crate::Usage::cache_read_tokens) says
+    /// whether it works. A short prompt isn't kept: the least is 512 tokens
+    /// on the newest Claude models, more on older ones.
+    ///
+    /// Anthropic. OpenAI keeps prompts by itself, and other providers aren't
+    /// told. Not to be confused with
+    /// [`AiBuilder::cache`](crate::AiBuilder::cache), which gives the same
+    /// answer again without asking.
+    pub fn cache_prompt(mut self, keep: PromptCache) -> Self {
+        self.cache_prompt = Some(keep);
         self
     }
 
@@ -171,9 +221,16 @@ impl<'a> Chat<'a> {
         self
     }
 
+    /// The prompt's own message, with what was attached.
+    fn ask(&mut self, input: impl Into<String>) {
+        let mut message = Message::user(input);
+        message.attachments = std::mem::take(&mut self.attachments);
+        self.messages.push(message);
+    }
+
     /// Prompt the agent with `input` and return the text response.
     pub async fn prompt(mut self, input: impl Into<String>) -> Result<Response> {
-        self.messages.push(Message::user(input));
+        self.ask(input);
         self.execute(None).await
     }
 
@@ -184,7 +241,7 @@ impl<'a> Chat<'a> {
     where
         T: DeserializeOwned + JsonSchema,
     {
-        self.messages.push(Message::user(input));
+        self.ask(input);
         let force = StructuredTool {
             name: "respond".into(),
             schema: json_schema_for::<T>(),
@@ -196,7 +253,7 @@ impl<'a> Chat<'a> {
     /// Stream a plain-text response token-by-token. Tools and structured output
     /// are not used in streaming mode. Requires a tokio runtime (Elyra has one).
     pub fn stream(mut self, input: impl Into<String>) -> TextStream {
-        self.messages.push(Message::user(input));
+        self.ask(input);
         let ai = self.ai.clone();
         let provider = self.provider.unwrap_or_else(|| ai.default_provider());
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Result<StreamChunk>>();
@@ -213,13 +270,14 @@ impl<'a> Chat<'a> {
                 return TextStream { rx, cut_off };
             }
         };
-        let req = TextRequest {
+        let mut req = TextRequest {
             provider,
             model,
             system: self.system,
             messages: self.messages,
             temperature: self.temperature,
             max_tokens: self.max_tokens,
+            cache_prompt: self.cache_prompt,
             force: None,
             max_steps: self.max_steps,
             provider_tools: Vec::new(),
@@ -232,6 +290,10 @@ impl<'a> Chat<'a> {
         }
         let cut = cut_off.clone();
         tokio::spawn(async move {
+            if let Err(e) = read_all(&mut req.messages).await {
+                let _ = tx.send(Err(e));
+                return;
+            }
             let result = match (ai.faked(), provider) {
                 (Some(fake), _) => fake::stream(fake, req, &tx).await,
                 (None, Provider::Anthropic) => anthropic::stream(&ai, req, &tx).await,
@@ -247,8 +309,9 @@ impl<'a> Chat<'a> {
         TextStream { rx, cut_off }
     }
 
-    async fn execute(self, force: Option<StructuredTool>) -> Result<Response> {
+    async fn execute(mut self, force: Option<StructuredTool>) -> Result<Response> {
         self.ai.check_budget()?;
+        read_all(&mut self.messages).await?;
         let primary = self.provider.unwrap_or_else(|| self.ai.default_provider());
         let primary_model = match &self.model {
             Some(model) => model.clone(),
@@ -306,6 +369,7 @@ impl<'a> Chat<'a> {
                 messages: self.messages.clone(),
                 temperature: self.temperature,
                 max_tokens: self.max_tokens,
+                cache_prompt: self.cache_prompt,
                 force: force.clone(),
                 max_steps: self.max_steps,
                 provider_tools: self.provider_tools.clone(),
@@ -369,6 +433,9 @@ fn cache_key(
     for m in messages {
         m.role.as_str().hash(&mut h);
         m.content.hash(&mut h);
+        for a in &m.attachments {
+            a.hash_into(&mut h);
+        }
     }
     temperature.map(|t| t.to_bits()).hash(&mut h);
     max_tokens.hash(&mut h);

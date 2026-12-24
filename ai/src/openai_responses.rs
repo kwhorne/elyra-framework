@@ -5,9 +5,11 @@
 use serde_json::{json, Value};
 
 use crate::{
+    attachment::{Content, Data},
     client::Ai,
     error::{Error, Result},
-    openai::error_message,
+    message::Message,
+    openai::{document, error_message},
     provider_tool::ProviderTool,
     request::TextRequest,
     response::{Citation, Response, Usage},
@@ -33,6 +35,40 @@ fn provider_tool_specs(tools: &[ProviderTool]) -> Result<Vec<Value>> {
         .collect()
 }
 
+/// A message's content: its text, or with attachments a part for each and
+/// then the text.
+fn content_of(m: &Message) -> Result<Value> {
+    if m.attachments.is_empty() {
+        return Ok(json!(m.content));
+    }
+    let mut parts = Vec::new();
+    for a in &m.attachments {
+        match a.content()? {
+            Content::Image(data) => {
+                if let Some(name) = a.label().filter(|_| m.attachments.len() > 1) {
+                    parts.push(json!({"type": "input_text", "text": format!("{name}:")}));
+                }
+                parts.push(json!({"type": "input_image", "image_url": data.url()}));
+            }
+            Content::Pdf(Data::Url(url)) => {
+                parts.push(json!({"type": "input_file", "file_url": url}));
+            }
+            Content::Pdf(data) => parts.push(json!({
+                "type": "input_file",
+                "filename": a.label().unwrap_or("document.pdf"),
+                "file_data": data.url(),
+            })),
+            Content::Text(text) => {
+                parts.push(json!({"type": "input_text", "text": document(a.label(), text)}));
+            }
+        }
+    }
+    if !m.content.is_empty() {
+        parts.push(json!({"type": "input_text", "text": m.content}));
+    }
+    Ok(Value::Array(parts))
+}
+
 /// Run a request with web search against the Responses API, driving the tool
 /// loop: the app's `function_call`s run here, the search runs at OpenAI.
 pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> Result<Response> {
@@ -53,8 +89,8 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
     let mut input: Vec<Value> = req
         .messages
         .iter()
-        .map(|m| json!({"role": m.role.as_str(), "content": m.content}))
-        .collect();
+        .map(|m| Ok(json!({"role": m.role.as_str(), "content": content_of(m)?})))
+        .collect::<Result<_>>()?;
 
     let mut usage = Usage::default();
     let mut steps = 0u32;
@@ -102,8 +138,13 @@ pub(crate) async fn run(ai: &Ai, req: TextRequest, tools: &[Box<dyn Tool>]) -> R
             });
         }
         if let Some(u) = val.get("usage") {
-            usage.input_tokens += u["input_tokens"].as_u64().unwrap_or(0) as u32;
-            usage.output_tokens += u["output_tokens"].as_u64().unwrap_or(0) as u32;
+            let count = |n: &Value| n.as_u64().unwrap_or(0) as u32;
+            usage.add(Usage {
+                input_tokens: count(&u["input_tokens"]),
+                output_tokens: count(&u["output_tokens"]),
+                cache_read_tokens: count(&u["input_tokens_details"]["cached_tokens"]),
+                cache_write_tokens: 0,
+            });
         }
 
         // Stopped at the token limit (or by a filter): see `Error::CutOff`.
