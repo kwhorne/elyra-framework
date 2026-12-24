@@ -1105,6 +1105,7 @@ fn system_item(item: crate::menu::SystemItem) -> Option<muda::PredefinedMenuItem
 
 /// Install a standard macOS application menu with an Edit menu, so the system
 /// routes Cut/Copy/Paste/Select-All/Undo/Redo to the focused webview text field.
+/// An app with an Edit menu of its own has that one instead.
 /// Returns the menu, which must be kept alive.
 #[cfg(target_os = "macos")]
 fn macos_app_menu(
@@ -1145,23 +1146,25 @@ fn macos_app_menu(
         &system(S::Quit),
     ]);
 
-    let edit = labelled(
-        MenuWord::Edit,
-        Submenu::new(menu_label(MenuWord::Edit, app_name), true),
-        Labelled::Submenu,
-    );
-    let _ = edit.append_items(&[
-        &system(S::Undo),
-        &system(S::Redo),
-        &PredefinedMenuItem::separator(),
-        &system(S::Cut),
-        &system(S::Copy),
-        &system(S::Paste),
-        &system(S::SelectAll),
-    ]);
-
     let _ = menu.append(&app);
-    let _ = menu.append(&edit);
+
+    if !custom.is_some_and(|m| m.replaces_edit()) {
+        let edit = labelled(
+            MenuWord::Edit,
+            Submenu::new(menu_label(MenuWord::Edit, app_name), true),
+            Labelled::Submenu,
+        );
+        let _ = edit.append_items(&[
+            &system(S::Undo),
+            &system(S::Redo),
+            &PredefinedMenuItem::separator(),
+            &system(S::Cut),
+            &system(S::Copy),
+            &system(S::Paste),
+            &system(S::SelectAll),
+        ]);
+        let _ = menu.append(&edit);
+    }
 
     append_custom_submenus(&menu, custom, state);
 

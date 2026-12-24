@@ -186,7 +186,11 @@ fn desktop_snippets() {
         .menu(
             Menu::new().submenu(
                 Submenu::new("Edit")
+                    .replaces_edit()
+                    .system(SystemItem::Cut)
                     .system(SystemItem::Copy)
+                    .system(SystemItem::Paste)
+                    .system(SystemItem::SelectAll)
                     .system(SystemItem::Print),
             ),
         )

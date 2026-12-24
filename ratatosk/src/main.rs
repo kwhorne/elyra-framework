@@ -535,13 +535,7 @@ fn mcp_install_workspace(cfg: &Config, name: &str, exe: &str, release: bool) -> 
 /// Build the app's binary and return its path, as cargo reports it.
 fn build_executable(cfg: &Config, release: bool) -> Result<PathBuf, String> {
     let mut cargo = Command::new("cargo");
-    cargo.args([
-        "build",
-        "--quiet",
-        "-p",
-        &cfg.app_crate,
-        "--message-format=json-render-diagnostics",
-    ]);
+    cargo.args(["build", "--quiet", "-p", &cfg.app_crate, bundle::REPORT]);
     if release {
         cargo.arg("--release");
     }
@@ -551,13 +545,7 @@ fn build_executable(cfg: &Config, release: bool) -> Result<PathBuf, String> {
         .output()
         .map_err(|e| format!("failed to run cargo: {e}"))?;
     exit_ok(output.status, "cargo build")?;
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|m| {
-            m["reason"] == "compiler-artifact" && m["target"]["name"] == cfg.app_crate.as_str()
-        })
-        .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+    bundle::built_executable(&output.stdout, &cfg.app_crate)
         .ok_or_else(|| format!("cargo built no executable for `{}`", cfg.app_crate))
 }
 
