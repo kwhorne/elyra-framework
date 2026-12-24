@@ -27,7 +27,8 @@ others, and leaves alone what isn't rata's.
 # 1. The rata of the release you're moving to: codegen and checks come with it.
 cargo install --git https://github.com/kwhorne/elyra-framework --tag v<version> ratatosk --force
 
-# 2. What would move, and the notes. Nothing is changed.
+# 2. What would move, and what each release asks and changed. Nothing is
+#    changed. A plan to a lower version means rata is old: do 1 first.
 rata upgrade --dry-run
 
 # 3. Move the crates, the npm packages, the Laravel package and the locks.

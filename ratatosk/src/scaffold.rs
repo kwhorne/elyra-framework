@@ -467,9 +467,9 @@ input:focus { outline: none; border-color: var(--elyra-accent); }
   <header class="toolbar">
     <a class="brand" href={href("/")}>{{name}}</a>
     <nav class="nav">
-      <a href={href("/")} class:active={$route.path === "/"}>Home</a>
+      <a href={href("/")} class={{ active: $route.path === "/" }}>Home</a>
       {#each nav as item (item.path)}
-        <a href={href(item.path)} class:active={$route.path.startsWith(item.path)}
+        <a href={href(item.path)} class={{ active: $route.path.startsWith(item.path) }}
           >{item.label}{#if item.count}<NavCount count={item.count} />{/if}</a
         >
       {/each}

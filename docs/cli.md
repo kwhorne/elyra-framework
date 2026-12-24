@@ -33,7 +33,8 @@ rata <command>
 | `ai:install` | Guidelines in `AGENTS.md`, the framework's skills, and `mcp dev` in `.mcp.json`, for coding agents |
 | `ai:update` | Refresh what `ai:install` wrote |
 | `resources:sync` | Rebuild the resource registries (after removing a resource) |
-| `help` | Show usage |
+| `help` | Show usage (`rata <command> --help` too) |
+| `version` | Which release this rata is (`rata --version` too) |
 
 ## `rata new`
 
@@ -176,7 +177,7 @@ release in between are printed.
 ```bash
 rata upgrade              # to this rata's version
 rata upgrade 0.58.0       # to another release
-rata upgrade --dry-run    # what would change, and the notes
+rata upgrade --dry-run    # what would change, and what each release asks and changed
 ```
 
 ```text
@@ -194,6 +195,8 @@ Upgrading (0.57.0):
 - **A release newer than `rata`**: it says to install that `rata` first,
   with the `cargo install` command, because the codegen and checks come
   with it.
+- **A `rata` older than the app** stops: there's nothing to upgrade to.
+  Naming a release (`rata upgrade 0.72.0`) does take the app back to it.
 - **What `ai:install` wrote** is refreshed too, when it's there and `rata` is
   the release's own. Skills the app doesn't have are named.
 - **A step that fails** stops the ones after it. The edits made so far

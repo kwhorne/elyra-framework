@@ -12,29 +12,36 @@ so `rata upgrade` moves them. Don't edit them one by one.
 ## 1. Where it stands
 
 - The work tree is clean, or the developer knows it isn't. Work on a branch.
-- `app_info` says which release the app is on. Write it down: it decides
-  which notes apply.
-- Run the app's tests and `rata check` now, so you know what failed before.
+- `app_info`, or the `tag` in `Cargo.toml`, says which release the app is on.
+  Write it down: it decides which notes apply.
+- See what the project's CI runs (`.github/workflows/`): that's what has to
+  pass. Run it now, so you know what failed before (`npm ci` in the frontend
+  first, in a fresh clone). `rata check` waits for step 2.
 
 ## 2. rata first
 
 The codegen, the checks and these skills come with `rata`, and it upgrades
-an app to its own version or an earlier one. `rata upgrade --dry-run` names
-the newest release. Install that one:
+an app to its own release. `rata upgrade --dry-run` names the newest one
+(`rata --version` this one's; an old rata doesn't know it). **A plan
+to a lower version than the app's means that rata is old: don't run it.**
+Install the newest:
 
 ```bash
 cargo install --git https://github.com/kwhorne/elyra-framework --tag v<version> ratatosk --force
 ```
 
+That replaces the `rata` every project on the machine uses, so say so, or
+ask first. Then run `rata check`, before anything changes.
+
 ## 3. Read the notes before changing anything
 
 ```bash
-rata upgrade --dry-run     # what would move, and each release's Upgrading note
+rata upgrade --dry-run     # what would move, and what each release asks
 ```
 
-The `upgrade_notes` tool gives more: for every release after the app's, the
-**Upgrading** note and what was changed, deprecated and removed, oldest
-first. A server started before step 2 is still the old rata and doesn't know
+For every release after the app's, oldest first: the **Upgrading** note, and
+what was changed, deprecated and removed. The `upgrade_notes` tool gives the
+same. A server started before step 2 is still the old rata and doesn't know
 the new release: ask the developer to restart it, or use the dry run. After
 the upgrade, pass `from` with the version you wrote down.
 
@@ -54,6 +61,9 @@ a step fails, fix the cause and run it again: it finishes the job. It also
 refreshes these guidelines and skills where they're installed, and names
 new skills that `rata ai:install` would add.
 
+The version can be elsewhere too: a script that installs `rata`, CI, the
+project's docs. `git grep -nF <old version>` finds them.
+
 - **`failed to select a version for …`** (`gtk-sys`, `serde_json`, …): the
   app names a crate itself that Elyra also uses (`tao`, `wry`, `muda`,
   `tray-icon`, `rfd`, `gtk`, …) at an older version. Move it to the version
@@ -69,19 +79,23 @@ the upgrade doesn't touch them, so check them against the notes yourself.
 
 ```bash
 rata codegen                                  # the bindings may change shape
-cargo fmt
-cargo clippy --all-targets -- -D warnings
-cargo test
-(cd app && npm run build)
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+(cd app && npm run build)                     # and `npm run check`, if it has it
 rata check                                    # bindings, versions, abilities, startup problems
 ```
 
-`rata check` fails with `elyra-versions-differ` when a part was left behind.
+And whatever else the project's CI runs, its UI tests too. `rata check`
+fails with `elyra-versions-differ` when a part was left behind.
 With a Laravel half, run its tests too, and say that the server is deployed
 before the new desktop app is released: it has to answer the installed ones
-as well. Then look at the running app
-(`rata dev`, `matrix_screenshot`): a changed component shows there, not in
-the tests.
+as well.
+
+Then look at the running app (`rata dev`, `matrix_screenshot`): a changed
+component shows there, not in the tests. It opens the developer's own data,
+so ask first, or point it at another database if the app has a way. If you
+can't, look at what the UI tests' screenshots show, and say so.
 
 ## 6. Say what happened
 

@@ -9,6 +9,27 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- `rata --version`, and `rata <command> --help` shows the help. It ran the
+  command.
+
+### Changed
+
+- **`rata upgrade` no longer takes an app back unasked.** With a rata older
+  than the app it planned a move to its own, older release. It now stops and
+  says which rata to install; `rata upgrade <version>` still goes back.
+- `rata upgrade --dry-run` tells what each release changed, deprecated and
+  removed as well, oldest first, and says how to get the newest rata. The
+  notes' links work outside the repository.
+- The upgrade skill, after an agent's first upgrade of a real app with it:
+  the version in scripts and docs, workspaces with more crates, what the
+  project's CI runs, and an old `rata`.
+
+### Fixed
+
+- A new app builds without Svelte's warnings about `class:`.
+
 ## [0.73.0] — 2026-12-23
 
 **Agents that know the framework.** A coding agent can upgrade an app,

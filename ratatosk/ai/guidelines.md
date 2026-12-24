@@ -182,6 +182,7 @@ root names the app crate, the frontend folder and the database.
   with them. Follow `elyra-upgrading`; never change one of the versions
   alone.
 - rata never edits `main.rs` or `Cargo.toml`: it prints the lines to add.
+  Only `rata upgrade` changes `Cargo.toml`, and only Elyra's version there.
 
 ### Checks
 
@@ -190,3 +191,6 @@ root names the app crate, the frontend folder and the database.
   `invoke_validation_errors`, `live`, `mcp()`).
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before you're
   done.
+- In a workspace with more crates, add `--workspace` to `cargo test` and
+  `cargo clippy`, and `--all` to `cargo fmt`: without it only the app's own
+  crate is checked. The project's CI file says what has to pass.
