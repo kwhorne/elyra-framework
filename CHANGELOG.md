@@ -9,6 +9,27 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.76.0] — 2026-12-24
+
+**Windows where you want them.** A window can be see-through, open on a
+chosen screen and be moved to another, and its page hears of a file on its
+way in before it's dropped. On macOS an app can have an Edit menu of its own.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.76.0 ratatosk --force
+```
+
+- Nothing has to change in an app. One that writes out a whole
+  `WindowConfig { .. }` rather than `WindowConfig::new(..)` needs the two new
+  fields, or `..Default::default()`.
+- On macOS a window with `persist_window_state` now opens at the size the
+  user gave it, where it kept the size it first opened with.
+
+The see-through windows and the placing have been tried in real windows on
+macOS only.
+
 ### Added
 
 - **See-through windows** ([RFC 0113](docs/proposals/0113-see-through-placed-dragged.md)):
@@ -6293,7 +6314,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...HEAD
+[0.76.0]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...v0.74.0
 [0.73.1]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...v0.73.1
