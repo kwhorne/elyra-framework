@@ -253,7 +253,9 @@ Route::elyraAssistant();   // POST /elyra/assistant/v1/messages
   `X-Accel-Buffering: no`; a server that buffers anyway sets
   `ELYRA_ASSISTANT_STREAM=false`, and the desktop asks for answers whole.
 - Listen to `Elyra\Backend\Events\AssistantUsed` to record each user's
-  tokens.
+  tokens. `$inputTokens` is the whole prompt; `$cacheReadTokens` and
+  `$cacheWriteTokens` are the parts of it Claude's prompt cache read back
+  and kept, priced apart.
 - **Code mode** (the desktop's `Assistant::code_mode()`) is refused with a
   `422` unless `ELYRA_ASSISTANT_CODE_EXECUTION=true`
   (`config('elyra.assistant.code_execution')`). It's the server owner's

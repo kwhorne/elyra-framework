@@ -9,6 +9,19 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Changed
+
+- **The app's assistant uses Claude's prompt cache.** Each tool step and each
+  question sends the tools, the instructions and the conversation again, and
+  Claude now reads back what it kept of them for a fraction of the price. On
+  for five minutes unless the app says otherwise:
+  `Assistant::cache_prompt(PromptCache::OneHour)`, or `None` to turn it off.
+  Not yet tried against Claude itself.
+  **Migration, with the assistant through Laravel:** update
+  `elyracode/elyra-backend` to 0.74.0 or later before the desktop. An older
+  package answers as before, but leaves the cached part out of the tokens
+  `AssistantUsed` reports.
+
 ## [0.74.0] — 2026-12-24
 
 **Ask about a file.** The AI SDK sends images, PDFs and text files with a

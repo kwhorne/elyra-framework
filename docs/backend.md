@@ -2337,7 +2337,10 @@ ELYRA_ASSISTANT_WEB_SEARCH=false
   of who used how much. `$inputTokens` is the whole prompt;
   `$cacheReadTokens` and `$cacheWriteTokens` are the parts of it that
   [prompt caching](ai.md#prompt-caching) read back and kept, which are
-  priced apart.
+  priced apart. The assistant
+  [uses it](assistant.md#the-conversation) unless the app turns it off. A
+  package older than 0.74.0 leaves both parts out of `$inputTokens`, so
+  update it before the desktop.
 - [Attachments](ai.md#attachments) go through here in the request's body,
   a third larger than the file. PHP's `post_max_size` (8 MB by default) and
   the web server's own limit decide how large.

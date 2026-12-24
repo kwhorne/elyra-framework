@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::agent::{invalid_input, positional, validation_bag, Caller};
-use crate::ai::{Ai, Message};
+use crate::ai::{Ai, Message, PromptCache};
 use crate::command::CommandRegistry;
 use crate::container::{Ctx, WeakCtx};
 use crate::mcp::{Mcp, Tool};
@@ -156,6 +156,8 @@ pub struct Assistant {
     /// `.web_search(..)`: the model may search the web, and its answer cites
     /// what it found.
     web_search: Option<crate::ai::WebSearch>,
+    /// `.cache_prompt(..)`: how long Claude keeps the conversation so far.
+    cache_prompt: Option<PromptCache>,
 }
 
 /// What a request may write when the app doesn't say: room for a long
@@ -183,6 +185,7 @@ impl Assistant {
             window_context: true,
             code_mode: false,
             web_search: None,
+            cache_prompt: Some(PromptCache::FiveMinutes),
         }
     }
 
@@ -314,6 +317,23 @@ impl Assistant {
     /// output together; the window can start a new one.
     pub fn max_tokens_per_conversation(mut self, max: u64) -> Self {
         self.max_conversation_tokens = Some(max);
+        self
+    }
+
+    /// How long Claude keeps the tools, the instructions and the
+    /// conversation so far, so the next request reads them back for a
+    /// fraction of the price: [`PromptCache::FiveMinutes`] unless set, and
+    /// `None` turns it off. Every tool step and every later question sends
+    /// all of it again, so it pays off from the second request on; an
+    /// assistant that mostly answers one question without a tool costs a
+    /// little less without. [`PromptCache::OneHour`] is for users who take
+    /// longer between questions, and costs more to write.
+    ///
+    /// Anthropic's models only; OpenAI caches by itself. What was read back
+    /// still counts towards
+    /// [`max_tokens_per_conversation`](Self::max_tokens_per_conversation).
+    pub fn cache_prompt(mut self, keep: impl Into<Option<PromptCache>>) -> Self {
+        self.cache_prompt = keep.into();
         self
     }
 
@@ -1059,6 +1079,9 @@ impl Assistants {
             }
             if let Some(search) = &config.web_search {
                 chat = chat.web_search(search.clone());
+            }
+            if let Some(keep) = config.cache_prompt {
+                chat = chat.cache_prompt(keep);
             }
             for message in history.clone() {
                 chat = chat.message(message);

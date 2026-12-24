@@ -1,13 +1,14 @@
 //! The assistant's code mode (RFC 0027): Claude calls the app's tools from
 //! code in Anthropic's code execution sandbox (programmatic tool calling),
 //! each call checked as any call is, confirmations still the user's. Against
-//! a local server standing in for the Messages API.
+//! a local server standing in for the Messages API, which also shows what a
+//! conversation keeps in the prompt cache (RFC 0112).
 #![cfg(feature = "ai")]
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use elyra::ai::{Ai, Provider};
+use elyra::ai::{Ai, PromptCache, Provider};
 use elyra::assistant::{Assistant, AssistantEvent};
 use elyra::testing::TestApp;
 use elyra::{command, commands, App, Ctx};
@@ -24,6 +25,12 @@ static DELETED: AtomicUsize = AtomicUsize::new(0);
 async fn invoices_show(_ctx: Ctx, id: i64) -> Value {
     SHOWN.fetch_add(1, Ordering::SeqCst);
     json!({ "id": id, "total": 100 })
+}
+
+/// What the invoices come to.
+#[command(can = "invoices.view")]
+async fn invoices_total(_ctx: Ctx) -> i64 {
+    100
 }
 
 /// Delete an invoice. It can't be undone.
@@ -130,7 +137,7 @@ fn app(url: &str, assistant: Assistant) -> TestApp {
         .build();
     TestApp::new(
         App::new()
-            .commands(commands![invoices_show, invoices_delete])
+            .commands(commands![invoices_show, invoices_total, invoices_delete])
             .swap(ai)
             .assistant(assistant),
     )
@@ -250,6 +257,67 @@ async fn code_cant_call_a_tool_the_user_confirms() {
         .as_str()
         .unwrap()
         .contains("call it directly, so the user can confirm it"));
+}
+
+/// RFC 0112: each request starts with all of the one before it, to the
+/// letter, or Claude finds nothing of what it kept.
+#[tokio::test]
+async fn a_conversation_is_kept_in_claudes_cache_from_step_to_step_and_turn_to_turn() {
+    let said = |text: &str| {
+        json!({
+            "type": "message", "role": "assistant", "stop_reason": "end_turn",
+            "content": [{ "type": "text", "text": text }],
+            "usage": { "input_tokens": 10, "output_tokens": 5 },
+        })
+    };
+    let answers = || {
+        vec![
+            json!({
+                "type": "message", "role": "assistant", "stop_reason": "tool_use",
+                "content": [{ "type": "tool_use", "id": "t1", "name": "invoices_total", "input": {} }],
+                "usage": { "input_tokens": 10, "output_tokens": 5 },
+            }),
+            said("It's 100."),
+            said("Yes."),
+        ]
+    };
+    let marks = |body: &Value| body.to_string().matches("cache_control").count();
+
+    for (assistant, mark) in [
+        (assistant(), json!({ "type": "ephemeral" })),
+        (
+            assistant().code_mode().cache_prompt(PromptCache::OneHour),
+            json!({ "type": "ephemeral", "ttl": "1h" }),
+        ),
+    ] {
+        let (url, seen) = model(answers()).await;
+        let app = app(&url, assistant);
+        // Two screens: the note of each is with its question, not before it.
+        let first = app.assistant().at("/invoices/1").prompt("Total?").await;
+        assert_eq!(first.answer.as_deref(), Ok("It's 100."));
+        let second = app.assistant().at("/invoices").prompt("Sure?").await;
+        assert_eq!(second.answer.as_deref(), Ok("Yes."));
+
+        let seen = seen.lock();
+        assert_eq!(seen.len(), 3);
+        for body in seen.iter() {
+            assert_eq!(body["system"][0]["cache_control"], mark);
+            assert_eq!(body["cache_control"], mark);
+            assert_eq!(marks(body), 2);
+            assert_eq!(body["tools"], seen[0]["tools"]);
+            assert_eq!(body["system"], seen[0]["system"]);
+            assert_eq!(body["messages"][0], seen[0]["messages"][0]);
+        }
+        // The question, the tool call and its result; then the next question.
+        assert_eq!(seen[1]["messages"].as_array().unwrap().len(), 3);
+        assert_eq!(seen[2]["messages"].as_array().unwrap().len(), 3);
+    }
+
+    // Turned off, nothing is marked.
+    let (url, seen) = model(answers()).await;
+    let app = app(&url, assistant().cache_prompt(None));
+    app.assistant().prompt("Total?").await;
+    assert!(seen.lock().iter().all(|body| marks(body) == 0));
 }
 
 #[tokio::test]

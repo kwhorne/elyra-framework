@@ -268,6 +268,17 @@ async fn the_assistant_reaches_claude_through_laravel() {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(tools, ["customers_count"]);
+        // What Claude is to keep for the next step is marked, and the next
+        // step starts the same.
+        for request in seen.iter() {
+            let mark = json!({ "type": "ephemeral" });
+            assert_eq!(request.body["cache_control"], mark);
+            assert_eq!(request.body["system"][0]["cache_control"], mark);
+            for part in ["tools", "system"] {
+                assert_eq!(request.body[part], first.body[part]);
+            }
+            assert_eq!(request.body["messages"][0], first.body["messages"][0]);
+        }
         assert_eq!(seen[1].body["messages"][1]["content"], thought);
         let result = &seen[1].body["messages"][2]["content"][0];
         assert_eq!(result["type"], "tool_result");
