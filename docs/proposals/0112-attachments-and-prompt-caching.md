@@ -68,4 +68,7 @@ for a fraction of the price, but only when the request says where.
 - The Files API: a file uploaded once and named by its id. It leaves the
   file at the provider until it's deleted.
 - Citations into an attached document.
-- Attachments and caching in the app's assistant (`App::assistant`).
+- Attachments in the app's assistant (`App::assistant`). Caching there came
+  after this RFC: `Assistant::cache_prompt`, on for five minutes unless the
+  app says otherwise, since an assistant sends its tools and the whole
+  conversation again at each step.

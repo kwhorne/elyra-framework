@@ -197,7 +197,17 @@ instructions, and then your `instructions`.
   cuts answers short. Behind
   `Backend::assistant()`, Laravel's route lowers it to the server's own cap.
 - `Assistant::max_tokens_per_conversation(n)` ends a conversation that has
-  used `n` tokens. The window can start a new one.
+  used `n` tokens, those read from Claude's cache included. The window can
+  start a new one.
+- `Assistant::cache_prompt(..)` says how long Claude keeps the tools, the
+  instructions and the conversation so far
+  ([prompt caching](ai.md#prompt-caching)). It's on, for five minutes since
+  last used: each tool step and each question sends all of it again, and
+  what was kept is read back for a fraction of the price.
+  `PromptCache::OneHour` is for users who take longer between questions and
+  costs more to write; `None` turns it off, for an assistant that mostly
+  answers one question without a tool. Through Laravel, `AssistantUsed`
+  tells how much was read back.
 - Within a turn, each step's answer goes back to the model as it came,
   thinking blocks and their signatures included, with the tool results.
   Between turns only the text is kept.
