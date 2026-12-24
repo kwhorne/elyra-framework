@@ -9,6 +9,29 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.75.0] — 2026-12-24
+
+**An assistant that costs less.** The app's assistant has Claude keep the
+conversation between its steps and questions, and read it back for a fraction
+of the price.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.75.0 ratatosk --force
+```
+
+- **An app with the assistant through Laravel:** update the
+  `elyracode/elyra-backend` package on the server first, to 0.74.0 or later.
+  With an older one the assistant works, but `AssistantUsed` reports too few
+  tokens.
+- Nothing has to change in other apps. An assistant that mostly answers one
+  question without a tool is a little cheaper with
+  `Assistant::cache_prompt(None)`.
+
+It hasn't been run against Claude itself yet, so what it saves isn't
+measured.
+
 ### Changed
 
 - **The app's assistant uses Claude's prompt cache.** Each tool step and each
@@ -16,11 +39,7 @@ called out under **Changed** with a migration note.
   Claude now reads back what it kept of them for a fraction of the price. On
   for five minutes unless the app says otherwise:
   `Assistant::cache_prompt(PromptCache::OneHour)`, or `None` to turn it off.
-  Not yet tried against Claude itself.
-  **Migration, with the assistant through Laravel:** update
-  `elyracode/elyra-backend` to 0.74.0 or later before the desktop. An older
-  package answers as before, but leaves the cached part out of the tokens
-  `AssistantUsed` reports.
+  See [The conversation](docs/assistant.md#the-conversation).
 
 ## [0.74.0] — 2026-12-24
 
@@ -6241,7 +6260,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...v0.74.0
 [0.73.1]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...v0.73.1
 [0.73.0]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...v0.73.0
