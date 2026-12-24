@@ -9,6 +9,33 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.74.0] — 2026-12-24
+
+**Ask about a file.** The AI SDK sends images, PDFs and text files with a
+prompt, and has Claude keep the start of a prompt so the next question about
+the same file costs less. The assistant's requests also reach Claude through
+Laravel as they were sent.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.74.0 ratatosk --force
+```
+
+- **An app with the assistant through Laravel:** update the
+  `elyracode/elyra-backend` package on the server. It fixes what Claude was
+  sent from the second step on (see Fixed). The order doesn't matter: either
+  side works with the other's older release.
+- **An app that uses `elyra::ai` itself** may have to change up to three
+  things, and the compiler points at each: `Message { role, content }` becomes
+  `Message::user(..)` or `Message::assistant(..)`, a `Usage { .. }` literal
+  becomes `Usage::default()` with its fields set, and a `match` on
+  `elyra::ai::Error` needs a `_` arm.
+- Nothing has to change in other apps.
+
+Neither attachments nor prompt caching has been run against a provider's real
+API yet; they follow the providers' documentation.
+
 ### Added
 
 - **Attachments in the AI SDK** ([RFC 0112](docs/proposals/0112-attachments-and-prompt-caching.md)):
@@ -6201,7 +6228,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...v0.74.0
 [0.73.1]: https://github.com/kwhorne/elyra-framework/compare/v0.73.0...v0.73.1
 [0.73.0]: https://github.com/kwhorne/elyra-framework/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/kwhorne/elyra-framework/compare/v0.71.1...v0.72.0
