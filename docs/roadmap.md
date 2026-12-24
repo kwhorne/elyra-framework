@@ -283,6 +283,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **Ask about a file (v0.74.0)** —
+  [RFC 0112](proposals/0112-attachments-and-prompt-caching.md): attachments
+  and prompt caching in the AI SDK.
 - **Agents that know the framework (v0.73.0)** — skills for upgrading,
   testing, the desktop side and the AI SDK, `upgrade_notes`, and the agent
   files in every new app.
@@ -616,8 +619,8 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   [RFC 0047](proposals/0047-relations-on-any-key.md); composite keys in
   v0.51.0, [RFC 0044](proposals/0044-composite-keys.md).)
 - **AI SDK** — attachments and prompt caching
-  ([RFC 0112](proposals/0112-attachments-and-prompt-caching.md), done, in
-  the next release). Next: conversations kept in the app's database, effort,
+  ([RFC 0112](proposals/0112-attachments-and-prompt-caching.md), done in
+  v0.74.0). Next: conversations kept in the app's database, effort,
   and approval of a tool's call in the SDK itself. The providers' keys as
   repository secrets, so the Live AI
   workflow tests something, and the first live run confirms how OpenAI
