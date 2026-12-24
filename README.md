@@ -164,16 +164,18 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.73.0", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.73.1", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.73.0** — **agents that know the framework**: skills for upgrading,
+**v0.73.1** — **an upgrade only goes forward**: `rata upgrade` with a `rata`
+older than the app stops instead of taking the app back, and its dry run
+tells what each release changed (see the [changelog](CHANGELOG.md)). In
+0.73.0, **agents that know the framework**: skills for upgrading,
 testing, the desktop side and the AI SDK in every new app, `rata mcp dev`
 telling what a newer release asks of the app, an AI SDK that says when an
-answer isn't whole, and Claude Sonnet 5.6 as its default (see the
-[changelog](CHANGELOG.md)). In 0.72.0, **a current window**: the shell on
+answer isn't whole, and Claude Sonnet 5.6 as its default. In 0.72.0, **a current window**: the shell on
 `tao` 0.38 and `wry` 0.58, with their fixes on macOS, Linux and Windows, and
 Linux builds without `libxdo`. In 0.71.1, **security
 updates**: `serde_json` past three advisories, one of them a stack overflow
@@ -603,7 +605,7 @@ caching), and the shared [`Cache`](docs/cache.md) / [`Storage`](docs/storage.md)
 [`substrate-core`](docs/substrate.md) contract. See the
 [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
-Every milestone is compiled, clippy-clean and tested — 1625 Rust tests and 1513
+Every milestone is compiled, clippy-clean and tested — 1627 Rust tests and 1513
 TypeScript and Svelte tests, with the IPC surface covered end to end and CI running across
 macOS, Linux and Windows. GUI/OS integrations are launch-smoked, with visual /
 side-effecting steps called out as unverified.
