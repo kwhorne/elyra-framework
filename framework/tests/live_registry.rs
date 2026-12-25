@@ -226,10 +226,14 @@ async fn every_window_watching_gets_it() {
 
 #[tokio::test]
 async fn a_burst_of_writes_is_coalesced() {
-    // Coalescing promises fewer updates than writes — not exactly one, since a
-    // slow disk can stretch the burst past the window — and the final state.
-    let (app, path) = app(Duration::from_millis(400)).await;
+    // Coalescing promises at most one update per window, and the final state.
+    // Not one for the whole burst, nor fewer than the writes: a slow disk can
+    // take longer than the window over each write. So hold it to the time the
+    // burst took; written quickly, that's one update.
+    const WINDOW: Duration = Duration::from_millis(400);
+    let (app, path) = app(WINDOW).await;
     let mut count = app.live::<i64>("teams_count", ()).await;
+    let started = std::time::Instant::now();
     for i in 0..10 {
         app.invoke_ok::<Team>("teams_store", (format!("t{i}"),))
             .await;
@@ -239,7 +243,11 @@ async fn a_burst_of_writes_is_coalesced() {
         count.next().await;
         updates += 1;
     }
-    assert!(updates < 10, "{updates} updates for 10 writes");
+    let took = started.elapsed();
+    assert!(
+        updates * WINDOW <= took,
+        "{updates} updates for 10 writes in {took:?}, with a window of {WINDOW:?}"
+    );
     assert!(
         !count.updated_within(QUIET).await,
         "and nothing after the last"
