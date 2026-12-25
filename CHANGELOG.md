@@ -9,6 +9,15 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Menu titles that change while the app runs**
+  ([Application menu](docs/menu.md#titles-that-change)): a submenu with an id
+  (`Submenu::new("File").id("file")`) takes `menu.set("file", { label })` and
+  `AppMenu::set`, as an item does, on every window's menu bar. It can be
+  greyed out too. An app that changes language no longer needs a restart for
+  its menu titles.
+
 ## [0.76.0] — 2026-12-24
 
 **Windows where you want them.** A window can be see-through, open on a

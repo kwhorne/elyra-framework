@@ -243,6 +243,10 @@ As designed, with these specifics:
   a second took it away, and the nested submenu has its items. Windows' and
   Linux's menu bars haven't been looked at.
 
+**Added later:** a submenu can have an id (`Submenu::id`), and its title and
+whether it's greyed out then change through the same `set`. Submenus share
+their ids with the items, and an id used twice is a configuration problem.
+
 ## Decisions
 
 1. **A check item's mark doesn't flip by itself**: the click says the id

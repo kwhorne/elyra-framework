@@ -2511,16 +2511,23 @@ export function onMenu(handler: (id: string) => void): () => void {
   });
 }
 
-/** A change to a menu item (RFC 0055): what's set changes, the rest stays. */
+/**
+ * A change to a menu item, or to a submenu with an id (RFC 0055): what's set
+ * changes, the rest stays.
+ */
 export interface MenuState {
   /** Clickable, or greyed out. */
   enabled?: boolean;
   /** A check item's mark; ignored on an item that isn't one. */
   checked?: boolean;
+  /** The item's label, or the submenu's title. */
   label?: string;
 }
 
-/** A menu item as it is now. `checked` is `null` on an item that isn't a check item. */
+/**
+ * A menu item, or a submenu with an id, as it is now. `checked` is `null` on
+ * anything that isn't a check item.
+ */
 export interface MenuItemState {
   enabled: boolean;
   checked: boolean | null;
@@ -2543,19 +2550,21 @@ async function menuCall<T>(op: string, body: unknown): Promise<T> {
  * The app's menu items at runtime (RFC 0055), declared in Rust with
  * `App::menu(..)`: grey one out, set a check item's mark, relabel one. Every
  * window's menu bar follows. A check item's mark doesn't flip on a click:
- * the app sets it from its own state.
+ * the app sets it from its own state. A submenu that has an id
+ * (`Submenu::id`) changes its title the same way.
  *
  * ```ts
  * menu.set("doc.save", { enabled: dirty });
  * menu.set("doc.track", { checked: tracking });
+ * menu.set("doc", { label: "Dokument" });
  * ```
  */
 export const menu = {
-  /** Change item `id`. `false` when the menu has no such item. */
+  /** Change item or submenu `id`. `false` when the menu has neither. */
   set(id: string, state: MenuState): Promise<boolean> {
     return menuCall<boolean>("set", { id, ...state });
   },
-  /** Item `id` as it is now, or `null`. */
+  /** Item or submenu `id` as it is now, or `null`. */
   state(id: string): Promise<MenuItemState | null> {
     return menuCall<MenuItemState | null>("state", id);
   },

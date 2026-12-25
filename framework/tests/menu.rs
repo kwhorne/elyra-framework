@@ -10,6 +10,7 @@ use elyra::{App, AppMenu, Item, Menu, MenuItemState, Submenu, SystemItem, Window
 fn menu() -> Menu {
     Menu::new().submenu(
         Submenu::new("Document")
+            .id("doc")
             .entry(
                 Item::new("doc.save", "Save")
                     .accelerator("CmdOrCtrl+S")
@@ -98,6 +99,30 @@ async fn the_page_greys_out_checks_and_relabels_an_item() {
     // Rust sees the same state.
     assert_eq!(app_menu.state("doc.track").unwrap().checked, Some(true));
     assert!(app_menu.state("zoom.in").is_some());
+}
+
+#[tokio::test]
+async fn the_page_changes_a_submenus_title() {
+    let prepared = App::new().menu(menu()).prepare();
+    let app_menu = prepared.ctx.get::<AppMenu>();
+    let shell = TestShell::new(prepared);
+    let res = shell
+        .handle(post(
+            &shell,
+            "set",
+            set("doc", None, None, Some("Dokument")),
+        ))
+        .await;
+    assert_eq!(res.status(), 200);
+    assert!(rmp_serde::from_slice::<bool>(res.body()).unwrap());
+    let res = shell
+        .handle(post(&shell, "state", rmp_serde::to_vec(&"doc").unwrap()))
+        .await;
+    let doc: Option<MenuItemState> = rmp_serde::from_slice(res.body()).unwrap();
+    assert_eq!(doc.unwrap().label, "Dokument");
+    // Its items are as they were, and the submenu without an id isn't there.
+    assert_eq!(app_menu.state("doc.save").unwrap().label, "Save");
+    assert!(app_menu.state("Zoom").is_none());
 }
 
 #[tokio::test]

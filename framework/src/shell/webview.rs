@@ -904,11 +904,12 @@ fn seen(
     }
 }
 
-/// A native menu item the app's [`crate::menu::Menu`] declared, kept so a
-/// change to it reaches every window's copy (RFC 0055). A handle: cloning it
-/// is the same item.
+/// A native menu item the app's [`crate::menu::Menu`] declared, or a submenu
+/// it gave an id, kept so a change to it reaches every window's copy (RFC
+/// 0055). A handle: cloning it is the same item.
 #[derive(Clone)]
 enum NativeItem {
+    Submenu(muda::Submenu),
     Plain(muda::MenuItem),
     Check(muda::CheckMenuItem),
 }
@@ -986,6 +987,10 @@ fn apply_menu_state(id: &str, state: &crate::menu::AppMenu) {
     {
         for item in &copies {
             match item {
+                NativeItem::Submenu(submenu) => {
+                    submenu.set_enabled(now.enabled);
+                    submenu.set_text(&now.label);
+                }
                 NativeItem::Plain(item) => {
                     item.set_enabled(now.enabled);
                     item.set_text(&now.label);
@@ -1000,6 +1005,17 @@ fn apply_menu_state(id: &str, state: &crate::menu::AppMenu) {
             }
         }
     }
+}
+
+/// Keep `item` under `id`, for [`apply_menu_state`] to find.
+fn keep_native(id: &str, item: NativeItem) {
+    NATIVE_ITEMS.with(|items| {
+        items
+            .borrow_mut()
+            .entry(id.to_owned())
+            .or_default()
+            .push(item)
+    });
 }
 
 /// Whether `id` is one of the app's check items: its mark is set again after
@@ -1036,7 +1052,17 @@ fn native_submenu(
     use muda::{accelerator::Accelerator, CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu};
 
     let here = Platform::current();
-    let submenu = Submenu::new(&sm.title, true);
+    let now = sm
+        .id
+        .as_deref()
+        .and_then(|id| state.and_then(|s| s.state(id)));
+    let submenu = Submenu::new(
+        now.as_ref().map_or(sm.title.as_str(), |n| n.label.as_str()),
+        now.as_ref().is_none_or(|n| n.enabled),
+    );
+    if let Some(id) = &sm.id {
+        keep_native(id, NativeItem::Submenu(submenu.clone()));
+    }
     for entry in &sm.items {
         match entry {
             MenuEntry::Separator => {
@@ -1096,13 +1122,7 @@ fn native_submenu(
                         NativeItem::Plain(plain)
                     }
                 };
-                NATIVE_ITEMS.with(|items| {
-                    items
-                        .borrow_mut()
-                        .entry(item.id.clone())
-                        .or_default()
-                        .push(native)
-                });
+                keep_native(&item.id, native);
             }
             MenuEntry::Item(_) | MenuEntry::Check(..) => {}
         }

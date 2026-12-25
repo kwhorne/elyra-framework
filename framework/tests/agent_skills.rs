@@ -190,6 +190,7 @@ fn desktop_snippets() {
         .menu(
             Menu::new().submenu(
                 Submenu::new("Edit")
+                    .id("edit")
                     .replaces_edit()
                     .system(SystemItem::Cut)
                     .system(SystemItem::Copy)

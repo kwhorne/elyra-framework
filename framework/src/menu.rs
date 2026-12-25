@@ -9,7 +9,8 @@
 //!
 //! Items can be check items, greyed out, relabelled at runtime (RFC 0055):
 //! [`AppMenu::set`] from Rust, `menu.set(id, { .. })` from the page, on every
-//! window's menu at once. The platform's own items ([`SystemItem`]: Cut,
+//! window's menu at once; so can a submenu that has an id
+//! ([`Submenu::id`]). The platform's own items ([`SystemItem`]: Cut,
 //! Copy, Paste, …) go through its responder chain, which the page can't.
 //!
 //! This is data-only (no platform types), so it compiles everywhere.
@@ -43,6 +44,8 @@ pub struct Menu {
 /// A titled submenu of entries.
 #[derive(Clone, Debug)]
 pub struct Submenu {
+    /// What [`AppMenu::set`] knows it by, for a title that changes.
+    pub(crate) id: Option<String>,
     pub(crate) title: String,
     pub(crate) items: Vec<MenuEntry>,
     pub(crate) only: Platform,
@@ -293,6 +296,25 @@ impl Menu {
         out
     }
 
+    /// Every submenu that has an id, however deep.
+    pub(crate) fn named_submenus(&self) -> Vec<(&str, &Submenu)> {
+        fn walk<'a>(sub: &'a Submenu, out: &mut Vec<(&'a str, &'a Submenu)>) {
+            if let Some(id) = &sub.id {
+                out.push((id, sub));
+            }
+            for entry in &sub.items {
+                if let MenuEntry::Submenu(inner) = entry {
+                    walk(inner, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for sub in &self.submenus {
+            walk(sub, &mut out);
+        }
+        out
+    }
+
     /// The app's own Edit menus on macOS ([`Submenu::replaces_edit`]).
     fn edit_menus(&self) -> impl Iterator<Item = &Submenu> {
         self.submenus
@@ -369,6 +391,16 @@ impl Menu {
                 seen.push(&item.id);
             }
         }
+        for (id, sub) in self.named_submenus() {
+            if seen.contains(&id) {
+                problems.push(format!(
+                    "App::menu: the id `{id}` of the submenu `{}` is used twice; it needs its own, to say which one to change",
+                    sub.title
+                ));
+            } else {
+                seen.push(id);
+            }
+        }
         problems.dedup();
         problems
     }
@@ -378,11 +410,25 @@ impl Submenu {
     /// A submenu with the given title.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
+            id: None,
             title: title.into(),
             items: Vec::new(),
             only: Platform::ALL,
             replaces_edit: false,
         }
+    }
+
+    /// Give it an id, so its title can change while the app runs, as an
+    /// item's label can: [`AppMenu::set`], or `menu.set(id, { label })` from
+    /// the page. For an app that changes language without a restart. Items
+    /// and submenus share their ids, so each needs its own.
+    ///
+    /// ```ignore
+    /// Submenu::new("File").id("file").item("file.new", "New")
+    /// ```
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// Append a clickable item (emits `elyra:menu` with `id`).
@@ -481,7 +527,8 @@ impl Submenu {
     }
 }
 
-/// A change to an item's state: what's `Some` changes, the rest stays.
+/// A change to an item's state, or to a submenu's: what's `Some` changes,
+/// the rest stays.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct MenuState {
     #[serde(default)]
@@ -489,11 +536,13 @@ pub struct MenuState {
     /// A check item's mark; ignored on an item that isn't one.
     #[serde(default)]
     pub checked: Option<bool>,
+    /// The item's label, or the submenu's title.
     #[serde(default)]
     pub label: Option<String>,
 }
 
-/// An item's state now, as [`AppMenu::state`] gives it.
+/// The state now of an item, or of a submenu with an id, as
+/// [`AppMenu::state`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct MenuItemState {
     pub enabled: bool,
@@ -505,8 +554,9 @@ pub struct MenuItemState {
 /// Who [`AppMenu`] tells of a change: the id of the item.
 type Changed = Box<dyn Fn(&str) + Send + Sync>;
 
-/// The menu's items as they are now, bound in the container: change one with
-/// [`set`](Self::set), and every window's menu follows (RFC 0055).
+/// The menu's items as they are now, and its submenus that have an id, bound
+/// in the container: change one with [`set`](Self::set), and every window's
+/// menu follows (RFC 0055).
 pub struct AppMenu {
     items: Mutex<HashMap<String, MenuItemState>>,
     /// Told of each change; the window's loop, once there is one.
@@ -517,6 +567,16 @@ impl AppMenu {
     pub(crate) fn new(menu: Option<&Menu>) -> Self {
         let items = menu
             .map(|m| {
+                let submenus = m.named_submenus().into_iter().map(|(id, sub)| {
+                    (
+                        id.to_owned(),
+                        MenuItemState {
+                            enabled: true,
+                            checked: None,
+                            label: sub.title.clone(),
+                        },
+                    )
+                });
                 m.items()
                     .into_iter()
                     .map(|(item, checked)| {
@@ -529,6 +589,7 @@ impl AppMenu {
                             },
                         )
                     })
+                    .chain(submenus)
                     .collect()
             })
             .unwrap_or_default();
@@ -545,7 +606,8 @@ impl AppMenu {
     }
 
     /// Change the item `id`: greyed out or not, its mark (a check item's),
-    /// its label. `false` when the menu has no such item.
+    /// its label. A submenu with that id ([`Submenu::id`]) changes the same
+    /// way, its label being its title. `false` when the menu has neither.
     pub fn set(&self, id: &str, state: MenuState) -> bool {
         {
             let mut items = self.items.lock();
@@ -568,7 +630,7 @@ impl AppMenu {
         true
     }
 
-    /// The item `id` as it is now.
+    /// The item `id`, or the submenu with that id, as it is now.
     pub fn state(&self, id: &str) -> Option<MenuItemState> {
         self.items.lock().get(id).cloned()
     }
@@ -714,6 +776,58 @@ mod tests {
         assert_eq!(state.state("doc.track").unwrap().checked, Some(false));
         assert!(!state.set("nope", MenuState::default()));
         assert_eq!(*told.lock(), ["doc.save", "doc.open", "doc.track"]);
+    }
+
+    #[test]
+    fn a_submenu_with_an_id_changes_its_title_as_an_item_does() {
+        let menu = Menu::new().submenu(
+            Submenu::new("View")
+                .id("view")
+                .submenu(Submenu::new("Zoom").id("view.zoom").item("zoom.in", "In")),
+        );
+        assert!(menu.problems().is_empty());
+        let state = AppMenu::new(Some(&menu));
+        let told = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let heard = told.clone();
+        state.on_change(move |id| heard.lock().push(id.to_owned()));
+        assert_eq!(
+            state.state("view"),
+            Some(MenuItemState {
+                enabled: true,
+                checked: None,
+                label: "View".into()
+            })
+        );
+        for (id, title) in [("view", "Vis"), ("view.zoom", "Forstørr")] {
+            assert!(state.set(
+                id,
+                MenuState {
+                    label: Some(title.into()),
+                    // Not a check item: ignored.
+                    checked: Some(true),
+                    ..Default::default()
+                }
+            ));
+            let now = state.state(id).unwrap();
+            assert_eq!((now.label.as_str(), now.checked), (title, None));
+        }
+        assert_eq!(*told.lock(), ["view", "view.zoom"]);
+
+        // Without an id it can't be named: not by its title either.
+        let state = AppMenu::new(Some(&Menu::new().submenu(Submenu::new("View"))));
+        assert!(!state.set("View", MenuState::default()));
+    }
+
+    #[test]
+    fn a_submenus_id_is_its_own() {
+        let shared = Menu::new()
+            .submenu(Submenu::new("File").id("file").item("file", "File"))
+            .submenu(Submenu::new("Files").id("files"))
+            .submenu(Submenu::new("More").submenu(Submenu::new("Again").id("files")));
+        let problems = shared.problems();
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].contains("`file` of the submenu `File` is used twice"));
+        assert!(problems[1].contains("`files` of the submenu `Again` is used twice"));
     }
 
     #[test]
