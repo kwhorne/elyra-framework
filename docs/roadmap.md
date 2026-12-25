@@ -283,6 +283,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **Menus in the language just chosen (v0.77.0)** — a submenu with an id
+  changes its title while the app runs
+  ([RFC 0055](proposals/0055-menus-that-change.md)).
 - **Windows where you want them (v0.76.0)** — see-through windows, a place
   per screen, files on their way in, and an Edit menu of the app's own
   (RFC 0113).

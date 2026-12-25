@@ -9,6 +9,23 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.77.0] — 2026-12-25
+
+**Menus in the language just chosen.** A menu's title can change while the
+app runs, as its items could, so an app that changes language no longer
+keeps its old "File" and "View" until it's started again.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.77.0 ratatosk --force
+```
+
+- Nothing has to change in an app. One that wants its menu titles to change
+  gives its submenus an id.
+
+The titles have been seen to change in the menu bar on macOS only.
+
 ### Added
 
 - **Menu titles that change while the app runs**
@@ -6323,7 +6340,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...HEAD
+[0.77.0]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/kwhorne/elyra-framework/compare/v0.73.1...v0.74.0
