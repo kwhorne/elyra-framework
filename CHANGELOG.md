@@ -9,6 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.77.1] — 2026-12-26
+
+**The header you set.** A header set on an `Http` request is sent instead of
+the framework's default, not beside it, so a service that can answer in both
+JSON and XML gives the one asked for.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.77.1 ratatosk --force
+```
+
+- Nothing has to change in an app. One that worked around the default, with
+  `.header("Accept", "application/xml, */*")` say, can ask for what it wants
+  alone.
+- An app that sets the same header twice on a request, to send both, now sends
+  the last one. Put both values in one: `"a, b"`.
+
 ### Fixed
 
 - **A header set on a request replaces the default**
@@ -6349,7 +6367,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...HEAD
+[0.77.1]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/kwhorne/elyra-framework/compare/v0.74.0...v0.75.0
