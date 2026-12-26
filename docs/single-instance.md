@@ -28,6 +28,10 @@ A later launch with [documents](documents.md) on its command line (an app
 that `opens` them) hands them over too: they arrive on `documents.onOpen`,
 not here.
 
+The modes without a window (`rata codegen`, `rata check`, `rata migrate`,
+`rata mcp inspect`, `ELYRA_SEED`, `--mcp`) aren't launches: they do their work
+beside the running app.
+
 ### The rendezvous
 
 | Platform | Endpoint |

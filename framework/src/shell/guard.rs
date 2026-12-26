@@ -217,6 +217,12 @@ pub(super) fn with_cors(policy: &Policy, mut response: Body) -> Body {
             .parse()
             .unwrap(),
     );
+    // Across origins a page sees only the headers named here: without them every
+    // `CommandError` had the kind `command`, under `rata dev` alone.
+    headers.insert(
+        "access-control-expose-headers",
+        "x-elyra-status, x-elyra-error-kind".parse().unwrap(),
+    );
     response
 }
 
@@ -303,6 +309,10 @@ mod tests {
         let resp = with_cors(&policy, body());
         assert!(resp.headers().get("access-control-allow-origin").is_none());
         assert!(resp.headers().get("access-control-allow-headers").is_none());
+        assert!(resp
+            .headers()
+            .get("access-control-expose-headers")
+            .is_none());
     }
 
     #[test]
@@ -328,6 +338,15 @@ mod tests {
             .to_string();
         assert!(allowed.contains("x-elyra-token"));
         assert!(allowed.contains("x-elyra-client-id"));
+        // And what the runtime reads of an answer must be let out, or an
+        // error has no kind.
+        let exposed = resp
+            .headers()
+            .get("access-control-expose-headers")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        assert!(exposed.contains("x-elyra-status"));
+        assert!(exposed.contains("x-elyra-error-kind"));
     }
 
     #[test]

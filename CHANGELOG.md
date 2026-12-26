@@ -9,6 +9,19 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`rata codegen` works while the app runs.** In a single-instance app it
+  handed its launch to the running one, wrote nothing and still exited 0, so
+  the bindings stayed stale and `rata check` said to run it again. The same
+  held for `rata migrate` with Rust migrations, `ELYRA_SEED`,
+  `rata mcp inspect` and `rata assistant inspect`. These modes now come before
+  the hand-off.
+- **`CommandError.kind` under `rata dev`.** The dev server's page couldn't read
+  `x-elyra-error-kind`, so every error had the kind `command`, a validation
+  error was no `ValidationError`, and a refused call no `ForbiddenError`. A
+  built app was never affected.
+
 ## [0.79.0] — 2026-12-26
 
 **What a notification is about.** A notification can carry an id or a path of
