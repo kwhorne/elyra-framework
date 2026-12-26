@@ -14,7 +14,7 @@ endpoints. Everything is driven from the frontend.
 ## Frontend API (`@elyra/runtime`)
 
 ```ts
-import { dialog, shell, clipboard, notify, paths } from "@elyra/runtime";
+import { askToNotify, dialog, shell, clipboard, notify, notifyPermission, paths } from "@elyra/runtime";
 
 // File dialogs — resolve to ChosenFiles: { id, path, name, kind }.
 const files = await dialog.open({
@@ -39,6 +39,10 @@ const path = await files.save(csvText, { defaultName: "report.csv", filters: [{ 
 
 // OS notification.
 await notify("Done", "Your export finished.");
+
+// Ask to show them, when it's clear what for: "granted" or "denied".
+await askToNotify();
+await notifyPermission(); // the same without asking, or "undecided"
 
 // Standard OS directories + the running executable.
 const p = await paths(); // { home, config, data, cache, downloads, temp, exe }
@@ -111,6 +115,25 @@ In an app, the frontend's `notify(..)` goes through the container's
 `Notifier`, so a test swaps in `Notifier::fake()` and asserts on what was
 shown instead of filling the machine's notification center. Laravel's
 notifications use it too ([backend](backend.md#laravels-notifications)).
+
+## Asking to notify
+
+macOS shows an app's notifications only when the user has said yes, and asks
+them once. Ask when it's clear what for, such as when they choose to follow
+something: `askToNotify()` in the page, `Notifier::ask()` in Rust. It resolves
+when they answer. After that it's what they said then, or have set since in
+System Settings. macOS doesn't put the question for an app run from a
+temporary folder: that's `undecided`, and a warning in the log. If they quit
+the app without answering, macOS says `denied` from then on, until they allow
+it in System Settings.
+
+An app that doesn't ask has the question put with its first notification. That
+one waits for the answer, and is shown when they've said yes.
+
+On Linux and Windows, and in an app that isn't bundled, there's no such
+question: the answer is `granted`. In a test,
+`Notifier::fake().with_permission(Permission::Denied)` is a user who has said
+no, and `asked()` says whether the app asked.
 
 ## `shell.openExternal` is policy-gated
 

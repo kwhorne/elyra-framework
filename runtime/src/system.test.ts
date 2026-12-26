@@ -11,7 +11,7 @@ import { errorResponse, headersOf, okResponse, stubFetch } from "./test-support.
 
 (globalThis as Record<string, unknown>).__ELYRA__ = { token: "test-token" };
 
-const { dialog, shell, clipboard, notify, paths, checkForUpdate, files } = await import("./index.js");
+const { dialog, shell, clipboard, notify, notifyPermission, askToNotify, paths, checkForUpdate, files } = await import("./index.js");
 
 /** Decode the msgpack argument of the first recorded call. */
 function bodyOf(call: { init?: RequestInit } | undefined): unknown {
@@ -125,6 +125,17 @@ describe("shell, clipboard, notify, paths", () => {
     await notify("Done", "Export finished");
 
     expect(bodyOf(calls[0])).toEqual({ title: "Done", body: "Export finished" });
+  });
+
+  it("reads whether it may notify, and asks", async () => {
+    const calls = stubFetch((url) => okResponse(url.endsWith("notify.ask") ? "granted" : "undecided"));
+
+    await expect(notifyPermission()).resolves.toBe("undecided");
+    await expect(askToNotify()).resolves.toBe("granted");
+    expect(calls.map((c) => c.url)).toEqual([
+      "elyra://localhost/__sys/notify.permission",
+      "elyra://localhost/__sys/notify.ask",
+    ]);
   });
 
   it("resolves OS paths, passing nulls through", async () => {

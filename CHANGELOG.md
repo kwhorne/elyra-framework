@@ -9,6 +9,30 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Ask to notify** ([System](docs/system.md#asking-to-notify)):
+  `askToNotify()` and `notifyPermission()` in `@elyra/runtime`, and
+  `Notifier::ask()` and `Notifier::permission()` in Rust. An app can ask when
+  it's clear what for, and tell a user who has said no. In a test,
+  `Notifier::fake().with_permission(..)` and `asked()`.
+
+### Fixed
+
+- **The first notification on macOS waits for the user's answer.** The OS
+  put its question in place of it, and the user didn't see what the app had to
+  say. It's now shown when they've said yes.
+- **"Where is use_default?"** could come up on macOS with an app's first
+  notification: the library that shows them wasn't told which app they're
+  from.
+
+### Changed
+
+- **A bundled app's notifications on macOS** go through
+  `UNUserNotificationCenter`, not the API it replaced. They're also shown
+  while the app is in front. One that can't be shown is a warning in the log
+  (target `elyra::notifications`), not an error from `notify(..)`.
+
 ## [0.77.1] — 2026-12-26
 
 **The header you set.** A header set on an `Http` request is sent instead of

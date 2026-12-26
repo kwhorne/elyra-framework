@@ -401,6 +401,14 @@ pub(super) async fn serve_system(
             },
             Err(e) => msgpack_err(e.to_string()),
         },
+        "notify.permission" => {
+            let notifier = notifier.as_deref().cloned().unwrap_or_default();
+            msgpack_ok(&notifier.permission().await)
+        }
+        "notify.ask" => {
+            let notifier = notifier.as_deref().cloned().unwrap_or_default();
+            msgpack_ok(&notifier.ask().await)
+        }
         "paths" => msgpack_ok(&system::paths()),
         other => msgpack_err(format!("unknown system op: {other}")),
     }
