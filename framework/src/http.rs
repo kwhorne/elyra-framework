@@ -12,7 +12,8 @@
 //! let rates: Rates = res.json()?;
 //! ```
 //!
-//! - It asks for JSON (`Accept: application/json`) and sends JSON bodies.
+//! - It asks for JSON (`Accept: application/json`) and sends JSON bodies,
+//!   unless [`Request::header`] says otherwise.
 //! - Every request has a timeout (30 s unless set). Retries happen only on a
 //!   failed connection or a `5xx`, and only for idempotent methods unless
 //!   [`Request::retry_any_method`] says otherwise.
@@ -265,9 +266,36 @@ impl Request {
         self
     }
 
+    /// A header, in place of one already set under the same name — the
+    /// defaults too: `.header("Accept", "text/csv")` asks for CSV alone.
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.push((name.into(), value.into()));
+        let name = name.into();
+        self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(&name));
+        self.headers.push((name, value.into()));
         self
+    }
+
+    /// A header the caller hasn't set, before or after.
+    fn default_header(self, name: &str, value: &str) -> Self {
+        if self.has_header(name) {
+            return self;
+        }
+        self.header(name, value)
+    }
+
+    fn has_header(&self, name: &str) -> bool {
+        self.headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case(name))
+    }
+
+    /// What goes on the wire: the headers set, and `Accept` if it isn't one
+    /// of them.
+    fn sent_headers(&self) -> impl Iterator<Item = (&str, &str)> {
+        let accept = (!self.has_header("Accept")).then_some(("Accept", "application/json"));
+        accept
+            .into_iter()
+            .chain(self.headers.iter().map(|(k, v)| (k.as_str(), v.as_str())))
     }
 
     /// `Authorization: Bearer <token>`.
@@ -275,14 +303,10 @@ impl Request {
         self.header("Authorization", format!("Bearer {token}"))
     }
 
-    /// A JSON body.
+    /// A JSON body, sent as `application/json` unless a `Content-Type` is set.
     pub fn json(mut self, body: &impl Serialize) -> Self {
         match serde_json::to_vec(body) {
-            Ok(bytes) => {
-                self.body = Some(bytes);
-                self.headers
-                    .push(("Content-Type".into(), "application/json".into()));
-            }
+            Ok(bytes) => return self.raw_json(bytes),
             Err(e) => {
                 self.encode_error.get_or_insert(e.to_string());
             }
@@ -420,13 +444,10 @@ impl Request {
         &self.headers
     }
 
-    /// A JSON body already encoded — a write the outbox kept.
-    #[cfg_attr(not(feature = "database"), allow(dead_code))]
+    /// A JSON body already encoded, as a write the outbox kept is.
     pub(crate) fn raw_json(mut self, body: Vec<u8>) -> Self {
         self.body = Some(body);
-        self.headers
-            .push(("Content-Type".into(), "application/json".into()));
-        self
+        self.default_header("Content-Type", "application/json")
     }
 
     /// Send it, with the retries asked for.
@@ -631,15 +652,11 @@ impl Request {
             self.on_progress.clone(),
         );
 
-        let mut builder = self
-            .http
-            .client
-            .request(self.method.reqwest(), url.clone())
-            .header("Accept", "application/json");
+        let mut builder = self.http.client.request(self.method.reqwest(), url.clone());
         if !transfer {
             builder = builder.timeout(self.timeout);
         }
-        for (name, value) in &self.headers {
+        for (name, value) in self.sent_headers() {
             builder = builder.header(name, value);
         }
         if let Some(body) = &self.body {
@@ -1177,8 +1194,10 @@ impl HttpFake {
     }
 
     fn answer(&self, request: &Request, url: &Url) -> Result<Response, HttpError> {
-        let mut headers = vec![("Accept".to_owned(), "application/json".to_owned())];
-        headers.extend(request.headers.iter().cloned());
+        let mut headers: Vec<(String, String)> = request
+            .sent_headers()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect();
         let mut parts = Vec::new();
         for part in &request.parts {
             let bytes = match &part.body {

@@ -9,6 +9,15 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A header set on a request replaces the default**
+  ([HTTP](docs/http.md#the-request)): `.header("Accept", ..)` was sent beside
+  `Accept: application/json`, not instead of it, so a service that can answer
+  in both could choose JSON. The same went for `Content-Type` with `.json(..)`,
+  and for a header set twice, which was sent twice. `HttpFake` recorded it
+  that way too, and `Sent::header` gave the default.
+
 ## [0.77.0] — 2026-12-25
 
 **Menus in the language just chosen.** A menu's title can change while the
