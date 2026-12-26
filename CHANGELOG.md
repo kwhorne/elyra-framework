@@ -9,6 +9,23 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.79.1] — 2026-12-26
+
+**Beside the running app.** `rata codegen` and the other modes without a window
+do their work while the app is open, and an error keeps its kind under
+`rata dev`.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.79.1 ratatosk --force
+```
+
+- Nothing has to change in an app.
+- In a single-instance app, `rata migrate` with Rust migrations and
+  `ELYRA_SEED` now write to the database while the app is open. They used to do
+  nothing then, and say nothing about it.
+
 ### Fixed
 
 - **`rata codegen` works while the app runs.** In a single-instance app it
@@ -6445,7 +6462,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.1...HEAD
+[0.79.1]: https://github.com/kwhorne/elyra-framework/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...v0.78.0
 [0.77.1]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...v0.77.1
