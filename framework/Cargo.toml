@@ -42,7 +42,7 @@ tray = ["gui", "dep:tray-icon"]
 # Auto-updater (ed25519-verified).
 updater = ["dep:ed25519-dalek", "dep:semver", "dep:ureq"]
 # Native system integration: dialogs, shell-open, clipboard, notifications, paths.
-system = ["gui", "dep:rfd", "dep:open", "dep:arboard", "dep:notify-rust", "dep:dirs"]
+system = ["gui", "dep:rfd", "dep:open", "dep:arboard", "dep:notify-rust", "dep:dirs", "dep:mac-usernotifications"]
 # OS-level global keyboard shortcuts.
 shortcuts = ["gui", "dep:global-hotkey"]
 # Launch the app at login.
@@ -134,7 +134,7 @@ features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWi
 version = "0.3"
 optional = true
 default-features = false
-features = ["std", "NSArray", "NSString", "NSData", "NSDictionary", "NSValue", "NSError", "NSURL", "NSGeometry", "NSObject"]
+features = ["std", "NSArray", "NSString", "NSData", "NSDictionary", "NSValue", "NSError", "NSURL", "NSGeometry", "NSObject", "NSBundle"]
 
 # A debug build's picture of a window, for a coding agent (RFC 0026): the
 # webview's own snapshot, from the crates wry uses already.
@@ -143,6 +143,13 @@ version = "0.3"
 optional = true
 default-features = false
 features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration"]
+
+# A bundled app's notifications, and asking the user for them. `notify-rust`
+# shows them the way that macOS has left behind.
+[target.'cfg(target_os = "macos")'.dependencies.mac-usernotifications]
+version = "0.3.1"
+optional = true
+default-features = false
 
 [target.'cfg(target_os = "macos")'.dependencies.block2]
 version = "0.6"

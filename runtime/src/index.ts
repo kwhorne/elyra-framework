@@ -1156,6 +1156,27 @@ export function notify(title: string, body?: string): Promise<void> {
   return sys<void>("notify", { title, body: body ?? null });
 }
 
+/**
+ * Whether the user lets the app show notifications: `undecided` until they've
+ * been asked, and `granted` where the OS has no such question.
+ */
+export type NotifyPermission = "granted" | "denied" | "undecided";
+
+/** Whether the user lets the app show notifications, without asking them. */
+export function notifyPermission(): Promise<NotifyPermission> {
+  return sys<NotifyPermission>("notify.permission");
+}
+
+/**
+ * Ask the user to let the app show notifications, when it's clear what for;
+ * resolves when they answer. The OS asks once: after that it's what they said
+ * then, or have set since. Without it, macOS asks with the first `notify(..)`,
+ * which is shown when they've said yes.
+ */
+export function askToNotify(): Promise<NotifyPermission> {
+  return sys<NotifyPermission>("notify.ask");
+}
+
 /** Standard OS directories + the running executable (strings or null). */
 export interface Paths {
   home: string | null;
