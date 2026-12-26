@@ -11,7 +11,7 @@ import { errorResponse, headersOf, okResponse, stubFetch } from "./test-support.
 
 (globalThis as Record<string, unknown>).__ELYRA__ = { token: "test-token" };
 
-const { dialog, shell, clipboard, notify, notifyPermission, askToNotify, paths, checkForUpdate, files } = await import("./index.js");
+const { dialog, shell, clipboard, notify, notifyPermission, askToNotify, onNotifyClicked, paths, checkForUpdate, files } = await import("./index.js");
 
 /** Decode the msgpack argument of the first recorded call. */
 function bodyOf(call: { init?: RequestInit } | undefined): unknown {
@@ -153,6 +153,19 @@ describe("shell, clipboard, notify, paths", () => {
     const p = await paths();
     expect(p.home).toBe("/Users/ada");
     expect(p.data).toBeNull();
+  });
+
+  it("says what a notification is about, and hears the clicks from before it listened", async () => {
+    const calls = stubFetch((url) =>
+      url.endsWith("/__notify/clicked") ? okResponse(["invoice:7"]) : okResponse(null),
+    );
+    await notify("Paid", undefined, { about: "invoice:7" });
+    expect(bodyOf(calls[0])).toEqual({ title: "Paid", body: null, about: "invoice:7" });
+
+    const heard: string[] = [];
+    const off = onNotifyClicked((about) => heard.push(about));
+    await vi.waitFor(() => expect(heard).toEqual(["invoice:7"]));
+    off();
   });
 
   it("attaches the IPC token to system calls", async () => {

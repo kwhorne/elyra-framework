@@ -414,6 +414,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// So does what a notification was about, when its click started the app.
+    #[tokio::test]
+    async fn a_click_that_started_the_app_goes_to_the_main_window_alone() {
+        use crate::window::WindowConfig;
+        let prepared = crate::App::new()
+            .window(WindowConfig::new("main"))
+            .prepare();
+        let shell = TestShell::new(prepared)
+            .window(WindowConfig::new("main"))
+            .window(WindowConfig::new("popover"));
+        let ctx = &shell.runner.ctx;
+        ctx.get::<crate::notifier::Clicks>()
+            .clicked(ctx, "invoice:7".into());
+        let ask = |label: &'static str| {
+            let request = Request::builder()
+                .method("POST")
+                .uri("elyra://localhost/__notify/clicked")
+                .header("x-elyra-token", shell.token())
+                .body(rmp_serde::to_vec(&()).unwrap())
+                .unwrap();
+            shell.handle_in(label, request)
+        };
+        let about = |body: &[u8]| rmp_serde::from_slice::<Vec<String>>(body).unwrap();
+        assert!(about(&ask("popover").await.into_body()).is_empty());
+        assert_eq!(about(&ask("main").await.into_body()), ["invoice:7"]);
+        assert!(about(&ask("main").await.into_body()).is_empty());
+    }
+
     #[test]
     fn a_window_keeps_its_newest_ids() {
         let clients = Clients::default();

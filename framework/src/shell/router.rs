@@ -331,6 +331,22 @@ async fn route_inner(
         return with_cors(&runner.policy, msgpack_ok(&files));
     }
 
+    // What the notifications clicked before the page listened were about: to
+    // the main window alone, as the documents are.
+    if path == "/__notify/clicked" {
+        let main = match (window, &runner.primary) {
+            (Some(window), Some(primary)) => &window.label == primary,
+            _ => true,
+        };
+        let clicked = runner
+            .ctx
+            .try_get::<crate::notifier::Clicks>()
+            .filter(|_| main)
+            .map(|c| c.take())
+            .unwrap_or_default();
+        return with_cors(&runner.policy, msgpack_ok(&clicked));
+    }
+
     if let Some(op) = path.strip_prefix("/__deeplink/") {
         if op == "initial" {
             let url = runner
@@ -493,13 +509,7 @@ async fn route_inner(
         let op = op.to_owned();
         return with_cors(
             &runner.policy,
-            facades::serve_system(
-                &runner.policy,
-                runner.ctx.try_get::<crate::notifier::Notifier>(),
-                &op,
-                request.into_body(),
-            )
-            .await,
+            facades::serve_system(&runner.policy, &runner.ctx, &op, request.into_body()).await,
         );
     }
 

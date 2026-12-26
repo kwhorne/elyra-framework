@@ -9,6 +9,14 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **A notification can say what it's about.** `notify(title, body, { about })`,
+  or `Notifier::show_about(..)` in Rust, and `onNotifyClicked(..)` in the page
+  hears it when the user clicks. In a bundled app on macOS, a click also starts
+  an app that has quit, and is heard then
+  ([docs/system.md](docs/system.md#what-a-clicked-notification-was-about)).
+
 ## [0.78.0] — 2026-12-26
 
 **Ask to notify.** An app can ask the user to let it notify them when it's

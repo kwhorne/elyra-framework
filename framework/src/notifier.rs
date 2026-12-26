@@ -59,6 +59,52 @@ pub type OnResponse = Box<dyn FnOnce(Response) + Send>;
 #[cfg(feature = "system")]
 const MAX_WAITING: usize = 8;
 
+/// The event the page hears a click on a notification on, once it listens.
+pub(crate) const CLICKED: &str = "elyra:notify-clicked";
+
+/// The longest `about`, in bytes: it's part of the notification's id.
+const MAX_ABOUT: usize = 512;
+
+/// The clicks on notifications that say what they're about, on their way to
+/// the page: those from before it listens wait for it, as the one that
+/// started the app does.
+pub(crate) struct Clicks {
+    waiting: Mutex<Option<Vec<String>>>,
+}
+
+impl Default for Clicks {
+    fn default() -> Self {
+        Self {
+            waiting: Mutex::new(Some(Vec::new())),
+        }
+    }
+}
+
+impl Clicks {
+    /// The user clicked one: the app comes forward, and the page hears what
+    /// it was about.
+    pub(crate) fn clicked(&self, ctx: &crate::Ctx, about: String) {
+        if let Some(windows) = ctx.try_get::<crate::window::Windows>() {
+            // `focus` alone leaves a minimized window where it is.
+            windows.show(None);
+            windows.focus(None);
+        }
+        if let Some(waiting) = self.waiting.lock().as_mut() {
+            waiting.push(about);
+            return;
+        }
+        if let Some(bus) = ctx.try_get::<crate::EventBus>() {
+            let _ = bus.emit(CLICKED, &about);
+        }
+    }
+
+    /// Those from before the page listened, once. Later ones go out on
+    /// [`CLICKED`].
+    pub(crate) fn take(&self) -> Vec<String> {
+        self.waiting.lock().take().unwrap_or_default()
+    }
+}
+
 /// Shows notifications in the OS. Cheap to clone.
 #[derive(Clone)]
 pub struct Notifier {
@@ -179,6 +225,38 @@ impl Notifier {
         }
     }
 
+    /// Show `shown`, which is `about` something of the app's: an id or a path,
+    /// at most 512 bytes. A click on it brings the app forward, and the page
+    /// hears `about` in `onNotifyClicked(..)`. In a bundled app on macOS, also
+    /// when the app has quit since: the click starts it.
+    pub fn show_about(
+        &self,
+        ctx: &crate::Ctx,
+        shown: Shown,
+        about: impl Into<String>,
+    ) -> Result<(), String> {
+        let about = about.into();
+        if about.len() > MAX_ABOUT {
+            return Err(format!(
+                "what a notification is about is at most {MAX_ABOUT} bytes: give an id"
+            ));
+        }
+        #[cfg(all(feature = "system", target_os = "macos"))]
+        if matches!(self.kind, Kind::System { .. }) && bundled::is_bundled() {
+            return bundled::show_about(shown, &about);
+        }
+        let ctx = ctx.downgrade();
+        self.show(
+            shown,
+            Some(Box::new(move || {
+                let Some(ctx) = ctx.upgrade() else { return };
+                if let Some(clicks) = ctx.try_get::<Clicks>() {
+                    clicks.clicked(&ctx, about);
+                }
+            })),
+        )
+    }
+
     #[track_caller]
     fn recorded(&self) -> &Mutex<Shows> {
         match &self.kind {
@@ -280,6 +358,8 @@ impl Notifier {
 }
 
 #[cfg(all(feature = "system", target_os = "macos"))]
+pub(crate) use bundled::listen;
+#[cfg(all(feature = "system", target_os = "macos"))]
 use bundled::{ask as system_ask, permission as system_permission};
 
 #[cfg(not(all(feature = "system", target_os = "macos")))]
@@ -297,9 +377,17 @@ async fn system_ask() -> Permission {
 #[cfg(all(feature = "system", target_os = "macos"))]
 mod bundled {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock};
 
     use mac_usernotifications::{Action, AuthorizationStatus, Notification};
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{define_class, msg_send, AnyThread, DefinedClass};
+    use objc2_foundation::{NSObject, NSObjectProtocol, NSUUID};
+    use objc2_user_notifications::{
+        UNNotification, UNNotificationDefaultActionIdentifier, UNNotificationPresentationOptions,
+        UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    };
 
     use super::{Button, OnResponse, Permission, Response, Shown, MAX_WAITING};
 
@@ -366,6 +454,159 @@ mod bundled {
         }
     }
 
+    /// What the id of a notification that says what it's about starts with.
+    /// The id is what macOS keeps when the app quits.
+    const ABOUT: &str = "elyra-about:";
+
+    fn id_about(about: &str) -> String {
+        format!("{ABOUT}{}:{about}", NSUUID::new().UUIDString())
+    }
+
+    pub(super) fn about_in(id: &str) -> Option<&str> {
+        id.strip_prefix(ABOUT)?.split_once(':').map(|(_, a)| a)
+    }
+
+    type Delegate = ProtocolObject<dyn UNUserNotificationCenterDelegate>;
+
+    /// `mac-usernotifications`' own delegate, which gets everything else.
+    struct Rest(Retained<Delegate>);
+
+    // SAFETY: the library makes it on a thread of its own, for macOS to call
+    // on the main one; what it holds is behind a lock.
+    unsafe impl Send for Rest {}
+    unsafe impl Sync for Rest {}
+
+    struct Hears {
+        on_about: Box<dyn Fn(String) + Send + Sync>,
+        /// Not there until the library has put it up.
+        rest: OnceLock<Rest>,
+    }
+
+    define_class!(
+        // SAFETY: NSObject has no subclassing requirements, and there's no
+        // `Drop`.
+        #[unsafe(super(NSObject))]
+        #[name = "ElyraNotificationDelegate"]
+        #[ivars = Hears]
+        struct Listener;
+
+        unsafe impl NSObjectProtocol for Listener {}
+
+        unsafe impl UNUserNotificationCenterDelegate for Listener {
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present(
+                &self,
+                center: &UNUserNotificationCenter,
+                notification: &UNNotification,
+                done: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+            ) {
+                match self.ivars().rest.get() {
+                    Some(Rest(rest)) => rest
+                        .userNotificationCenter_willPresentNotification_withCompletionHandler(
+                            center,
+                            notification,
+                            done,
+                        ),
+                    // As the library does: shown also with the app in front.
+                    None => done.call((UNNotificationPresentationOptions::Banner
+                        | UNNotificationPresentationOptions::Sound,)),
+                }
+            }
+
+            #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+            fn did_receive(
+                &self,
+                center: &UNUserNotificationCenter,
+                response: &UNNotificationResponse,
+                done: &block2::DynBlock<dyn Fn()>,
+            ) {
+                let id = response.notification().request().identifier().to_string();
+                let Some(about) = about_in(&id) else {
+                    match self.ivars().rest.get() {
+                        Some(Rest(rest)) => rest
+                            .userNotificationCenter_didReceiveNotificationResponse_withCompletionHandler(
+                                center, response, done,
+                            ),
+                        None => done.call(()),
+                    }
+                    return;
+                };
+                // SAFETY: a constant of the framework's.
+                if *response.actionIdentifier() == *unsafe { UNNotificationDefaultActionIdentifier }
+                {
+                    (self.ivars().on_about)(about.to_string());
+                }
+                done.call(());
+            }
+        }
+    );
+
+    /// Hear the clicks on notifications that say what they're about. Before
+    /// the event loop runs: macOS hands over the click that started the app
+    /// while it finishes launching, and only to a delegate that's there.
+    pub(crate) fn listen(on_about: impl Fn(String) + Send + Sync + 'static) {
+        static LISTENER: OnceLock<Retained<Listener>> = OnceLock::new();
+        if !is_bundled() {
+            return;
+        }
+        let listener = LISTENER.get_or_init(|| {
+            let listener = Listener::alloc().set_ivars(Hears {
+                on_about: Box::new(on_about),
+                rest: OnceLock::new(),
+            });
+            // SAFETY: NSObject's `init`.
+            unsafe { msg_send![super(listener), init] }
+        });
+        listener.put_up();
+
+        // The library puts its own up, in place of ours, with the first thing
+        // it's asked. Have that done now, and take the place back. It's quick,
+        // but macOS is slow now and then, and the app doesn't wait for it.
+        let (done, wait) = std::sync::mpsc::channel();
+        let _ = on_a_thread(async move {
+            tokio::spawn(mac_usernotifications::get_notification_settings());
+            for _ in 0..10_000 {
+                if listener.take_back() {
+                    let _ = done.send(());
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+            crate::warn!(target: "elyra::notifications", "a click on a notification may not be heard");
+        });
+        let _ = wait.recv_timeout(std::time::Duration::from_millis(500));
+    }
+
+    impl Listener {
+        fn put_up(&self) {
+            UNUserNotificationCenter::currentNotificationCenter()
+                .setDelegate(Some(ProtocolObject::from_ref(self)));
+        }
+
+        /// Put this one up again, before the library's own. `false` when the
+        /// library hasn't put that up yet.
+        fn take_back(&self) -> bool {
+            let ours: &Delegate = ProtocolObject::from_ref(self);
+            match UNUserNotificationCenter::currentNotificationCenter().delegate() {
+                Some(theirs) if !std::ptr::eq(&*theirs, ours) => {
+                    let _ = self.ivars().rest.set(Rest(theirs));
+                    self.put_up();
+                    true
+                }
+                _ => false,
+            }
+        }
+    }
+
+    pub(super) fn show_about(shown: Shown, about: &str) -> Result<(), String> {
+        let id = id_about(about);
+        on_a_thread(async move {
+            if let Some(n) = when_allowed(&shown).await {
+                send(n.id(&id)).await;
+            }
+        })
+    }
+
     /// Show one on a thread of its own: at once if the user has said yes, when
     /// they do if they haven't answered, and not at all if they've said no.
     pub(super) fn show(
@@ -374,22 +615,25 @@ mod bundled {
         on: Option<OnResponse>,
         waiting: Arc<AtomicUsize>,
     ) -> Result<(), String> {
+        on_a_thread(show_when_allowed(shown, buttons, on, waiting))
+    }
+
+    fn on_a_thread(
+        show: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> Result<(), String> {
         let run = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
             .build()
             .map_err(|e| e.to_string())?;
         std::thread::Builder::new()
             .name("elyra-notification".into())
-            .spawn(move || run.block_on(show_when_allowed(shown, buttons, on, waiting)))
+            .spawn(move || run.block_on(show))
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
 
-    async fn show_when_allowed(
-        shown: Shown,
-        buttons: Vec<Button>,
-        on: Option<OnResponse>,
-        waiting: Arc<AtomicUsize>,
-    ) {
+    /// `shown`, when the user lets the app show it; `None` if they don't.
+    async fn when_allowed(shown: &Shown) -> Option<Notification> {
         /// Those held until the user answers; more would come all at once.
         static HELD: AtomicUsize = AtomicUsize::new(0);
         let mut standing = permission().await;
@@ -401,24 +645,39 @@ mod bundled {
         }
         if standing != Permission::Granted {
             crate::info!(target: "elyra::notifications", "a notification wasn't shown: the user hasn't allowed them");
-            return;
+            return None;
         }
         let mut n = Notification::new().title(&shown.title);
         if let Some(body) = &shown.body {
             n = n.message(body);
         }
+        Some(n)
+    }
+
+    async fn send(n: Notification) -> Option<mac_usernotifications::NotificationHandle> {
+        n.send()
+            .await
+            .map_err(|e| {
+                crate::warn!(target: "elyra::notifications", "couldn't show a notification: {e}")
+            })
+            .ok()
+    }
+
+    async fn show_when_allowed(
+        shown: Shown,
+        buttons: Vec<Button>,
+        on: Option<OnResponse>,
+        waiting: Arc<AtomicUsize>,
+    ) {
+        let Some(mut n) = when_allowed(&shown).await else {
+            return;
+        };
         if on.is_some() {
             for b in &buttons {
                 n = n.action(Action::button(&b.id, &b.label));
             }
         }
-        let sent = match n.send().await {
-            Ok(sent) => sent,
-            Err(e) => {
-                crate::warn!(target: "elyra::notifications", "couldn't show a notification: {e}");
-                return;
-            }
-        };
+        let Some(sent) = send(n).await else { return };
         let Some(on) = on else { return };
         if waiting.fetch_add(1, Ordering::SeqCst) < MAX_WAITING {
             if let Ok(answer) = sent.response().await {
@@ -599,6 +858,40 @@ mod tests {
         let notifier = Notifier::system();
         assert_eq!(notifier.permission().await, Permission::Granted);
         assert_eq!(notifier.ask().await, Permission::Granted);
+    }
+
+    /// A click from before the page listens waits for it; a later one is sent.
+    #[tokio::test]
+    async fn a_click_says_what_the_notification_was_about() {
+        let app = crate::testing::TestApp::new(crate::App::new().swap(Notifier::fake()));
+        app.listen();
+        let (ctx, notifier) = (app.ctx(), app.get::<Notifier>());
+        let shown = Shown {
+            title: "Paid".into(),
+            body: None,
+        };
+        notifier
+            .show_about(ctx, shown.clone(), "invoice:7")
+            .unwrap();
+        notifier
+            .show_about(ctx, shown.clone(), "invoice:8")
+            .unwrap();
+        assert!(notifier.click(0));
+        let clicks = app.get::<Clicks>();
+        assert_eq!(clicks.take(), ["invoice:7"]);
+        assert!(notifier.click(1));
+        app.assert_emitted(CLICKED).await;
+        assert!(clicks.take().is_empty());
+
+        let long = "x".repeat(MAX_ABOUT + 1);
+        assert!(notifier.show_about(ctx, shown, long).is_err());
+    }
+
+    #[cfg(all(feature = "system", target_os = "macos"))]
+    #[test]
+    fn what_its_about_is_read_from_its_id() {
+        assert_eq!(bundled::about_in("elyra-about:0F-1A:a:b/ø"), Some("a:b/ø"));
+        assert_eq!(bundled::about_in("0F-1A"), None);
     }
 
     #[test]
