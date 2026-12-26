@@ -1632,6 +1632,15 @@ impl App {
         #[cfg(debug_assertions)]
         crate::dev::start(&rt, &app_id, event_loop.create_proxy());
 
+        // A click on a notification, also the one that started the app.
+        #[cfg(all(feature = "system", target_os = "macos"))]
+        {
+            let ctx = prepared.ctx.clone();
+            crate::notifier::listen(move |about| {
+                ctx.get::<crate::notifier::Clicks>().clicked(&ctx, about);
+            });
+        }
+
         shell::run(
             rt,
             event_loop,
@@ -2019,6 +2028,7 @@ impl App {
         if container.get::<crate::notifier::Notifier>().is_none() {
             container.bind(crate::notifier::Notifier::system());
         }
+        container.bind(crate::notifier::Clicks::default());
         // Whether a window of the app has focus: kept by the event loop.
         if container.get::<crate::window::Focus>().is_none() {
             container.bind(crate::window::Focus::default());

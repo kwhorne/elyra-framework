@@ -312,17 +312,29 @@ pub(super) async fn serve_pdf(
     }
 }
 
+/// The page's `notify(title, body, { about })`.
+#[cfg(feature = "system")]
+#[derive(serde::Deserialize)]
+struct Notify {
+    title: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    about: Option<String>,
+}
+
 /// Dispatch a `/__sys/<op>` native-system call. Args arrive as a MessagePack
 /// body; results are MessagePack (errors surface via `x-elyra-status`).
 #[cfg(feature = "system")]
 pub(super) async fn serve_system(
     policy: &crate::security::Policy,
-    notifier: Option<std::sync::Arc<crate::notifier::Notifier>>,
+    ctx: &crate::Ctx,
     op: &str,
     body: Vec<u8>,
 ) -> Body {
     use crate::files::{ChosenFile, FileChoice};
     use crate::system;
+    let notifier = ctx.try_get::<crate::notifier::Notifier>();
     match op {
         // What the user picks is granted for this run (RFC 0009): the
         // frontend gets `ChosenFile`s, never paths a command would trust.
@@ -388,17 +400,22 @@ pub(super) async fn serve_system(
             },
             Err(e) => msgpack_err(e.to_string()),
         },
-        "notify" => match rmp_serde::from_slice::<system::Notification>(&body) {
-            Ok(n) => match notifier.as_deref().cloned().unwrap_or_default().show(
-                crate::notifier::Shown {
+        "notify" => match rmp_serde::from_slice::<Notify>(&body) {
+            Ok(n) => {
+                let notifier = notifier.as_deref().cloned().unwrap_or_default();
+                let shown = crate::notifier::Shown {
                     title: n.title,
                     body: n.body,
-                },
-                None,
-            ) {
-                Ok(()) => msgpack_ok(&()),
-                Err(e) => msgpack_err(e),
-            },
+                };
+                let sent = match n.about {
+                    Some(about) => notifier.show_about(ctx, shown, about),
+                    None => notifier.show(shown, None),
+                };
+                match sent {
+                    Ok(()) => msgpack_ok(&()),
+                    Err(e) => msgpack_err(e),
+                }
+            }
             Err(e) => msgpack_err(e.to_string()),
         },
         "notify.permission" => {

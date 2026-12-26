@@ -1472,6 +1472,7 @@ mod tests {
             // Handed out once: a Quick Look window would take the main
             // window's documents (RFC 0052).
             "/__documents/initial",
+            "/__notify/clicked",
             "/__store/set",
             "/__window/quit",
         ] {

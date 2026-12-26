@@ -135,6 +135,30 @@ question: the answer is `granted`. In a test,
 `Notifier::fake().with_permission(Permission::Denied)` is a user who has said
 no, and `asked()` says whether the app asked.
 
+## What a clicked notification was about
+
+A click brings the app forward. To open what the notification is about, say
+what that is, an id or a path of at most 512 bytes, and listen in the page:
+
+```ts
+import { notify, onNotifyClicked } from "@elyra/runtime";
+
+await notify("Invoice paid", "Ada Ltd", { about: "invoice:2041" });
+
+onNotifyClicked((about) => open(about));
+```
+
+In Rust: `ctx.get::<Notifier>().show_about(&ctx, shown, "invoice:2041")`.
+
+In a bundled app on macOS that holds after the app has quit: a click on the
+notification in Notification Center starts the app, and `onNotifyClicked` hears
+it as soon as the page listens. What it's about may be gone by then, and data
+the page needs may not have come yet. On Linux and Windows, and in an app that
+isn't bundled, a click is heard while the app runs.
+
+A click from before the page listened goes to the main window, once. Later ones
+go to every window that listens. In a test, `Notifier::fake().click(0)` clicks.
+
 ## `shell.openExternal` is policy-gated
 
 "Open with the OS default handler" must not become "run this program", so the

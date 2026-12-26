@@ -42,7 +42,7 @@ tray = ["gui", "dep:tray-icon"]
 # Auto-updater (ed25519-verified).
 updater = ["dep:ed25519-dalek", "dep:semver", "dep:ureq"]
 # Native system integration: dialogs, shell-open, clipboard, notifications, paths.
-system = ["gui", "dep:rfd", "dep:open", "dep:arboard", "dep:notify-rust", "dep:dirs", "dep:mac-usernotifications"]
+system = ["gui", "dep:rfd", "dep:open", "dep:arboard", "dep:notify-rust", "dep:dirs", "dep:mac-usernotifications", "dep:objc2-user-notifications"]
 # OS-level global keyboard shortcuts.
 shortcuts = ["gui", "dep:global-hotkey"]
 # Launch the app at login.
@@ -134,7 +134,7 @@ features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWi
 version = "0.3"
 optional = true
 default-features = false
-features = ["std", "NSArray", "NSString", "NSData", "NSDictionary", "NSValue", "NSError", "NSURL", "NSGeometry", "NSObject", "NSBundle"]
+features = ["std", "NSArray", "NSString", "NSData", "NSDictionary", "NSValue", "NSError", "NSURL", "NSGeometry", "NSObject", "NSBundle", "NSUUID"]
 
 # A debug build's picture of a window, for a coding agent (RFC 0026): the
 # webview's own snapshot, from the crates wry uses already.
@@ -150,6 +150,13 @@ features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfigurat
 version = "0.3.1"
 optional = true
 default-features = false
+
+# To hear the click that starts the app: the one above drops it.
+[target.'cfg(target_os = "macos")'.dependencies.objc2-user-notifications]
+version = "0.3"
+optional = true
+default-features = false
+features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationRequest", "UNNotificationResponse", "UNUserNotificationCenter"]
 
 [target.'cfg(target_os = "macos")'.dependencies.block2]
 version = "0.6"

@@ -1151,9 +1151,50 @@ export const files = {
   },
 };
 
-/** Show an OS notification. */
-export function notify(title: string, body?: string): Promise<void> {
-  return sys<void>("notify", { title, body: body ?? null });
+/**
+ * Show an OS notification. With `about`, an id or a path of the app's (at most
+ * 512 bytes), a click on it brings the app forward and gives `about` to
+ * {@link onNotifyClicked}.
+ */
+export function notify(title: string, body?: string, options: { about?: string } = {}): Promise<void> {
+  const { about } = options;
+  return sys<void>("notify", { title, body: body ?? null, ...(about == null ? {} : { about }) });
+}
+
+/**
+ * Hear what a notification the user clicked was `about`. In a bundled app on
+ * macOS, that includes the click that started the app after it had quit. Call
+ * it once, when the page can show what they're about. Returns unsubscribe.
+ */
+export function onNotifyClicked(handler: (about: string) => void): () => void {
+  let on = true;
+  // Listening first: a click is sent only after the waiting ones are taken.
+  const off = onEvents<string>("elyra:notify-clicked", (about) => {
+    if (about != null) handler(about);
+  });
+  void notifyClicked().then(
+    (waiting) => {
+      for (const about of waiting) if (on) handler(about);
+    },
+    (e) => console.error(e),
+  );
+  return () => {
+    on = false;
+    off();
+  };
+}
+
+/** Those clicked before the page listened, handed out once. */
+async function notifyClicked(): Promise<string[]> {
+  const res = await ipcFetch(`${ORIGIN}/__notify/clicked`, {
+    method: "POST",
+    headers: { "content-type": "application/msgpack" },
+    body: pack(null),
+  });
+  if (res.headers.get("x-elyra-status") === "error" || !res.ok) {
+    throw new Error(`elyra notify failed: ${await res.text()}`);
+  }
+  return (unpack(new Uint8Array(await res.arrayBuffer())) as string[] | null) ?? [];
 }
 
 /**
