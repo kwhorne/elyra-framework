@@ -30,7 +30,7 @@ async fn rates(ctx: Ctx) -> elyra::Result<Rates> {
 | `.get(url)` / `.post` / `.put` / `.patch` / `.delete` | start a request |
 | `.query(&q)` | query parameters: a struct, a map, or pairs. `None` fields are left out; a list becomes `key[]=…`, as Laravel reads it |
 | `.json(&body)` | a JSON body |
-| `.header(name, value)` / `.token(t)` | headers; `token` is `Authorization: Bearer` |
+| `.header(name, value)` / `.token(t)` | headers; `token` is `Authorization: Bearer`. One set again replaces the one before |
 | `.attach(name, path)` | a file, streamed from disk as a `multipart/form-data` part ([files](#files)) |
 | `.attach_as(name, path, file_name, type)` / `.attach_bytes(name, bytes, file_name, type)` | a file under another name and type, or bytes as a file |
 | `.field(name, value)` / `.fields(&f)` | text fields beside the files; `fields` flattens a struct as `query` does |
@@ -43,7 +43,8 @@ async fn rates(ctx: Ctx) -> elyra::Result<Rates> {
 
 Every request asks for JSON (`Accept: application/json`), which is also what
 makes Laravel answer a failed validation with `422` JSON instead of a
-redirect.
+redirect. Set `Accept` yourself for a service that answers in something else:
+`.header("Accept", "application/xml")` is then all that is sent.
 
 ## The response
 

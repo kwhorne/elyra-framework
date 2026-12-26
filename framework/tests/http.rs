@@ -155,6 +155,55 @@ async fn a_json_body_and_a_token_are_sent() {
     assert_eq!(seen.body, r#"{"qty":2}"#);
 }
 
+/// Every value sent under `name`: a server may read the first, or all of them.
+fn all<'a>(headers: &'a [(String, String)], name: &str) -> Vec<&'a str> {
+    headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_header_set_replaces_the_one_before_it() {
+    let (base, seen) = server(vec![reply("200 OK", "", "{}")]).await;
+    let base = format!("{base}/items");
+    let fake = HttpFake::new().post(&base, 200, json!({}));
+    for http in [Http::new(), Http::fake(fake.clone())] {
+        http.post(&base)
+            .header("Content-Type", "application/vnd.api+json")
+            .json(&json!({ "id": 7 }))
+            .header("accept", "application/xml")
+            .token("old")
+            .token("new")
+            .send()
+            .await
+            .unwrap();
+        // The defaults stand when nothing else is said.
+        http.post(&base)
+            .json(&json!({ "id": 7 }))
+            .send()
+            .await
+            .unwrap();
+    }
+
+    // The fake records what the wire carries.
+    let wire: Vec<_> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.headers.clone())
+        .collect();
+    let faked: Vec<_> = fake.sent().into_iter().map(|s| s.headers).collect();
+    for sent in [wire, faked] {
+        assert_eq!(all(&sent[0], "accept"), ["application/xml"]);
+        assert_eq!(all(&sent[0], "content-type"), ["application/vnd.api+json"]);
+        assert_eq!(all(&sent[0], "authorization"), ["Bearer new"]);
+        assert_eq!(all(&sent[1], "accept"), ["application/json"]);
+        assert_eq!(all(&sent[1], "content-type"), ["application/json"]);
+    }
+}
+
 #[tokio::test]
 async fn a_redirect_to_another_host_drops_the_token() {
     let (other, other_seen) = server(vec![reply("200 OK", "", "{}")]).await;
