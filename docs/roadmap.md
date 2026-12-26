@@ -283,6 +283,9 @@ are launch-smoked, with visual/side-effecting steps called out as unverified).
   without a dialog; an app's SQLite database in WAL on every connection.
 - **A current window (v0.72.0)** — `tao` 0.38, `wry` 0.58 and the menu,
   tray, shortcut and dialog crates that go with them.
+- **Ask to notify (v0.78.0)** — asking the user before the first
+  [notification](system.md#asking-to-notify), which on macOS waits for the
+  answer.
 - **Menus in the language just chosen (v0.77.0)** — a submenu with an id
   changes its title while the app runs
   ([RFC 0055](proposals/0055-menus-that-change.md)).

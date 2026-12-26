@@ -9,6 +9,24 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.78.0] — 2026-12-26
+
+**Ask to notify.** An app can ask the user to let it notify them when it's
+clear what for. On macOS the first notification waits for the answer, where
+the question used to come in place of it.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.78.0 ratatosk --force
+```
+
+- Nothing has to change in an app. One that notifies does well to call
+  `askToNotify()` when the user turns that on: without it, macOS puts the
+  question with the first notification.
+- In a bundled app on macOS, `notify(..)` no longer rejects when a
+  notification can't be shown. Ask `notifyPermission()`, or see the log.
+
 ### Added
 
 - **Ask to notify** ([System](docs/system.md#asking-to-notify)):
@@ -16,6 +34,13 @@ called out under **Changed** with a migration note.
   `Notifier::ask()` and `Notifier::permission()` in Rust. An app can ask when
   it's clear what for, and tell a user who has said no. In a test,
   `Notifier::fake().with_permission(..)` and `asked()`.
+
+### Changed
+
+- **A bundled app's notifications on macOS** go through
+  `UNUserNotificationCenter`, not the API it replaced. They're also shown
+  while the app is in front. One that can't be shown is a warning in the log
+  (target `elyra::notifications`), not an error from `notify(..)`.
 
 ### Fixed
 
@@ -25,13 +50,6 @@ called out under **Changed** with a migration note.
 - **"Where is use_default?"** could come up on macOS with an app's first
   notification: the library that shows them wasn't told which app they're
   from.
-
-### Changed
-
-- **A bundled app's notifications on macOS** go through
-  `UNUserNotificationCenter`, not the API it replaced. They're also shown
-  while the app is in front. One that can't be shown is a warning in the log
-  (target `elyra::notifications`), not an error from `notify(..)`.
 
 ## [0.77.1] — 2026-12-26
 
@@ -6391,7 +6409,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...v0.78.0
 [0.77.1]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/kwhorne/elyra-framework/compare/v0.75.0...v0.76.0
