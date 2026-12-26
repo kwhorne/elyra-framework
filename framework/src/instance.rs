@@ -579,6 +579,32 @@ mod tests {
         );
     }
 
+    /// Regression: with the app open, `rata codegen` handed its launch to it,
+    /// wrote nothing and still exited 0.
+    #[test]
+    fn codegen_runs_beside_the_running_app() {
+        // An app without a name is found by its window's title.
+        let id = app_id("codegen");
+        let app = crate::App::new().title(id.clone()).single_instance();
+        let listener = bind_primary(&id).expect("bind primary");
+        let (tx, rx) = std::sync::mpsc::channel();
+        serve(listener, id, move |p| {
+            let _ = tx.send(p);
+        });
+
+        let out = std::env::temp_dir().join(format!("elyra-si-codegen-{}.ts", std::process::id()));
+        // Only this test sets it, or calls `run`, in this test binary.
+        std::env::set_var("ELYRA_CODEGEN_OUT", &out);
+        let ran = app.run();
+        std::env::remove_var("ELYRA_CODEGEN_OUT");
+
+        let written = std::fs::read_to_string(&out);
+        let _ = std::fs::remove_file(&out);
+        ran.expect("codegen mode returns");
+        assert!(written.expect("the bindings").contains("@elyra/runtime"));
+        assert!(rx.try_recv().is_err(), "the running app got the launch");
+    }
+
     #[test]
     fn no_primary_means_nothing_to_notify() {
         assert!(!notify_primary(&app_id("absent"), ""));

@@ -1461,8 +1461,9 @@ impl App {
             crate::exit::on_signals();
         }
 
-        // `--mcp`: an MCP client launched us. Checked before single-instance,
-        // which would otherwise hand the launch to the running app and exit.
+        // `--mcp`: an MCP client launched us. Like the modes below, checked
+        // before single-instance, which would otherwise hand the launch to the
+        // running app and exit.
         if std::env::args_os().skip(1).any(|a| a == "--mcp")
             || std::env::var("ELYRA_MCP").as_deref() == Ok("stdio")
         {
@@ -1471,32 +1472,7 @@ impl App {
             return ended;
         }
 
-        // Single-instance: if a primary is already running, hand it our payload
-        // (any deep-link URL from argv) and exit before doing any real work.
-        if self.single_instance {
-            let app_id = self.instance_id();
-            // With the documents it was asked to open (RFC 0052), each made
-            // absolute here: the running app has another working directory.
-            let documents = crate::documents::Documents::new(self.opens.clone(), None);
-            let launch = crate::documents::Launch {
-                url: self
-                    .deep_link
-                    .as_deref()
-                    .and_then(crate::deeplink::url_in_args),
-                files: if self.opens.is_empty() {
-                    Vec::new()
-                } else {
-                    crate::documents::in_args(std::env::args().skip(1), self.deep_link.as_deref())
-                        .into_iter()
-                        .filter_map(|p| documents.accepts(&p))
-                        .collect()
-                },
-            };
-            if crate::instance::notify_primary(&app_id, &launch.payload()) {
-                return Ok(());
-            }
-        }
-
+        // `rata codegen`: write the bindings and exit.
         if let Some(out) = std::env::var_os("ELYRA_CODEGEN_OUT") {
             let ts = self.bindings(self.translator().as_deref())?;
             std::fs::write(&out, &ts).map_err(|e| Error::Io(e.to_string()))?;
@@ -1545,6 +1521,34 @@ impl App {
             let seed_mode = std::env::var("ELYRA_SEED").ok();
             if migrate_mode.is_some() || seed_mode.is_some() {
                 return self.run_database_task(migrate_mode.as_deref(), seed_mode.is_some());
+            }
+        }
+
+        // Single-instance: if a primary is already running, hand it our payload
+        // (any deep-link URL from argv) and exit before doing any real work.
+        // After the modes above: they do their work and never open a window, so
+        // `rata codegen` or `rata migrate` beside `rata dev` isn't a launch.
+        if self.single_instance {
+            let app_id = self.instance_id();
+            // With the documents it was asked to open (RFC 0052), each made
+            // absolute here: the running app has another working directory.
+            let documents = crate::documents::Documents::new(self.opens.clone(), None);
+            let launch = crate::documents::Launch {
+                url: self
+                    .deep_link
+                    .as_deref()
+                    .and_then(crate::deeplink::url_in_args),
+                files: if self.opens.is_empty() {
+                    Vec::new()
+                } else {
+                    crate::documents::in_args(std::env::args().skip(1), self.deep_link.as_deref())
+                        .into_iter()
+                        .filter_map(|p| documents.accepts(&p))
+                        .collect()
+                },
+            };
+            if crate::instance::notify_primary(&app_id, &launch.payload()) {
+                return Ok(());
             }
         }
 
