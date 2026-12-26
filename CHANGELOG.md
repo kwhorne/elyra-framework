@@ -9,6 +9,21 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.79.0] — 2026-12-26
+
+**What a notification is about.** A notification can carry an id or a path of
+the app's, and the page hears it when the user clicks. On macOS that holds
+after the app has quit: the click starts it, and it can open the right thing.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.79.0 ratatosk --force
+```
+
+- Nothing has to change in an app. One whose notifications are about something
+  does well to say so with `about`, and to open it in `onNotifyClicked(..)`.
+
 ### Added
 
 - **A notification can say what it's about.** `notify(title, body, { about })`,
@@ -6417,7 +6432,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.0...HEAD
+[0.79.0]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...v0.78.0
 [0.77.1]: https://github.com/kwhorne/elyra-framework/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/kwhorne/elyra-framework/compare/v0.76.0...v0.77.0
