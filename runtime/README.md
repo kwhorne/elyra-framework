@@ -4,7 +4,7 @@ The frontend half of the [Elyra Framework](https://elyracode.com/framework) brid
 `invoke()`, `channel()`, and the wrappers behind the generated `api.*` facade.
 
 ```bash
-npm install https://github.com/kwhorne/elyra-framework/releases/download/v0.79.0/elyra-runtime-0.79.0.tgz
+npm install https://github.com/kwhorne/elyra-framework/releases/download/v0.79.1/elyra-runtime-0.79.1.tgz
 ```
 
 It isn't published to npm: each [GitHub release](https://github.com/kwhorne/elyra-framework/releases)
