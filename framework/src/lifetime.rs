@@ -46,6 +46,23 @@ pub(crate) fn in_dock(stay_in_tray: bool, shown: usize) -> bool {
     !stay_in_tray || shown > 0
 }
 
+/// The window meant when none is named, as when a click on a notification
+/// brings the app forward: the one with the focus, else the main one, hidden
+/// or not. With both gone, any other, and the popover only when it's alone.
+pub(crate) fn unnamed<T: Copy + PartialEq>(
+    open: &[T],
+    focused: Option<T>,
+    main: Option<T>,
+    popover: Option<T>,
+) -> Option<T> {
+    let there = |id: &T| open.contains(id);
+    focused
+        .filter(there)
+        .or(main.filter(there))
+        .or_else(|| open.iter().copied().find(|id| Some(*id) != popover))
+        .or_else(|| open.first().copied())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +99,20 @@ mod tests {
         assert!(in_dock(false, 1));
         assert!(!in_dock(true, 0));
         assert!(in_dock(true, 1));
+    }
+
+    #[test]
+    fn without_a_name_the_main_window_is_meant_and_not_the_popover() {
+        let (main, popover, other) = (Some(1), Some(2), 3);
+        // Hidden in the tray, nothing has the focus. The windows are in a
+        // `HashMap`: either can come first.
+        assert_eq!(unnamed(&[1, 2], None, main, popover), Some(1));
+        assert_eq!(unnamed(&[2, 1], None, main, popover), Some(1));
+        assert_eq!(unnamed(&[2, 1, other], Some(other), main, popover), Some(3));
+        // The main window was closed, and its id is still known.
+        assert_eq!(unnamed(&[2, other], None, main, popover), Some(3));
+        assert_eq!(unnamed(&[2, other], main, main, popover), Some(3));
+        assert_eq!(unnamed(&[2], None, main, popover), Some(2));
+        assert_eq!(unnamed(&[], None, main, popover), None);
     }
 }

@@ -412,13 +412,13 @@ pub(crate) fn run(
                 } else if id == crate::menu::PRINT_ID {
                     // File → Print… (RFC 0062): the page in front says what
                     // (`onPrint`); a page without the runtime prints whole.
-                    let front = focused.or_else(|| windows.keys().next().copied());
+                    let front = unnamed(&windows, focused, primary_id, popover.as_ref().map(|p| p.id));
                     if let Some((_, webview)) = front.and_then(|id| windows.get(&id)) {
                         let _ = webview.evaluate_script(crate::menu::PRINT_SCRIPT);
                     }
                 } else if id == crate::menu::SHORTCUTS_ID {
                     // Help → Keyboard Shortcuts (RFC 0085): the window in front's sheet.
-                    let front = focused.or_else(|| windows.keys().next().copied());
+                    let front = unnamed(&windows, focused, primary_id, popover.as_ref().map(|p| p.id));
                     if let Some((_, webview)) = front.and_then(|id| windows.get(&id)) {
                         let _ = webview.evaluate_script(crate::menu::SHORTCUTS_SCRIPT);
                     }
@@ -489,11 +489,8 @@ pub(crate) fn run(
             Event::UserEvent(UserEvent::SecondInstance(payload)) => {
                 // Raise the primary/focused window so the user sees the app.
                 let popover_id = popover.as_ref().map(|p| p.id);
-                if let Some(id) = focused
-                    .filter(|f| Some(*f) != popover_id)
-                    .or(primary_id)
-                    .or_else(|| windows.keys().next().copied())
-                {
+                let front = focused.filter(|f| Some(*f) != popover_id);
+                if let Some(id) = unnamed(&windows, front, primary_id, popover_id) {
                     if stay {
                         // In front of the app in front, and in the Dock.
                         bring_back(
@@ -677,6 +674,7 @@ pub(crate) fn run(
             Event::UserEvent(UserEvent::Window(cmd)) => {
                 // From a page (RFC 0016): its own window, or nothing if it's
                 // gone, never the focused one.
+                let popover_id = popover.as_ref().map(|p| p.id);
                 let target_id = match cmd.native {
                     Some(native) => windows.contains_key(&native).then_some(native),
                     None => cmd
@@ -688,10 +686,8 @@ pub(crate) fn run(
                                 .find(|(_, v)| v.as_str() == l)
                                 .map(|(k, _)| *k)
                         })
-                        .or(focused)
-                        .or_else(|| windows.keys().next().copied()),
+                        .or_else(|| unnamed(&windows, focused, primary_id, popover_id)),
                 };
-                let popover_id = popover.as_ref().map(|p| p.id);
                 match (target_id, popover.as_mut()) {
                     // The popover hides rather than closes (Esc, `appWindow.hide()`),
                     // and shows where it opens.
@@ -2110,6 +2106,17 @@ fn shown(windows: &HashMap<WindowId, (Window, WebView)>, popover: Option<WindowI
         .iter()
         .filter(|(id, (w, _))| Some(**id) != popover && (w.is_visible() || w.is_minimized()))
         .count()
+}
+
+/// The window meant when none is named ([`lifetime::unnamed`]).
+fn unnamed(
+    windows: &HashMap<WindowId, (Window, WebView)>,
+    focused: Option<WindowId>,
+    primary: Option<WindowId>,
+    popover: Option<WindowId>,
+) -> Option<WindowId> {
+    let open: Vec<WindowId> = windows.keys().copied().collect();
+    lifetime::unnamed(&open, focused, primary, popover)
 }
 
 /// Which kind of window `id` is, for what closing it does.
