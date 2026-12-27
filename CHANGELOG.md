@@ -9,6 +9,19 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.79.2] — 2026-12-27
+
+**The main window comes forward.** A click on a notification no longer brings
+out the tray's popover instead of the app's main window.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.79.2 ratatosk --force
+```
+
+- Nothing has to change in an app.
+
 ### Fixed
 
 - **A click on a notification brings out the main window.** With no window in
@@ -6471,7 +6484,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.1...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.2...HEAD
+[0.79.2]: https://github.com/kwhorne/elyra-framework/compare/v0.79.1...v0.79.2
 [0.79.1]: https://github.com/kwhorne/elyra-framework/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/kwhorne/elyra-framework/compare/v0.77.1...v0.78.0
