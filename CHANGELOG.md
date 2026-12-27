@@ -9,6 +9,15 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A click on a notification brings out the main window.** With no window in
+  focus, as in an app that stays in the tray with its window closed, the shell
+  took any of its windows: at times the tray's popover came up instead of, or
+  before, the main window. The same goes for `Windows::show(None)` and the
+  other window controls without a label, Print and Keyboard Shortcuts from the
+  menu, and a second launch after the main window is gone.
+
 ## [0.79.1] — 2026-12-26
 
 **Beside the running app.** `rata codegen` and the other modes without a window
