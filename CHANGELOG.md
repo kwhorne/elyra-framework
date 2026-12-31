@@ -9,6 +9,15 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Security
+
+- `zbus` 5.18.0 → 5.19.2 and `zvariant` 5.13.1 → 5.15.2, for
+  RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741: a message on
+  D-Bus could cut a program off from it, use up its memory or make it panic.
+  They come with notifications on Linux (`notify-rust`); macOS and Windows
+  don't build them. An app has its own lock file: run `cargo update -p zbus
+  -p zvariant` in it.
+
 ## [0.79.2] — 2026-12-27
 
 **The main window comes forward.** A click on a notification no longer brings
