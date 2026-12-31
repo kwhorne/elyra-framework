@@ -12,7 +12,7 @@ rata new myapp --charts        # a new app with it
 In an existing app, beside `@elyra/ui` and at the same release:
 
 ```json
-"@elyra/charts": "https://github.com/kwhorne/elyra-framework/releases/download/v0.79.2/elyra-charts-0.79.2.tgz"
+"@elyra/charts": "https://github.com/kwhorne/elyra-framework/releases/download/v0.79.3/elyra-charts-0.79.3.tgz"
 ```
 
 `rata upgrade` moves it with the others.

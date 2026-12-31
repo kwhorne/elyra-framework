@@ -164,14 +164,16 @@ const greeting = await api.greet("World");     // (name: string) => Promise<stri
 | `sidecar` | [sidecar processes](docs/sidecar.md) the app starts and manages |
 
 ```toml
-elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.79.2", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
+elyra = { git = "https://github.com/kwhorne/elyra-framework", tag = "v0.79.3", features = ["database", "tray", "updater", "system", "shortcuts", "secrets"] }
 ```
 
 ## Status
 
-**v0.79.2** — **the main window comes forward**: a click on a notification no
-longer brings out the tray's popover instead (see the
-[changelog](CHANGELOG.md)). In 0.79.1, **beside the running app**:
+**v0.79.3** — **notifications on Linux, on a fixed D-Bus**: `zbus` and
+`zvariant` past three security advisories (see the
+[changelog](CHANGELOG.md)). In 0.79.2, **the main window comes forward**: a
+click on a notification no longer brings out the tray's popover instead. In
+0.79.1, **beside the running app**:
 `rata codegen` and the other modes without a window work while the app is
 open, and an error has its kind under `rata dev`. In 0.79.0, **what a
 notification is about**: a click on one opens it, on macOS also after the app

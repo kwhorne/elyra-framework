@@ -9,6 +9,21 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+## [0.79.3] — 2026-12-31
+
+**Notifications on Linux, on a fixed D-Bus.** `zbus` and `zvariant` move past
+three security advisories. Nothing else changes.
+
+**Upgrading:** install the new `rata`, then run `rata upgrade` in the app:
+
+```bash
+cargo install --git https://github.com/kwhorne/elyra-framework --tag v0.79.3 ratatosk --force
+```
+
+- An app that runs on Linux: also run `cargo update -p zbus -p zvariant` in it,
+  as its own lock file decides which versions it gets.
+- Nothing else has to change in an app.
+
 ### Security
 
 - `zbus` 5.18.0 → 5.19.2 and `zvariant` 5.13.1 → 5.15.2, for
@@ -6493,7 +6508,8 @@ visual or side-effecting steps called out as unverified in the docs).
   `@elyra/runtime` (available → install → download → restart).
   `Updater::apply_and_relaunch` replaces the running binary and re-execs.
 
-[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.2...HEAD
+[Unreleased]: https://github.com/kwhorne/elyra-framework/compare/v0.79.3...HEAD
+[0.79.3]: https://github.com/kwhorne/elyra-framework/compare/v0.79.2...v0.79.3
 [0.79.2]: https://github.com/kwhorne/elyra-framework/compare/v0.79.1...v0.79.2
 [0.79.1]: https://github.com/kwhorne/elyra-framework/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/kwhorne/elyra-framework/compare/v0.78.0...v0.79.0
