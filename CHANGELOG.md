@@ -9,6 +9,13 @@ called out under **Changed** with a migration note.
 
 ## [Unreleased]
 
+### Security
+
+- `ws` 8.23.0 → 8.23.4 in `@elyra/runtime`'s and `@elyra/charts`' lock files,
+  for GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and
+  GHSA-25qv-j4h4-x525 (denial of service). Development only: it comes with
+  `happy-dom`, for the tests, and isn't in the published packages.
+
 ## [0.79.3] — 2026-12-31
 
 **Notifications on Linux, on a fixed D-Bus.** `zbus` and `zvariant` move past
